@@ -10,7 +10,9 @@ rule of SHADE's AGENTS.md holds here too: SHADE gets no category word, and the w
   workspace's `pnpm copies`; where they and this file disagree, this file wins): @engineering-principles.md
 - Until `@shadestack/core` is on npm, this repository installs and is checked only inside the SHADE workspace, as its
   `frontend/` folder: `pnpm install` from the workspace's root, never here (`scripts/install-guard.mjs`). It has no
-  lockfile of its own and no CI yet.
+  lockfile of its own yet. Its workflows (`.github/workflows`: `ci.yml`, `full.yml`, `release.yml`) follow SHADE's CI
+  rules, which the workspace's `pnpm ci:check` holds them to; they are off while the repository is private and can
+  run once core is on npm.
 - Checks per change: `pnpm typecheck`, `pnpm lint`, `pnpm test:affected`; `pnpm test:e2e` when the renderer, the
   adapters or `e2e/` changed; `pnpm test:starters` when a starter changed. A change to what the site or the plugins use
   is also checked from the workspace: its `pnpm typecheck` and the site's `pnpm test:e2e` in `site/`.

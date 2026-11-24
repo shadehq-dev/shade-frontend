@@ -1,0 +1,80 @@
+name: CI
+
+# Lint, typecheck and unit tests (decision 0020 point 1, held to it by the SHADE workspace's `pnpm ci:check`). A pull
+# request runs only its packages' tests and their dependents' (`pnpm test:affected`); the browser tests, the framework
+# lines and the starters are in full.yml. Off while the repository is private. Until `@shadestack/core` is on npm this
+# repository installs only inside the SHADE workspace (AGENTS.md), so its jobs can run once SHADE's first release is out.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - '.github/ISSUE_TEMPLATE/**'
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - '.github/ISSUE_TEMPLATE/**'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Typecheck, lint and test
+    if: ${{ !github.event.repository.private && !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # The whole history on a pull request: pnpm's filter compares with the base branch.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - run: pnpm lint
+
+      # The pull request's packages and their dependents only (`pnpm test:affected`, as SHADE's); a push runs everything.
+      - name: Test (the pull request's packages and their dependents)
+        if: github.event_name == 'pull_request'
+        run: pnpm test:affected --base "origin/$BASE"
+        env:
+          BASE: ${{ github.base_ref }}
+
+      - name: Test (everything)
+        if: github.event_name != 'pull_request'
+        run: pnpm test
+
+  security:
+    name: Secrets in this repository's history
+    # Decision 0019: gitleaks over every commit, the image pinned by digest as scripts/security-scan.mjs pins it.
+    if: ${{ !github.event.repository.private && !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: gitleaks
+        run: >-
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo:ro" -w /repo
+          zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git --redact --no-banner --exit-code 1 /repo

@@ -1,0 +1,62 @@
+name: Release
+
+# Decision 0020 point 1: pushing a tag `v<version>` runs the full suites, then publishes the kit's packages to npm under
+# @shadestack from this run, with npm provenance. Nothing is published by hand. By hand the workflow is a dry run. No
+# image: the kit is packages only. The adapters, with version lines of their own, are published with `--adapter`.
+#
+# Repository secret (never stored in the repository): NPM_TOKEN, an npm automation token that may publish @shadestack.
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  full:
+    uses: ./.github/workflows/full.yml
+    permissions:
+      contents: read
+
+  packages:
+    name: Check and publish the npm packages
+    needs: full
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # npm provenance: the signed statement of which workflow run built each package.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      # registry-url writes the .npmrc that reads the token from NODE_AUTH_TOKEN, given to the publishing step only.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+          registry-url: https://registry.npmjs.org/
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm typecheck
+
+      - run: pnpm test
+
+      - name: Dry run
+        if: github.event_name != 'push'
+        run: pnpm release:packages
+
+      - name: Publish
+        if: github.event_name == 'push'
+        run: pnpm release:packages --publish
+        env:
+          NPM_CONFIG_PROVENANCE: 'true'
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
