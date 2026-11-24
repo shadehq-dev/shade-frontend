@@ -15,7 +15,6 @@ import {
   WIDGETS,
   type WidgetName
 } from '@shadestack/tree'
-import { expect } from 'vitest'
 import { checkAccessibility } from '../../src/check.ts'
 import type { AccessibilityIssue, AccessibilityReport, CheckInput, ComponentEntry } from '../../src/model.ts'
 import type { RuleId } from '../../src/rules.ts'
@@ -188,9 +187,3 @@ export function rulesOf(report: AccessibilityReport, options: { keep?: readonly 
 
 /** A page wrapper with an h1 and a main, so tests of one rule don't also get the page-level warnings. */
 export const inMain = (...nodes: TreeNode[]): TreeNode[] => [el('main', {}, [el('h1', {}, [txt('Title')]), ...nodes])]
-
-/** Expects exactly these rules (page-level warnings aside), on these nodes. */
-export function expectIssues(report: AccessibilityReport, expected: { rule: RuleId, nodeId?: string }[]): void {
-  const found = all(report).filter(issue => !['heading-missing', 'main-missing'].includes(issue.rule)).map(issue => ({ rule: issue.rule, ...(expected.some(item => item.nodeId !== undefined) ? { nodeId: issue.nodeId } : {}) }))
-  expect(found).toEqual(expected.map(item => ({ rule: item.rule, ...(expected.some(other => other.nodeId !== undefined) ? { nodeId: item.nodeId } : {}) })))
-}

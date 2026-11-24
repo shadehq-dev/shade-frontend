@@ -49,12 +49,6 @@ export class Reporter {
     this.issues.set(key, { issue, order: anchor ? anchor.order : -1 - this.sequence++ })
   }
 
-  get errorCount(): number {
-    let count = 0
-    for (const { issue } of this.issues.values()) if (issue.severity === 'error') count++
-    return count
-  }
-
   report(maxIssues: number): AccessibilityReport {
     const sorted = [...this.issues.values()].sort((a, b) => a.order - b.order).map(entry => entry.issue)
     const cap = (list: AccessibilityIssue[], what: string): AccessibilityIssue[] => {
