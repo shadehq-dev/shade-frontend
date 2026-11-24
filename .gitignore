@@ -1,0 +1,41 @@
+node_modules
+.env
+.env.*
+!.env.example
+
+# Nuxt / Nitro (the Nuxt adapter's tests and starter)
+.nuxt
+.output
+.data
+.nitro
+.cache
+
+# Astro
+dist
+.astro
+# Site parts of server packages, fetched by @shadestack/astro before each build (a site's .shade folder).
+.shade/
+
+# The starters' other frameworks (starters/)
+.next
+next-env.d.ts
+.svelte-kit
+starters/sveltekit/build
+
+# Browser tests
+e2e/playwright-report
+e2e/test-results
+
+# Misc
+.DS_Store
+*.log
+coverage
+*.tsbuildinfo
+# Claude Code's local files (launch configurations, own permissions, worktrees).
+.claude/settings.local.json
+.claude/launch.json
+.claude/worktrees/
+
+# No lockfile until @shadestack/core is on npm: the SHADE workspace's lockfile installs the kit (decision 0020 point 5).
+# pnpm still writes its own version into one when a script runs here.
+pnpm-lock.yaml

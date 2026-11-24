@@ -1,0 +1,14 @@
+# Secret scanning (decision 0020): gitleaks' default rules, with the test fixtures below allowed.
+# They are made-up values shaped like keys, there to test that the read client hides key-shaped text.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Test fixtures shaped like keys"
+paths = [
+  '''packages/client/test/visitor\.test\.ts''',
+  # Made-up idempotency keys in the account client's test.
+  '''packages/client/test/account\.test\.ts''',
+  # The made-up island secret the renderer's browser test signs with.
+  '''e2e/tests/render-deferred\.spec\.ts''',
+]

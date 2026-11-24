@@ -1,0 +1,33 @@
+{
+  "name": "shade-frontend",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "description": "SHADE's frontend kit: the read client, the renderers, the framework adapters, the website editor's engine and the starters (decision 0020 point 5). The version is the kit's.",
+  "packageManager": "pnpm@12.18.0",
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "scripts": {
+    "preinstall": "node scripts/install-guard.mjs",
+    "typecheck": "node scripts/locked.mjs pnpm --recursive --no-bail typecheck",
+    "lint": "node scripts/locked.mjs eslint .",
+    "test": "node scripts/locked.mjs vitest run",
+    "test:scripts": "node scripts/test-package.mjs",
+    "test:affected": "node scripts/locked.mjs node scripts/test-affected.mjs",
+    "test:frameworks": "node scripts/framework-matrix.mjs",
+    "test:starters": "node scripts/locked.mjs node scripts/starters.mjs",
+    "test:e2e": "pnpm --filter @shadestack/frontend-e2e e2e",
+    "release:packages": "node scripts/release-packages.mjs",
+    "security:scan": "node scripts/security-scan.mjs"
+  },
+  "devDependencies": {
+    "@nuxt/eslint-config": "^1.17.0",
+    "@types/node": "^26.6.6",
+    "@typescript/native": "npm:typescript@^7.0.2",
+    "eslint": "^10.14.0",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "vitest": "^5.1.0"
+  }
+}
