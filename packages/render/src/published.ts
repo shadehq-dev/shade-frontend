@@ -1,4 +1,5 @@
 import type { NodeTree } from '@shadestack/tree'
+import type { PlainValue } from '@shadestack/expressions'
 import type { FontFace, ThemeInput } from '@shadestack/styles'
 
 /*
@@ -48,6 +49,8 @@ export interface PublishedSeo {
   noindex: boolean
   /** Absolute canonical URL. */
   canonical: string
+  /** The page's own structured data (schema.org JSON-LD objects), for `headData`'s `structuredData`; absent when it has none. */
+  structuredData?: Record<string, PlainValue>[] | undefined
 }
 
 /**

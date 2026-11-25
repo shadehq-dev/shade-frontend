@@ -3,12 +3,13 @@
  * A page made in SHADE (`pageData` on the server): its head, its header, the page, its footer and their interactions.
  * Part of "Pages made in SHADE" (README).
  */
-import type { RenderResult } from '@shadestack/nuxt'
+import { headData, shadeHead, type RenderResult } from '@shadestack/nuxt'
+import type { PublishedSeo } from '@shadestack/client/render'
 
 const props = defineProps<{
   page: {
     head: { locale: string, mode: 'light' | 'dark' | null, modeScript: string | null, styles: string, theme: string }
-    seo: { title: string, description?: string | null | undefined, noindex?: boolean | undefined }
+    seo: { title: string, description?: string | null | undefined, noindex?: boolean | undefined, structuredData?: PublishedSeo['structuredData'] }
     hiddenTitle: string | null
     result: RenderResult
     header: RenderResult | null
@@ -22,6 +23,8 @@ useSeoMeta({
   description: () => props.page.seo.description ?? undefined,
   robots: () => (props.page.seo.noindex ? 'noindex, nofollow' : undefined)
 })
+// The page's structured data (JSON-LD), checked and escaped by `headData`.
+useHead({ script: () => shadeHead(headData({ title: props.page.seo.title, structuredData: props.page.seo.structuredData ?? [] })).script ?? [] })
 </script>
 
 <template>
