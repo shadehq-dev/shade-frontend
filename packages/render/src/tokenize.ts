@@ -1,3 +1,4 @@
+import { decodeCharacterReference } from '@shadestack/tree'
 import { LEGACY_REFERENCES, NAMED_REFERENCES } from './entities.ts'
 
 /*
@@ -20,13 +21,6 @@ export type Token
 const RAW_TEXT = new Set(['script', 'style', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript', 'textarea', 'title'])
 const WHITESPACE = /[\t\n\f\r ]/
 
-/** A code point a numeric reference names, as browsers decode it (0, out of range or a surrogate: U+FFFD). */
-function codePoint(digits: string, radix: number): string {
-  const significant = digits.replace(/^0+/, '')
-  const code = significant.length > 8 ? Infinity : Number.parseInt(significant || '0', radix)
-  return code > 0 && code <= 0x10FFFF && !(code >= 0xD800 && code <= 0xDFFF) ? String.fromCodePoint(code) : '�'
-}
-
 const REFERENCE = /&(?:#[xX]([0-9a-fA-F]+);?|#([0-9]+);?|([A-Za-z][A-Za-z0-9]*)(;?))/g
 
 /**
@@ -37,8 +31,8 @@ const REFERENCE = /&(?:#[xX]([0-9a-fA-F]+);?|#([0-9]+);?|([A-Za-z][A-Za-z0-9]*)(
 export function decodeEntities(text: string, attribute = false): string {
   if (!text.includes('&')) return text
   return text.replace(REFERENCE, (whole: string, hex: string | undefined, decimal: string | undefined, name: string | undefined, semicolon: string, at: number) => {
-    if (hex) return codePoint(hex, 16)
-    if (decimal) return codePoint(decimal, 10)
+    if (hex) return decodeCharacterReference(hex, 16)
+    if (decimal) return decodeCharacterReference(decimal, 10)
     if (!name) return whole
     if (semicolon && Object.hasOwn(NAMED_REFERENCES, name)) return NAMED_REFERENCES[name]!
     let legacy = name.length

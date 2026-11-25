@@ -27,8 +27,8 @@ const NAMED: Readonly<Record<string, string>> = { tab: '\t', newline: '\n', colo
 /** ASCII tab, LF and CR: a browser's URL parser drops them anywhere in a URL (`java\nscript:`). */
 const URL_DROPPED = /[\t\n\r]/g
 
-/** A code point a numeric reference names, as a browser decodes it (out of range or a surrogate: U+FFFD). */
-function fromReference(digits: string, radix: number): string {
+/** The character a numeric reference names, as a browser decodes it (0, out of range or a surrogate: U+FFFD). `digits` are the part between `&#` or `&#x` and the `;`. */
+export function decodeCharacterReference(digits: string, radix: number): string {
   // Leading zeros count for nothing (`&#x0000061;`); past eight digits it is out of range in either base.
   const significant = digits.replace(/^0+/, '')
   const code = significant.length > 8 ? Infinity : Number.parseInt(significant || '0', radix)
@@ -42,7 +42,7 @@ function fromReference(digits: string, radix: number): string {
 function asUrlText(html: string): string {
   return html
     .replace(CHARACTER_REFERENCE, (_, hex: string | undefined, decimal: string | undefined, name: string | undefined) =>
-      hex ? fromReference(hex, 16) : decimal ? fromReference(decimal, 10) : NAMED[name!.toLowerCase()]!)
+      hex ? decodeCharacterReference(hex, 16) : decimal ? decodeCharacterReference(decimal, 10) : NAMED[name!.toLowerCase()]!)
     .replace(URL_DROPPED, '')
 }
 
