@@ -90,103 +90,135 @@ export function checkExpression(expression: unknown, scope: TypeScope, expected?
     return empty ? optional(current) : current
   }
 
+  type Binary = Extract<Expression, { type: 'binary' }>
+
+  const visitLiteral = (node: Extract<Expression, { type: 'literal' }>): ExpressionType => {
+    const value = node.value
+    if (value === null) return t.null
+    return typeof value === 'string' ? t.text : typeof value === 'number' ? t.number : t.boolean
+  }
+
+  const visitPath = (node: Extract<Expression, { type: 'path' }>, path: string): ExpressionType | null => {
+    if (!Object.hasOwn(scope.names, node.root)) {
+      const why = scope.unavailable && Object.hasOwn(scope.unavailable, node.root) ? scope.unavailable[node.root] : undefined
+      if (why) return report('not-available', path, why)
+      return report('unknown-name', path, `${node.root} is not a name available here${suggest(node.root, Object.keys(scope.names))}`)
+    }
+    return readFields(scope.names[node.root]!, node.keys, node.root, path)
+  }
+
+  const visitMember = (node: Extract<Expression, { type: 'member' }>, path: string): ExpressionType | null => {
+    const object = visit(node.object, join(path, 'object'))
+    return object && readFields(object, node.keys, 'The value', path)
+  }
+
+  const visitUnary = (node: Extract<Expression, { type: 'unary' }>, path: string): ExpressionType | null => {
+    const operand = visit(node.operand, join(path, 'operand'))
+    if (!operand) return null
+    const wanted = node.operator === '!' ? 'boolean' : 'number'
+    if (mayBeEmpty(operand)) return report('empty', join(path, 'operand'), `${node.operator} needs a value, and this may be nothing; give a fallback with ??`)
+    if (operand.kind !== wanted) return report('type', join(path, 'operand'), node.operator === '!' ? `! turns on/off values around, not ${describeType(operand)}` : `- makes a number negative, not ${describeType(operand)}`)
+    return operand
+  }
+
+  const visitFallback = (left: ExpressionType, right: ExpressionType, path: string): ExpressionType | null => {
+    if (!mayBeEmpty(left)) return report('type', join(path, 'left'), `The left side of ?? is never nothing (${describeType(left)}), so the fallback is never used`)
+    const both = unify(required(left), right)
+    if (!both) return report('type', join(path, 'right'), `The fallback must be ${describeType(required(left))} too, not ${describeType(right)}`)
+    return both
+  }
+
+  const visitEquality = (node: Binary, left: ExpressionType, right: ExpressionType, path: string): ExpressionType | null => {
+    const op = node.operator
+    for (const [side, type] of [['left', left], ['right', right]] as const) {
+      if (type.kind !== 'null' && !fits(type, { kinds: COMPARABLE, empty: true })) return report('type', join(path, side), `${op} compares text, numbers, dates or on/off values, not ${describeType(type)}`)
+    }
+    if (left.kind === 'null' && right.kind === 'null') return report('type', path, `${op} between two nothings is always ${op === '=='}`)
+    if ((left.kind === 'null' && !mayBeEmpty(right)) || (right.kind === 'null' && !mayBeEmpty(left))) {
+      const side = left.kind === 'null' ? 'right' : 'left'
+      return report('type', join(path, side), `This is never nothing (${describeType(side === 'left' ? left : right)}), so ${op} null is always ${op === '!='}`)
+    }
+    if (left.kind !== 'null' && right.kind !== 'null' && !unify(required(left), required(right))) return report('type', path, `${op} compares values of one type, not ${describeType(left)} and ${describeType(right)}`)
+    return t.boolean
+  }
+
+  const visitLogical = (node: Binary, left: ExpressionType, right: ExpressionType, path: string): ExpressionType | null => {
+    for (const [side, type] of [['left', left], ['right', right]] as const) {
+      if (type.kind !== 'boolean') return report('type', join(path, side), `${node.operator} joins on/off values, not ${describeType(type)}; compare it first, such as x != ''`)
+    }
+    return t.boolean
+  }
+
+  const visitComparison = (node: Binary, left: ExpressionType, right: ExpressionType, path: string): ExpressionType | null => {
+    const kinds = [left.kind, right.kind].map(kind => kind === 'url' ? 'text' : kind)
+    if (kinds[0] !== kinds[1] || !['number', 'text', 'date'].includes(kinds[0]!)) return report('type', path, `${node.operator} compares two numbers, two texts or two dates, not ${describeType(left)} and ${describeType(right)}`)
+    return t.boolean
+  }
+
+  const visitPlus = (left: ExpressionType, right: ExpressionType, path: string): ExpressionType | null => {
+    if (left.kind === 'number' && right.kind === 'number') return t.number
+    const textual = (type: ExpressionType) => type.kind === 'text' || type.kind === 'url'
+    if (textual(left) && textual(right)) return t.text
+    const other = textual(left) ? right : left
+    return report('type', path, `+ adds two numbers or joins two texts, not ${describeType(left)} and ${describeType(right)}${textual(left) || textual(right) ? hint(other, ['text']) : ''}`)
+  }
+
+  const visitArithmetic = (node: Binary, left: ExpressionType, right: ExpressionType, path: string): ExpressionType | null => {
+    const op = node.operator
+    for (const [side, type] of [['left', left], ['right', right]] as const) {
+      if (type.kind !== 'number') return report('type', join(path, side), `${op} works on numbers, not ${describeType(type)}`)
+    }
+    if ((op === '/' || op === '%') && node.right.type === 'literal' && node.right.value === 0) return report('type', join(path, 'right'), 'Division by zero')
+    return t.number
+  }
+
+  const visitBinary = (node: Binary, path: string): ExpressionType | null => {
+    const left = visit(node.left, join(path, 'left'))
+    const right = visit(node.right, join(path, 'right'))
+    if (!left || !right) return null
+    const op = node.operator
+    if (op === '??') return visitFallback(left, right, path)
+    if (op === '==' || op === '!=') return visitEquality(node, left, right, path)
+    for (const [side, type] of [['left', left], ['right', right]] as const) {
+      if (mayBeEmpty(type)) return report('empty', join(path, side), `${op} needs a value, and this may be nothing; give a fallback with ??`)
+    }
+    if (op === '&&' || op === '||') return visitLogical(node, left, right, path)
+    if (op === '<' || op === '<=' || op === '>' || op === '>=') return visitComparison(node, left, right, path)
+    if (op === '+') return visitPlus(left, right, path)
+    return visitArithmetic(node, left, right, path)
+  }
+
+  const visitConditional = (node: Extract<Expression, { type: 'conditional' }>, path: string): ExpressionType | null => {
+    const test = visit(node.test, join(path, 'test'))
+    const then = visit(node.then, join(path, 'then'))
+    const otherwise = visit(node.else, join(path, 'else'))
+    if (!test || !then || !otherwise) return null
+    if (mayBeEmpty(test)) return report('empty', join(path, 'test'), 'The condition may be nothing; give a fallback with ?? or compare it')
+    if (test.kind !== 'boolean') return report('type', join(path, 'test'), `A condition is on/off, not ${describeType(test)}; compare it first, such as x != ''`)
+    const both = unify(then, otherwise)
+    if (!both) return report('type', join(path, 'else'), `Both branches must give the same type: one gives ${describeType(then)}, the other ${describeType(otherwise)}`)
+    return both
+  }
+
+  const visitCall = (node: Extract<Expression, { type: 'call' }>, path: string): ExpressionType | null => {
+    const fn = findFunction(node.name)
+    if (!fn) return report('unknown-function', path, `${node.name} is not an approved function${suggest(node.name, FUNCTIONS.keys())}`)
+    const args = node.args.map((arg, index) => visit(arg, join(path, `args.${index}`)))
+    if (args.some(arg => !arg)) return null
+    const out = fn.check(args.map((type, index) => ({ type: type!, node: node.args[index]! })), { translations: scope.translations })
+    if ('problem' in out) return report(out.code ?? 'arguments', out.arg === undefined ? path : join(path, `args.${out.arg}`), out.problem)
+    return out
+  }
+
   const visit = (node: Expression, path: string): ExpressionType | null => {
     switch (node.type) {
-      case 'literal': {
-        const value = node.value
-        if (value === null) return t.null
-        return typeof value === 'string' ? t.text : typeof value === 'number' ? t.number : t.boolean
-      }
-      case 'path': {
-        if (!Object.hasOwn(scope.names, node.root)) {
-          const why = scope.unavailable && Object.hasOwn(scope.unavailable, node.root) ? scope.unavailable[node.root] : undefined
-          if (why) return report('not-available', path, why)
-          return report('unknown-name', path, `${node.root} is not a name available here${suggest(node.root, Object.keys(scope.names))}`)
-        }
-        return readFields(scope.names[node.root]!, node.keys, node.root, path)
-      }
-      case 'member': {
-        const object = visit(node.object, join(path, 'object'))
-        return object && readFields(object, node.keys, 'The value', path)
-      }
-      case 'unary': {
-        const operand = visit(node.operand, join(path, 'operand'))
-        if (!operand) return null
-        const wanted = node.operator === '!' ? 'boolean' : 'number'
-        if (mayBeEmpty(operand)) return report('empty', join(path, 'operand'), `${node.operator} needs a value, and this may be nothing; give a fallback with ??`)
-        if (operand.kind !== wanted) return report('type', join(path, 'operand'), node.operator === '!' ? `! turns on/off values around, not ${describeType(operand)}` : `- makes a number negative, not ${describeType(operand)}`)
-        return operand
-      }
-      case 'binary': {
-        const left = visit(node.left, join(path, 'left'))
-        const right = visit(node.right, join(path, 'right'))
-        if (!left || !right) return null
-        const op = node.operator
-        if (op === '??') {
-          if (!mayBeEmpty(left)) return report('type', join(path, 'left'), `The left side of ?? is never nothing (${describeType(left)}), so the fallback is never used`)
-          const both = unify(required(left), right)
-          if (!both) return report('type', join(path, 'right'), `The fallback must be ${describeType(required(left))} too, not ${describeType(right)}`)
-          return both
-        }
-        if (op === '==' || op === '!=') {
-          for (const [side, type] of [['left', left], ['right', right]] as const) {
-            if (type.kind !== 'null' && !fits(type, { kinds: COMPARABLE, empty: true })) return report('type', join(path, side), `${op} compares text, numbers, dates or on/off values, not ${describeType(type)}`)
-          }
-          if (left.kind === 'null' && right.kind === 'null') return report('type', path, `${op} between two nothings is always ${op === '=='}`)
-          if ((left.kind === 'null' && !mayBeEmpty(right)) || (right.kind === 'null' && !mayBeEmpty(left))) {
-            const side = left.kind === 'null' ? 'right' : 'left'
-            return report('type', join(path, side), `This is never nothing (${describeType(side === 'left' ? left : right)}), so ${op} null is always ${op === '!='}`)
-          }
-          if (left.kind !== 'null' && right.kind !== 'null' && !unify(required(left), required(right))) return report('type', path, `${op} compares values of one type, not ${describeType(left)} and ${describeType(right)}`)
-          return t.boolean
-        }
-        for (const [side, type] of [['left', left], ['right', right]] as const) {
-          if (mayBeEmpty(type)) return report('empty', join(path, side), `${op} needs a value, and this may be nothing; give a fallback with ??`)
-        }
-        if (op === '&&' || op === '||') {
-          for (const [side, type] of [['left', left], ['right', right]] as const) {
-            if (type.kind !== 'boolean') return report('type', join(path, side), `${op} joins on/off values, not ${describeType(type)}; compare it first, such as x != ''`)
-          }
-          return t.boolean
-        }
-        if (op === '<' || op === '<=' || op === '>' || op === '>=') {
-          const kinds = [left.kind, right.kind].map(kind => kind === 'url' ? 'text' : kind)
-          if (kinds[0] !== kinds[1] || !['number', 'text', 'date'].includes(kinds[0]!)) return report('type', path, `${op} compares two numbers, two texts or two dates, not ${describeType(left)} and ${describeType(right)}`)
-          return t.boolean
-        }
-        if (op === '+') {
-          if (left.kind === 'number' && right.kind === 'number') return t.number
-          const textual = (type: ExpressionType) => type.kind === 'text' || type.kind === 'url'
-          if (textual(left) && textual(right)) return t.text
-          const other = textual(left) ? right : left
-          return report('type', path, `+ adds two numbers or joins two texts, not ${describeType(left)} and ${describeType(right)}${textual(left) || textual(right) ? hint(other, ['text']) : ''}`)
-        }
-        for (const [side, type] of [['left', left], ['right', right]] as const) {
-          if (type.kind !== 'number') return report('type', join(path, side), `${op} works on numbers, not ${describeType(type)}`)
-        }
-        if ((op === '/' || op === '%') && node.right.type === 'literal' && node.right.value === 0) return report('type', join(path, 'right'), 'Division by zero')
-        return t.number
-      }
-      case 'conditional': {
-        const test = visit(node.test, join(path, 'test'))
-        const then = visit(node.then, join(path, 'then'))
-        const otherwise = visit(node.else, join(path, 'else'))
-        if (!test || !then || !otherwise) return null
-        if (mayBeEmpty(test)) return report('empty', join(path, 'test'), 'The condition may be nothing; give a fallback with ?? or compare it')
-        if (test.kind !== 'boolean') return report('type', join(path, 'test'), `A condition is on/off, not ${describeType(test)}; compare it first, such as x != ''`)
-        const both = unify(then, otherwise)
-        if (!both) return report('type', join(path, 'else'), `Both branches must give the same type: one gives ${describeType(then)}, the other ${describeType(otherwise)}`)
-        return both
-      }
-      case 'call': {
-        const fn = findFunction(node.name)
-        if (!fn) return report('unknown-function', path, `${node.name} is not an approved function${suggest(node.name, FUNCTIONS.keys())}`)
-        const args = node.args.map((arg, index) => visit(arg, join(path, `args.${index}`)))
-        if (args.some(arg => !arg)) return null
-        const out = fn.check(args.map((type, index) => ({ type: type!, node: node.args[index]! })), { translations: scope.translations })
-        if ('problem' in out) return report(out.code ?? 'arguments', out.arg === undefined ? path : join(path, `args.${out.arg}`), out.problem)
-        return out
-      }
+      case 'literal': return visitLiteral(node)
+      case 'path': return visitPath(node, path)
+      case 'member': return visitMember(node, path)
+      case 'unary': return visitUnary(node, path)
+      case 'binary': return visitBinary(node, path)
+      case 'conditional': return visitConditional(node, path)
+      case 'call': return visitCall(node, path)
     }
   }
 
