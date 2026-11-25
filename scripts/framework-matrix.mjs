@@ -11,10 +11,10 @@
 // away, never in a commit. Then it runs the adapter's typecheck and tests (with the rendering core's conformance suite)
 // and, with --e2e, the browser tests of the render bundles (e2e/render-bundles.ts), which build each framework's page
 // from its adapter's folder.
-import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { pnpm } from './pnpm.mjs'
 import { compareVersions } from './version-range.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -143,16 +143,6 @@ export function commandsOf(framework, version, { e2e = false } = {}) {
   ]
 }
 
-/** Runs pnpm: the one running this script, else the one on the path. */
-function pnpm(args) {
-  const execPath = process.env.npm_execpath
-  const options = { cwd: root, stdio: 'inherit' }
-  if (execPath && /pnpm/i.test(execPath)) {
-    return /\.[cm]?js$/.test(execPath) ? spawnSync(process.execPath, [execPath, ...args], options) : spawnSync(execPath, args, options)
-  }
-  return spawnSync('pnpm', args, { ...options, shell: process.platform === 'win32' })
-}
-
 async function main(args) {
   if (args[0] === 'list') {
     console.info(JSON.stringify(await matrix()))
@@ -175,7 +165,7 @@ async function main(args) {
   }
   console.info(`${FRAMEWORKS[framework].adapter} with ${FRAMEWORKS[framework].packages[0]} ${version ?? installedVersion(framework)}`)
   for (const command of commandsOf(framework, version, { e2e })) {
-    const status = pnpm(command).status ?? 1
+    const status = pnpm(command, { cwd: root, stdio: 'inherit' }).status ?? 1
     if (status !== 0) return status
   }
   return 0
