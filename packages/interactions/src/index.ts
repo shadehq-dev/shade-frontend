@@ -13,15 +13,78 @@
  * - **The runtime** (`@shadestack/interactions/runtime`, `runtime.ts`): one small script on the Web Animations API, with
  *   no imports, that a renderer loads only on pages with interactions; `play(id)` is `playInteraction`'s.
  */
-export * from './model.ts'
-export * from './validate.ts'
-export * from './page.ts'
-export { EASING_CURVES, ENDLESS_COUNTED_MS, FLASH_PARTS, flashing, flashSteps, FOLD_MS, HIDING, type FlashPart, type Flashing, type FlashStep } from './flashes.ts'
-export type {
-  BandCondition, Direction, Easing, InteractionErrorCode, PageInteraction, PageInteractions, PageKeyframe, PageStep,
-  PageTrigger, ReducedMotion, TriggerName, WidthBand
-} from './page-format.ts'
+/*
+ * Exactly the names something outside this package imports through this entry point, the docs name, or that sit in the
+ * signature of such a name (step 4 of the inventory refactor, batch F4). A name nothing outside imports stays out of
+ * this list, and a new import from outside the package adds its line here. The tests of the package import its own
+ * files directly.
+ */
 export {
-  bandConditions, BLUR_UNITS, computedOffsets, DIRECTIONS, EASING_NAMES, EASINGS, ENDLESS_TRIGGERS, InteractionError, MOTION_EVENT,
-  MOTION_STORAGE_KEY, PAGE_VERSION, PAUSE_MOTION_TAG, PLAYABLE_TRIGGERS, RANGES, readPageInteractions, REDUCED_MOTION, ROTATE_UNITS, SELF_STARTED_TRIGGERS, TRANSLATE_UNITS, TRIGGERS
+  INTERACTIONS_VERSION,
+  type BreakpointScope,
+  type Interaction,
+  type InteractionAnimation,
+  type InteractionKeyframe,
+  type SiteInteractions,
+  type TimelineStep,
+  type Timing,
+  type Trigger
+} from './model.ts'
+export {
+  hasPauseControl,
+  MAX_VALUES,
+  validateInteractions,
+  validateTreeInteractions,
+  type InteractionIssue,
+  type InteractionIssueCode,
+  type ValidateInteractionsOptions,
+  type ValidateInteractionsResult
+} from './validate.ts'
+export {
+  interactionAttribute,
+  interactionLookup,
+  interactionNodes,
+  interactionReferences,
+  missingStyles,
+  pageInteraction,
+  pageInteractionNodes,
+  pageInteractions,
+  pageInteractionsJson,
+  serializePageInteractions,
+  widthBands,
+  type BrokenReference,
+  type MissingStyle
+} from './page.ts'
+export { EASING_CURVES, ENDLESS_COUNTED_MS, FLASH_WINDOW_MS, FOLD_MS, HIDING } from './flashes.ts'
+export {
+  bandConditions,
+  BLUR_UNITS,
+  DIRECTIONS,
+  EASING_NAMES,
+  EASINGS,
+  ENDLESS_TRIGGERS,
+  INTERACTION_ATTRIBUTE,
+  InteractionError,
+  MOTION_STORAGE_KEY,
+  PAGE_INTERACTIONS_ID,
+  PAGE_VERSION,
+  RANGES,
+  readPageInteractions,
+  REDUCED_MOTION,
+  ROTATE_UNITS,
+  SELF_STARTED_TRIGGERS,
+  TRANSLATE_UNITS,
+  TRIGGERS,
+  type BandCondition,
+  type Direction,
+  type Easing,
+  type InteractionErrorCode,
+  type PageInteraction,
+  type PageInteractions,
+  type PageKeyframe,
+  type PageStep,
+  type PageTrigger,
+  type ReducedMotion,
+  type TriggerName,
+  type WidthBand
 } from './page-format.ts'

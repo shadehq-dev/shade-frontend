@@ -3,9 +3,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { event, fakePage, FakeElement, FakeObserver, node, type FakeAnimation } from './testing/fake-dom.ts'
 import { pageInteractions, serializePageInteractions, widthBands } from '../src/page.ts'
 import {
-  bandConditions, bootPageInteractions, computedOffsets, InteractionError, MOTION_EVENT, readPageInteractions, startInteractions, takesClicks,
+  bandConditions, bootPageInteractions, InteractionError, readPageInteractions, startInteractions, takesClicks,
   type InteractionHost, type PageInteraction, type PageInteractions, type PageStep, type WidthBand
 } from '../src/runtime.ts'
+import { computedOffsets, MOTION_EVENT } from '../src/page-format.ts'
 import { fadeIn, siteStyles } from './testing/helpers.ts'
 
 const step = (overrides: Partial<PageStep> = {}): PageStep => ({

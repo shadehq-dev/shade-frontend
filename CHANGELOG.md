@@ -24,6 +24,11 @@ Not released yet.
   `DIALOG_LEVELS`, `EMBED_RATIOS`: take them from `@shadestack/tree`). `@shadestack/render/testing` is new
   (`pageHtml`, `deferredIslands`, `INTERACTION_ATTRIBUTE`): it holds what only tests use, and leaves the main entry.
   `deferredIslands` stays in `@shadestack/render/island`.
+- The entries of `@shadestack/interactions` and `@shadestack/a11y` are named lists, not `export *` (26 November 2026):
+  `@shadestack/interactions` goes from 86 names to 65, `@shadestack/interactions/runtime` from 54 to 44 and
+  `@shadestack/a11y` from 21 to 15. What left only the packages' own files used (the flash counting, the validation and
+  page limits, `milliseconds`, `computedOffsets`, `quote` and `RULE_IDS`, among others). The runtime entry no longer
+  re-exports the page format's other names; they stay in `@shadestack/interactions`.
 - `PublishedSeo.structuredData` (`@shadestack/render`): a page's own structured data (JSON-LD objects) for `headData`; the Astro,
   Next, Nuxt and SvelteKit starters write it in the page's head (25 November 2026).
 - The kit's first version line: `@shadestack/client`, `astro`, `cloudflare`, `tree`, `expressions`, `styles`, `render`,

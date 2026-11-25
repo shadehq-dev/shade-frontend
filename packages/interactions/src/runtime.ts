@@ -36,7 +36,44 @@ import {
   PLAYABLE_TRIGGERS, readPageInteractions, repeats, SELF_STARTED_TRIGGERS, totalTime, type PageInteraction, type PageInteractions, type PageKeyframe, type PageStep, type WidthBand
 } from './page-format.ts'
 
-export * from './page-format.ts'
+// Exactly the names something outside this package imports through this entry point, the docs name, or that sit in the
+// signature of such a name (step 4, batch F4); the declarations below are exported where they stand.
+export {
+  bandConditions,
+  BLUR_UNITS,
+  DIRECTIONS,
+  EASING_NAMES,
+  EASINGS,
+  ENDLESS_TRIGGERS,
+  INTERACTION_ATTRIBUTE,
+  InteractionError,
+  MOTION_STORAGE_KEY,
+  PAGE_INTERACTIONS_ID,
+  PAGE_VERSION,
+  RANGES,
+  readPageInteractions,
+  REDUCED_MOTION,
+  repeats,
+  ROTATE_UNITS,
+  SELF_STARTED_TRIGGERS,
+  TRANSLATE_UNITS,
+  TRIGGERS,
+  type BandCondition,
+  type BlurUnit,
+  type Direction,
+  type Easing,
+  type InteractionErrorCode,
+  type PageInteraction,
+  type PageInteractions,
+  type PageKeyframe,
+  type PageStep,
+  type PageTrigger,
+  type ReducedMotion,
+  type RotateUnit,
+  type TranslateUnit,
+  type TriggerName,
+  type WidthBand
+} from './page-format.ts'
 
 /* -------------------------------------------------------------------------------------------------------------- */
 /* The runtime                                                                                                     */
