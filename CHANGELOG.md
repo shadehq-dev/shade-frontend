@@ -8,5 +8,7 @@ SHADE versions it works with. The adapters (`next`, `nuxt`, `sveltekit`) keep ch
 Not released yet.
 
 - Works with SHADE `^0.1.0`.
+- `PublishedSeo.structuredData` (`@shadestack/render`): a page's own structured data (JSON-LD objects) for `headData`; the Astro,
+  Next, Nuxt and SvelteKit starters write it in the page's head (25 November 2026).
 - The kit's first version line: `@shadestack/client`, `astro`, `cloudflare`, `tree`, `expressions`, `styles`, `render`,
   `interactions` and `a11y` at 0.1.0, moved from `shadehq-dev/shade` with the starters (24 November 2026).

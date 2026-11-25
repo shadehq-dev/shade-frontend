@@ -1,5 +1,5 @@
 import { hasMainHeading, mergeInteractions, type PublishedPage } from '@shadestack/client/render'
-import { ShadeTree, type RenderResult } from '@shadestack/next'
+import { headData, ShadeJsonLd, ShadeTree, type RenderResult } from '@shadestack/next'
 import { renderLayout } from './shade.ts'
 
 /** A page made in SHADE: its header, the page, its footer, and their interactions. */
@@ -8,6 +8,7 @@ export async function Page({ page, result }: { page: PublishedPage, result: Rend
   const interactions = mergeInteractions(header?.interactions, page.interactions, footer?.interactions)
   return (
     <>
+      <ShadeJsonLd head={headData({ title: page.seo.title, structuredData: page.seo.structuredData ?? [] })} />
       {header && <ShadeTree result={header.result} />}
       <main id="content">
         {/* One h1 per page: a page without its own gets its title, for screen readers. */}
