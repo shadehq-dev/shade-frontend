@@ -45,7 +45,7 @@ export function headersFile(): string {
   ].join('\n')
 }
 
-export interface RedirectsFileInput {
+interface RedirectsFileInput {
   host: StaticHostName
   redirects: readonly SiteRedirect[]
   /** Where pages live: a redirect from one of them is left out (the page wins). */

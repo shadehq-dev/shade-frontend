@@ -19,7 +19,7 @@ export interface StaticHostOptions {
   siteServerUrl?: string
 }
 
-export interface StaticHostInput extends StaticHostOptions {
+interface StaticHostInput extends StaticHostOptions {
   /** SHADE's address and a read token, for the site's pages and redirects. */
   apiUrl: string
   token?: string

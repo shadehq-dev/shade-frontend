@@ -4,7 +4,7 @@ import { basename, dirname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { PluginPackageSite } from '@shadestack/core/schema'
 
-export interface PluginSitesOptions {
+interface PluginSitesOptions {
   /** SHADE's address, e.g. `https://admin.example.com`. */
   apiUrl: string
   /** A read- or build-scope API token (`SHADE_API_TOKEN`). */

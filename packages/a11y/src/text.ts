@@ -51,7 +51,7 @@ export function attributeText(element: RenderedElement, name: string, language: 
 }
 
 /** Whether an attribute is set to a text with something in it (or to a value the checker can't know). */
-export function hasText(element: RenderedElement, name: string, language: Language): boolean {
+function hasText(element: RenderedElement, name: string, language: Language): boolean {
   const text = attributeText(element, name, language)
   return text === null || (text !== undefined && text.trim() !== '')
 }

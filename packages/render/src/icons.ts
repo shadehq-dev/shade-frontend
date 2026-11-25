@@ -12,7 +12,7 @@ import { icons } from '@iconify-json/lucide'
 const keyOf = (name: string) => name.replace(/^i-lucide-/, '')
 
 /** Whether Lucide has an icon of this name. */
-export function isIconName(name: string): boolean {
+function isIconName(name: string): boolean {
   const key = keyOf(name)
   return /^[a-z0-9-]{1,64}$/.test(key) && (Object.hasOwn(icons.icons, key) || Object.hasOwn(icons.aliases ?? {}, key))
 }

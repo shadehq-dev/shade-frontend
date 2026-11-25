@@ -4,16 +4,6 @@
  * solution goes back in the body field `altcha`, so a bot pays in CPU time.
  */
 
-/** What a plugin's `GET /challenge` route answers (`maxnumber` is 1,000,000 when it is left out). */
-export interface PowChallenge {
-  algorithm: 'SHA-256'
-  /** Lowercase hex of SHA-256(`salt` + the number). */
-  challenge: string
-  maxnumber?: number
-  salt: string
-  signature: string
-}
-
 export interface SolveChallengeOptions {
   signal?: AbortSignal
 }

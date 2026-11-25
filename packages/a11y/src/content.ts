@@ -86,7 +86,7 @@ const KINDS: Record<Kind, { name: 'link-name' | 'button-name', empty: 'link-empt
 const CONTROL_EVENTS = new Set(['click', 'keydown'])
 
 /** An `<a>` without an href that answers a click or a key: it acts as a button, but a keyboard can't reach it. */
-export const isLinkWithoutHref = (element: RenderedElement): boolean =>
+const isLinkWithoutHref = (element: RenderedElement): boolean =>
   !element.synthetic && element.tag === 'a' && !element.attributes.has('href') && element.events.some(event => CONTROL_EVENTS.has(event))
 
 /** Whether an element is a link or a button for the naming rules, and what names it besides its content. */

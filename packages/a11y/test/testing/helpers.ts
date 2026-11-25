@@ -126,7 +126,7 @@ export function interfaces(components: Record<string, TestComponent>): (name: st
   return lookup
 }
 
-export interface TestPage {
+interface TestPage {
   page?: TreeNode[]
   components?: Record<string, TestComponent>
   styles?: StyleSheet

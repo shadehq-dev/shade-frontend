@@ -7,7 +7,7 @@ import { previewHeaders, previewPolicyFromEnv } from '@shadestack/client/preview
  */
 
 /** The parts of the page Nuxt's renderer hands its `render:html` hook (each a list of markup). */
-export interface PreviewHtml {
+interface PreviewHtml {
   /** What the app's head and Nuxt wrote in `<head>`: its own. */
   head: readonly string[]
   /** The app's rendered body: the draft's content, never hashed. */

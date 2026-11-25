@@ -8,6 +8,10 @@ SHADE versions it works with. The adapters (`next`, `nuxt`, `sveltekit`) keep ch
 Not released yet.
 
 - Works with SHADE `^0.1.0`.
+- Trimmed before the first release (26 November 2026): `@shadestack/astro` has no root entry and no `./site/*` or
+  `./tree/*` file keys (use `./site` and `./tree`); `PowChallenge` (`@shadestack/client/challenge`), `TriggerOn`
+  (`@shadestack/interactions`), `isLive` (`@shadestack/render`) and `SEARCH_RESULT_FIELDS` (`@shadestack/tree`) are gone,
+  and 25 names that only their own file used are no longer exported by it.
 - `PublishedSeo.structuredData` (`@shadestack/render`): a page's own structured data (JSON-LD objects) for `headData`; the Astro,
   Next, Nuxt and SvelteKit starters write it in the page's head (25 November 2026).
 - The kit's first version line: `@shadestack/client`, `astro`, `cloudflare`, `tree`, `expressions`, `styles`, `render`,

@@ -15,7 +15,7 @@ import { collectionTypes } from './types.ts'
 const USAGE = 'Usage: shade-types --url <address> --token <read token> [--out <file>] (or SHADE_API_URL and SHADE_TOKEN)'
 
 /** What the command reaches outside itself: replaced in tests. */
-export interface ShadeTypesDeps {
+interface ShadeTypesDeps {
   fetch: (url: string, init: RequestInit) => Promise<Response>
   writeFile: (file: string, text: string) => Promise<void>
   out: (text: string) => void
