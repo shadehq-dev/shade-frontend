@@ -391,6 +391,94 @@ describe('sockets (decision 0011 point 21.6)', () => {
   })
 })
 
+describe('actions naming state, forms and sockets that are not there', () => {
+  const sockets: ValidateTreeOptions = { visitorSockets: (plugin, path) => plugin === 'chat' && path === '/rooms/:room' ? { messages: ['say'] } : undefined }
+  const state: Record<string, StateDeclaration> = { ...STATE, account: { type: 'account', initial: lit(null) }, live: { type: 'socket', initial: lit(null) } }
+  const where = 'nodes.0.children.0.events.0.actions.0'
+  const listen: Action = { action: 'listenSocket', plugin: 'chat', path: '/rooms/:room', socket: 'live', params: { room: ex('"lobby"') } }
+  const form = (id?: string): ElementNode => el('form', id ? { id } : {}, [el('input', { name: 'email', type: 'email' }), el('input', { name: 'password', type: 'password' })])
+
+  const cases: Array<{ name: string, children: TreeNode[], expected: Array<{ code: IssueCode, path: string, message: string | RegExp }> }> = [
+    {
+      name: 'copyText with a status state that is not declared',
+      children: [button(on('click', { action: 'copyText', text: ex('state.query'), status: 'missing' }))],
+      expected: [{ code: 'action', path: `${where}.status`, message: 'The island has no state missing' }]
+    },
+    {
+      name: 'account with a status state that is not declared',
+      children: [button(on('click', { action: 'account', step: 'signOut', status: 'missing' }))],
+      expected: [{ code: 'action', path: `${where}.status`, message: 'The island has no state missing' }]
+    },
+    {
+      name: 'account with an account state that is not declared',
+      children: [button(on('click', { action: 'account', step: 'signOut', status: 'query', account: 'missing' }))],
+      expected: [{ code: 'action', path: `${where}.account`, message: 'The island has no state missing' }]
+    },
+    {
+      name: 'account naming a form the island does not have',
+      children: [form('login'), button(on('click', { action: 'account', step: 'signIn', status: 'query', form: 'missing' }))],
+      expected: [{ code: 'action', path: 'nodes.0.children.1.events.0.actions.0.form', message: 'The island has no form with the id missing' }]
+    },
+    {
+      name: 'account sending a form when the island has none',
+      children: [button(on('click', { action: 'account', step: 'signIn', status: 'query' }))],
+      expected: [{ code: 'action', path: where, message: /The account step signIn sends a form/ }]
+    },
+    {
+      name: 'listenSocket into a state that is not declared',
+      children: [button(on('load', { ...listen, socket: 'missing' }))],
+      expected: [{ code: 'action', path: `${where}.socket`, message: 'The island has no state missing' }]
+    },
+    {
+      name: 'listenSocket with a parameter the path does not have',
+      children: [button(on('load', { ...listen, params: { room: ex('"lobby"'), extra: ex('"x"') } }))],
+      expected: [{ code: 'action', path: `${where}.params.extra`, message: 'The socket path has no parameter extra' }]
+    },
+    {
+      name: 'listenSocket with a parameter missing from the action',
+      children: [button(on('load', { ...listen, params: {} }))],
+      expected: [{ code: 'action', path: `${where}.params`, message: 'The socket path needs the parameter room' }]
+    },
+    {
+      name: 'listenSocket with a parameter that is not text',
+      children: [button(on('load', { ...listen, params: { room: ex('state.count') } }))],
+      expected: [{ code: 'expression', path: `${where}.params.room`, message: /^Text or a URL \(or nothing\) is needed here, not a number/ }]
+    },
+    {
+      name: 'sendSocket on a state that is not declared',
+      children: [button(on('click', { action: 'sendSocket', socket: 'missing', type: 'say' }))],
+      expected: [
+        { code: 'action', path: `${where}.socket`, message: 'The island has no state missing' },
+        { code: 'action', path: `${where}.socket`, message: 'Nothing in the island listens to a socket into missing' }
+      ]
+    },
+    {
+      name: 'sendSocket on a state that is not a socket',
+      children: [button(on('click', { action: 'sendSocket', socket: 'query', type: 'say' }))],
+      expected: [
+        { code: 'action', path: `${where}.socket`, message: 'A message goes on the socket of a socket state; query is a text' },
+        { code: 'action', path: `${where}.socket`, message: 'Nothing in the island listens to a socket into query' }
+      ]
+    },
+    {
+      name: 'sendSocket on a socket the island does not listen to',
+      children: [button(on('click', { action: 'sendSocket', socket: 'live', type: 'say' }))],
+      expected: [{ code: 'action', path: `${where}.socket`, message: 'Nothing in the island listens to a socket into live' }]
+    },
+    {
+      name: 'sendSocket with a data field that is not an expression of the entry',
+      children: [button(on('load', listen), on('click', { action: 'sendSocket', socket: 'live', type: 'say', data: { text: ex('entry.missing') } }))],
+      expected: [{ code: 'expression', path: 'nodes.0.children.0.events.1.actions.0.data.text', message: /missing/ }]
+    }
+  ]
+
+  it.each(cases)('refuses $name', ({ children, expected }) => {
+    const found = issues([client(children, state)], sockets)
+    expect(found).toMatchObject(expected.map(issue => ({ ...issue, message: typeof issue.message === 'string' ? issue.message : expect.stringMatching(issue.message) })))
+    expect(found).toHaveLength(expected.length)
+  })
+})
+
 describe('island state', () => {
   it('types a list\'s items, and checks the first value against them', () => {
     expect(codes([client([], { tags: { type: 'list', items: 'number', initial: lit([1, 2]) } })])).toEqual([])
