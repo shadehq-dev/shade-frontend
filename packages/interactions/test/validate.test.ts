@@ -1,4 +1,4 @@
-import { px, ref } from '@shadestack/styles'
+import { px, ref } from '@shadestack/styles/testing'
 import { describe, expect, it } from 'vitest'
 import { EASING_CURVES, flashing, type FlashStep } from '../src/flashes.ts'
 import type { Interaction, InteractionKeyframe, TimelineStep, Trigger } from '../src/model.ts'

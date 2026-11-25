@@ -1,4 +1,5 @@
-import { emptyStyleSheet, hex, px, validateStyles, type StyleSheet } from '@shadestack/styles'
+import { emptyStyleSheet, validateStyles, type StyleSheet } from '@shadestack/styles'
+import { hex, px } from '@shadestack/styles/testing'
 import { SCHEMA_VERSION, validateTree, WIDGETS, type AttributeLiteral, type ElementNode, type NodeTree, type TreeNode, type WidgetName } from '@shadestack/tree'
 import type { Interaction, SiteInteractions } from '../../src/model.ts'
 
