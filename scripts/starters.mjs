@@ -5,11 +5,11 @@
 //
 // Each starter's `typecheck` and its own `test`, when it has them, then its `build`. A starter reads SHADE per request, so its build needs
 // no running SHADE: only stand-in values for the variables a build reads.
-import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { workspaceAbove } from './install-guard.mjs'
+import { pnpm } from './pnpm.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 
@@ -39,15 +39,6 @@ export function starters(repo = root) {
 export function commandsOf(manifest) {
   if (!manifest.scripts?.build) throw new Error(`${manifest.name} has no build script`)
   return [...['typecheck', 'test'].filter(script => manifest.scripts[script]).map(script => ['--filter', manifest.name, script]), ['--filter', manifest.name, 'build']]
-}
-
-/** Runs pnpm: the one running this script, else the one on the path. */
-function pnpm(args, options) {
-  const execPath = process.env.npm_execpath
-  if (execPath && /pnpm/i.test(execPath)) {
-    return /\.[cm]?js$/.test(execPath) ? spawnSync(process.execPath, [execPath, ...args], options) : spawnSync(execPath, args, options)
-  }
-  return spawnSync('pnpm', args, { ...options, shell: process.platform === 'win32' })
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

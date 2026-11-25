@@ -51,6 +51,7 @@ import { gunzipSync } from 'node:zlib'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
+import { pnpmCommand } from './pnpm.mjs'
 import { isVersionRange, satisfiesVersion } from './version-range.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -558,16 +559,10 @@ export function tarballEntries(file) {
   return entries
 }
 
-/**
- * Runs pnpm: the one running this script (`pnpm release:packages`; a script it runs with Node, or its own executable),
- * else the one on the path.
- */
+/** Runs pnpm in `cwd` (scripts/pnpm.mjs says which one): its output, or an error when it fails. */
 function pnpm(args, cwd) {
-  const execPath = process.env.npm_execpath
-  if (execPath && /pnpm/i.test(execPath)) {
-    return /\.[cm]?js$/.test(execPath) ? run(process.execPath, [execPath, ...args], cwd) : run(execPath, args, cwd)
-  }
-  return run('pnpm', args, cwd, process.platform === 'win32')
+  const { command, args: all, shell } = pnpmCommand(args)
+  return run(command, all, cwd, shell)
 }
 
 function run(command, args, cwd, shell = false) {
