@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { compileStyles } from '../src/compile.ts'
-import { cssName, INHERITED, PROPERTIES, propertySpec, type PropertySpec } from '../src/properties.ts'
+import { cssName, INHERITED, MAX_DEPTH, PROPERTIES, propertySpec, ROTATE_AXES, type PropertySpec } from '../src/properties.ts'
 import { formatNumber, fluidCss, valueCss, type ValueContext } from '../src/serialize.ts'
 import { siteStyles, valid, withDeclarations } from './testing/helpers.ts'
 import { validateStyles } from '../src/validate.ts'
@@ -86,7 +86,8 @@ describe('the property allow-list', () => {
     // A list of two of the first sample that may stand in a list (`none` stands alone).
     const listItem = samples(spec).find(sample => !(sample.kind === 'keyword' && sample.value === 'none'))
       ?? keyword(spec.keywords!.find(word => word !== 'none')!)
-    if (spec.list) values.push({ kind: 'list', items: [listItem, listItem] })
+    // A turn about an axis is that axis and an angle.
+    if (spec.list) values.push(spec.axis ? { kind: 'list', items: [keyword(spec.axis[0]!), { kind: 'angle', value: 45, unit: 'deg' }] } : { kind: 'list', items: [listItem, listItem] })
     expect(values.length).toBeGreaterThan(0)
     for (const value of values) {
       const rule = spec.string ? { pseudo: 'before' } : {}
@@ -157,6 +158,70 @@ describe('the text outline', () => {
       ['text-stroke-width', '-webkit-text-stroke-width'],
       ['text-stroke-color', '-webkit-text-stroke-color']
     ])
+  })
+})
+
+describe('3D transforms', () => {
+  const angle = (value: number) => ({ kind: 'angle', value, unit: 'deg' }) as const
+  const turn = (axis: string, value = 45): StyleValue => ({ kind: 'list', items: [keyword(axis), angle(value)] })
+  const move = (...items: SingleValue[]): StyleValue => ({ kind: 'list', items })
+
+  it('turns about an axis: x, y or z, then an angle', () => {
+    for (const axis of ROTATE_AXES) expect(validateStyles(withDeclarations({ rotate: turn(axis) })).ok, axis).toBe(true)
+    expect(validateStyles(withDeclarations({ rotate: angle(30) })).ok).toBe(true)
+    const result = compileStyles(withDeclarations({ rotate: turn('x', 55) }))
+    expect(result.ok && result.css).toContain('{rotate:x 55deg}')
+    // An angle then an axis, two angles, an axis alone, another axis, an angle out of range.
+    for (const no of [
+      move(angle(45), keyword('x')),
+      move(angle(45), angle(45)),
+      keyword('x'),
+      move(keyword('x')),
+      turn('w'),
+      turn('none'),
+      turn('inherit'),
+      turn('y', 3601),
+      move(keyword('x'), px(4))
+    ]) expect(validateStyles(withDeclarations({ rotate: no })).ok, JSON.stringify(no)).toBe(false)
+  })
+
+  it('moves towards the viewer by a third length, never a percentage', () => {
+    for (const ok of [move(px(0), px(0), px(40)), move({ kind: 'length', value: -50, unit: '%' }, px(0), rem(-2)), move(px(0), px(0), px(MAX_DEPTH))]) {
+      expect(validateStyles(withDeclarations({ translate: ok })).ok, JSON.stringify(ok)).toBe(true)
+    }
+    const result = compileStyles(withDeclarations({ translate: move(px(0), px(-8), px(120)) }))
+    expect(result.ok && result.css).toContain('{translate:0px -8px 120px}')
+    for (const no of [
+      move(px(0), px(0), { kind: 'length', value: 10, unit: '%' }),
+      move(px(0), px(0), px(MAX_DEPTH + 1)),
+      move(px(0), px(0), { kind: 'calc', left: px(1), operator: '+', right: rem(1) }),
+      move(px(0), px(0), ref('space-m')),
+      move(px(0), px(0), px(1), px(1))
+    ]) expect(validateStyles(withDeclarations({ translate: no })).ok, JSON.stringify(no)).toBe(false)
+  })
+
+  it('sets a perspective and its origin on a parent, how its children keep depth, and whether backs show', () => {
+    const result = compileStyles(withDeclarations({
+      'perspective': px(1200),
+      'perspective-origin': { kind: 'list', items: [keyword('center'), keyword('top')] },
+      'transform-style': keyword('preserve-3d'),
+      'backface-visibility': keyword('hidden')
+    }))
+    expect(result.ok && result.css).toContain('{perspective:1200px;perspective-origin:center top;transform-style:preserve-3d;backface-visibility:hidden}')
+    for (const ok of [px(0), px(MAX_DEPTH), rem(60), keyword('none'), ref('space-m')]) expect(validateStyles(withDeclarations({ perspective: ok })).ok, JSON.stringify(ok)).toBe(true)
+    for (const no of [px(-1), px(MAX_DEPTH + 1), { kind: 'length', value: 50, unit: '%' }, num(800)] as StyleValue[]) {
+      expect(validateStyles(withDeclarations({ perspective: no })).ok, JSON.stringify(no)).toBe(false)
+    }
+    expect(validateStyles(withDeclarations({ 'transform-style': keyword('preserve') })).ok).toBe(false)
+    expect(validateStyles(withDeclarations({ 'backface-visibility': keyword('collapse') })).ok).toBe(false)
+  })
+
+  it('marks the new properties experimental, beside the transforms', () => {
+    const names = Object.keys(PROPERTIES)
+    const from = names.indexOf('transform-origin')
+    expect(names.slice(from, from + 5)).toEqual(['transform-origin', 'perspective', 'perspective-origin', 'transform-style', 'backface-visibility'])
+    for (const name of names.slice(from + 1, from + 5)) expect(PROPERTIES[name], name).toMatchObject({ group: 'effects', experimental: true })
+    for (const name of names.slice(from + 1, from + 5)) expect(INHERITED.has(name), name).toBe(false)
   })
 })
 

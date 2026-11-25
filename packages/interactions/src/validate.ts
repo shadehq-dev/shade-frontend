@@ -3,7 +3,7 @@ import { InteractionId, walkNodes, type ElementNode, type NodeTree, type TreeNod
 import { FLASH_WINDOW_MS, flashing, flashSteps, MAX_FLASHES, type FlashPart, type FlashStep } from './flashes.ts'
 import { INTERACTIONS_VERSION, milliseconds, type Interaction, type SiteInteractions } from './model.ts'
 import {
-  BLUR_UNITS, CLICKABLE_INPUTS, DIRECTIONS, EASING_NAMES, ENDLESS_TRIGGERS, MAX_SELF_STARTED_MS, RANGES, REDUCED_MOTION, ROTATE_UNITS, SELF_STARTED_TRIGGERS, TRANSLATE_UNITS,
+  BLUR_UNITS, CLICKABLE_INPUTS, DEPTH_UNITS, DIRECTIONS, EASING_NAMES, ENDLESS_TRIGGERS, MAX_SELF_STARTED_MS, RANGES, REDUCED_MOTION, ROTATE_UNITS, SELF_STARTED_TRIGGERS, TRANSLATE_UNITS,
   TRIGGERS, type TriggerName
 } from './page-format.ts'
 
@@ -600,7 +600,8 @@ function checkTiming(context: Context, value: unknown, path: string, start: numb
   return iterations === Infinity ? Infinity : start + delay + duration * iterations
 }
 
-const KEYFRAME_KEYS = ['offset', 'opacity', 'translateX', 'translateY', 'scale', 'rotate', 'blur', 'color', 'backgroundColor'] as const
+const KEYFRAME_KEYS = ['offset', 'opacity', 'translateX', 'translateY', 'translateZ', 'scale', 'rotate', 'rotateX', 'rotateY', 'blur', 'color', 'backgroundColor'] as const
+const TURNS = ['rotate', 'rotateX', 'rotateY'] as const
 
 function checkKeyframes(context: Context, value: unknown, path: string): void {
   const { check } = context
@@ -618,8 +619,11 @@ function checkKeyframes(context: Context, value: unknown, path: string): void {
     if (frame.scale !== undefined) checkNumberValue(check, frame.scale, join(at, 'scale'), 0, RANGES.scale, 'the scale')
     if (frame.translateX !== undefined) checkLength(check, frame.translateX, join(at, 'translateX'), TRANSLATE_UNITS, -RANGES.translate, RANGES.translate)
     if (frame.translateY !== undefined) checkLength(check, frame.translateY, join(at, 'translateY'), TRANSLATE_UNITS, -RANGES.translate, RANGES.translate)
+    if (frame.translateZ !== undefined) checkLength(check, frame.translateZ, join(at, 'translateZ'), DEPTH_UNITS, -RANGES.translate, RANGES.translate)
     if (frame.blur !== undefined) checkLength(check, frame.blur, join(at, 'blur'), BLUR_UNITS, 0, RANGES.blur)
-    if (frame.rotate !== undefined) checkAngle(check, frame.rotate, join(at, 'rotate'))
+    for (const turn of TURNS) if (frame[turn] !== undefined) checkAngle(check, frame[turn], join(at, turn))
+    // CSS's `rotate` turns about one axis.
+    if (TURNS.filter(turn => frame[turn] !== undefined).length > 1) check.add('value', at, 'A keyframe turns about one axis: rotate, rotateX or rotateY')
     if (frame.color !== undefined) checkColor(context, frame.color, join(at, 'color'))
     if (frame.backgroundColor !== undefined) checkColor(context, frame.backgroundColor, join(at, 'backgroundColor'))
   })

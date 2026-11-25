@@ -214,6 +214,37 @@ describe('the interactions runtime (decision 0015)', () => {
     expect(last(page.title).keyframes[0]).toHaveProperty('translate', '0px 24px')
   })
 
+  it('turns about x or y and moves in depth, which reduced motion drops as any movement unless it shows the whole end', () => {
+    const tilt = (reducedMotion: PageInteraction['reducedMotion'], target: string) => interaction({
+      id: `tilt-${reducedMotion}`,
+      targets: [target],
+      steps: [step({ targets: [target], keyframes: [
+        { opacity: 0.5, rotate: [0, 'deg', 'x'], translate: [0, 'px', 0, 'px', 0, 'px'] },
+        { opacity: 1, rotate: [55, 'deg', 'x'], translate: [0, '%', -8, 'px', 120, 'px'] }
+      ] })],
+      reducedMotion
+    })
+    const page = samplePage()
+    startInteractions(pageOf(tilt('opacity', 'title'), interaction({ id: 'turnY', targets: ['box'], steps: [step({ targets: ['box'], keyframes: [{ rotate: [0, 'turn', 'y'] }, { rotate: [0.5, 'turn', 'y'] }] })] })), page.host)
+    expect(last(page.title).keyframes).toEqual([
+      { opacity: 0.5, rotate: 'x 0deg', translate: '0px 0px 0px' },
+      { opacity: 1, rotate: 'x 55deg', translate: '0% -8px 120px' }
+    ])
+    expect(last(page.box).keyframes).toEqual([{ rotate: 'y 0turn' }, { rotate: 'y 0.5turn' }])
+
+    const reduced = samplePage()
+    reduced.reduceMotion(true)
+    startInteractions(pageOf(tilt('opacity', 'title'), tilt('end', 'panel'), tilt('skip', 'box')), reduced.host)
+    // opacity: the depth and the turn are dropped, the opacity goes straight to its end.
+    expect(last(reduced.title).keyframes).toEqual([{ opacity: 0.5 }, { opacity: 1 }])
+    expect(last(reduced.title).options).toMatchObject({ duration: 0, fill: 'both' })
+    // end: the whole end state at once, tilted and apart.
+    expect(last(reduced.panel).keyframes.at(-1)).toEqual({ opacity: 1, rotate: 'x 55deg', translate: '0% -8px 120px' })
+    expect(last(reduced.panel).options).toMatchObject({ duration: 0, fill: 'both' })
+    // skip: nothing.
+    expect(reduced.box.animations).toHaveLength(0)
+  })
+
   it('plays only at the breakpoints it is scoped to, and stops when the page leaves them', () => {
     const page = samplePage()
     // Desktop-first, the tablet breakpoint (991, the next narrower one 767): where (max-width: 767px) doesn't match
@@ -910,6 +941,21 @@ describe('readPageInteractions: the page\'s JSON is checked again in the browser
     })
     refuses((item) => {
       frame(item).rotate = [1, 'rad']
+    })
+    refuses((item) => {
+      frame(item).rotate = [1, 'deg', 'z']
+    })
+    refuses((item) => {
+      frame(item).rotate = [1, 'deg', 'x);color:red']
+    })
+    refuses((item) => {
+      frame(item).translate = [0, 'px', 0, 'px', 10]
+    })
+    refuses((item) => {
+      frame(item).translate = [0, 'px', 0, 'px', 10, '%']
+    })
+    refuses((item) => {
+      frame(item).translate = [0, 'px', 0, 'px', 20_000, 'px']
     })
     refuses((item) => {
       (item.steps as Record<string, unknown>[])[0]!.easing = 'cubic-bezier(0,0,1,1)'

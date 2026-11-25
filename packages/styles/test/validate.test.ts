@@ -301,7 +301,7 @@ describe('validateStyles: nothing free reaches CSS', () => {
     refusedWith(withDeclarations({ 'grid-column': { kind: 'placement', end: 2, span: 2 } }), 'value')
     refusedWith(withDeclarations({ 'font-size': { kind: 'fluid', min: { kind: 'length', value: 1, unit: 'vw' }, max: rem(2) } }), 'unit')
     refusedWith(withDeclarations({ 'font-size': { kind: 'fluid', min: rem(1), max: rem(2), minViewport: 1200, maxViewport: 400 } }), 'range')
-    refusedWith(withDeclarations({ translate: { kind: 'list', items: [px(1), px(2), px(3)] } }), 'value')
+    refusedWith(withDeclarations({ translate: { kind: 'list', items: [px(1), px(2), px(3), px(4)] } }), 'value')
     refusedWith(withDeclarations({ translate: { kind: 'list', items: [{ kind: 'list', items: [px(1)] }] } }), 'value')
     // A background's size: a width and a height, or one keyword that stands alone.
     expect(validateStyles(withDeclarations({ 'background-size': { kind: 'list', items: [px(32), keyword('auto')] } })).ok).toBe(true)

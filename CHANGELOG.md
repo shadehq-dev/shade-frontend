@@ -8,6 +8,14 @@ SHADE versions it works with. The adapters (`next`, `nuxt`, `sveltekit`) keep ch
 Not released yet.
 
 - Works with SHADE `^0.1.0`.
+- 3D transforms (25 November 2026, experimental until a second use adopts them): `@shadestack/styles` allows
+  `perspective` (none, or a length from 0 to 10000, or a size variable) and `perspective-origin` (a position) for a
+  parent, `transform-style` (`flat`, `preserve-3d`) and `backface-visibility` (`visible`, `hidden`); `rotate` also takes
+  an axis and an angle (`x 55deg`; x, y or z) and `translate` a third length, a depth (no percentage, -10000 to 10000).
+  `ValueSpec` gains `axis` and `depth`. `@shadestack/interactions` keyframes gain `rotateX` and `rotateY` (the angles
+  `rotate` takes) and `translateZ` (px, rem, em, vw or vh, within 10000 either way); a keyframe turns about one axis.
+  The page format writes the axis as a third item of `rotate` and the depth as a fifth and sixth of `translate`.
+  Reduced motion drops them with the rest of the movement, unless the interaction shows the whole end state.
 - A text outline (25 November 2026, experimental until a second use adopts it): `@shadestack/styles` allows
   `text-stroke-width` (0 to 8 px, or a size variable) and `text-stroke-color` (a colour or colour variable), written as
   `-webkit-text-stroke-width` and `-webkit-text-stroke-color` (a property's `css` name, `cssName`); `PropertySpec` gains

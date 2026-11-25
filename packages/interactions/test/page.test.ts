@@ -20,6 +20,22 @@ describe('a page\'s interactions (decision 0015)', () => {
     expect(pageInteractions(site, ['page-1'], styles)?.interactions).toHaveLength(1)
   })
 
+  it('write a turn about x or y with its axis, and a depth after x and y', () => {
+    const deg = (value: number) => ({ kind: 'angle' as const, value, unit: 'deg' as const })
+    const tilt: Interaction = {
+      id: 'tilt',
+      trigger: { on: 'scrollProgress', start: 0, end: 1 },
+      targets: ['title'],
+      animation: { kind: 'keyframes', keyframes: [{ rotateX: deg(0), translateZ: px(0) }, { rotateY: deg(20), translateY: px(-8), translateZ: { kind: 'length', value: 4, unit: 'rem' } }], timing: { duration: ms(1000), easing: 'linear' } }
+    }
+    const page = pageInteractions({ version: 1, trees: { 'page-1': [tilt] } }, ['page-1'], styles)!
+    expect(page.interactions[0]!.steps[0]!.keyframes).toEqual([
+      { rotate: [0, 'deg', 'x'], translate: [0, 'px', 0, 'px', 0, 'px'] },
+      { rotate: [20, 'deg', 'y'], translate: [0, 'px', -8, 'px', 4, 'rem'] }
+    ])
+    expect(readPageInteractions(JSON.parse(serializePageInteractions(page)))).toEqual(page)
+  })
+
   it('take the trees the page renders, with defaults filled in and times in milliseconds', () => {
     const card: Interaction = {
       id: 'lift',
