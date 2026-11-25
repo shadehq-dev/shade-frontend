@@ -8,6 +8,7 @@ versions. `pnpm release:packages` refuses to publish a version without a section
 
 Not released yet.
 
+- `@shadestack/nuxt` gives its own API and the read client's (`createShadeClient`, `ShadeApiError` and the types of its answers), not everything of `@shadestack/client`: `createSiteClient`, `slugOfSegments`, `hasMainHeading`, `themeToCss` and `fontFacesCss` come from `@shadestack/client/render` (26 November 2026).
 - The first release: SHADE's tree renderer and read client for Nuxt (decision 0017), for SHADE `^0.1.0`.
 - The preview route: the module gives `/preview` its headers and policy; `readPreview` and `shadePreviewHeaders` for
   its server route. The rebuild route for SHADE's build hook (`POST /shade-rebuild`, `SHADE_REBUILD_TOKEN`) clears

@@ -13,21 +13,21 @@ import { cacheHeaders, type RenderResult } from '@shadestack/render'
  *   island route the module adds.
  * - The preview route: `readPreview` and `shadePreviewHeaders(event)` in the server route that reads the draft; the
  *   module gives the page its policy and adds the rebuild route for SHADE's build hook (`POST /shade-rebuild`).
- * - Everything of `@shadestack/client`, and of `@shadestack/client/render` the site client (`createSiteClient`),
- *   `slugOfSegments`, `hasMainHeading` and the theme as CSS: with the website plugin, put `themeToCss(site.theme)`
- *   in the app's head; without it the site has no theme from SHADE and styles itself.
+ * - The read client's own API (`createShadeClient`, `ShadeApiError` and the types of what it answers). The rest of
+ *   `@shadestack/client` (`createSiteClient`, `slugOfSegments`, the theme as CSS and the rest) comes from `@shadestack/client`
+ *   and `@shadestack/client/render`, not from here: with the website plugin, put `themeToCss(site.theme)` in the app's head;
+ *   without it the site has no theme from SHADE and styles itself.
  */
-export * from '@shadestack/client'
-export { createSiteClient, fontFacesCss, hasMainHeading, slugOfSegments, themeToCss } from '@shadestack/client/render'
-export type { PublishedLayout, PublishedPage, PublishedTheme, SiteClient, SiteData } from '@shadestack/client/render'
+export { createShadeClient, ShadeApiError, type CollectionClient, type CollectionListOptions, type ContentPreview, type DataItem, type DataResult, type ItemField, type LinkValue, type PublishedEntry, type PublishedMedia, type PublishedSiteData, type SearchHighlight, type SearchHit, type SearchOptions, type SearchResult, type ShadeClient, type ShadeClientOptions } from '@shadestack/client'
+export type { PublishedPage, PublishedTheme, SiteClient } from '@shadestack/client/render'
 export { ShadeClientIsland, shadeHead, ShadeTree } from './tree.ts'
 export { ConsentBanner, ConsentSettingsLink } from './consent.ts'
 export { shadePreviewHeaders } from './preview.ts'
 export type { PreviewResponseEvent } from './preview.ts'
-export { PREVIEW_MESSAGES, readPreview } from '@shadestack/client/preview'
+export { readPreview } from '@shadestack/client/preview'
 export type { PreviewRead } from '@shadestack/client/preview'
 export type { CodeComponents, ShadeHeadInput } from './tree.ts'
-export { cacheHeaders, headData, pageSources, renderServerIsland, resolvePage, sitemapXml } from '@shadestack/render'
+export { cacheHeaders, headData, renderServerIsland, resolvePage } from '@shadestack/render'
 export type { HeadData, HeadInput, LibraryComponent, RenderInput, RenderResult, ResolvedNode } from '@shadestack/render'
 
 /** The site client from `SHADE_API_URL` and `SHADE_API_TOKEN` (a read token), on the server only.

@@ -8,6 +8,7 @@ versions. `pnpm release:packages` refuses to publish a version without a section
 
 Not released yet.
 
+- `@shadestack/sveltekit` gives its own API and the read client's (`createShadeClient`, `ShadeApiError` and the types of its answers), not everything of `@shadestack/client`: `createSiteClient`, `slugOfSegments`, `hasMainHeading`, `themeToCss` and `fontFacesCss` come from `@shadestack/client/render` (26 November 2026).
 - The first release: SHADE's tree renderer and read client for SvelteKit (decision 0017), for SHADE `^0.1.0`.
 - SvelteKit `^2.26.0 || ^3.0.0`: the base path comes from `resolve` in `$app/paths` (SvelteKit 3 has no `base`).
 - The preview route: `readPreview` in its `load`, `shadePreviewHandle` (`@shadestack/sveltekit/preview`, with

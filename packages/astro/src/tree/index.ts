@@ -4,7 +4,7 @@ import ShadeNodes from './ShadeNodes.astro'
 import ShadeTree from './ShadeTree.astro'
 
 export { ShadeHead, ShadeNodes, ShadeTree }
-export type { CodeComponentProps, CodeComponents } from './code.ts'
+export type { CodeComponents } from './code.ts'
 export { applyCacheHeaders, type AstroResponseContext } from './cache.ts'
-export { visitorProjection, VISITOR_FIELDS, type AccountApi } from '@shadestack/client/render'
-export { cacheHeaders, headData, pageSources, renderServerIsland, resolvePage, sitemapXml, sourceKey } from '@shadestack/render'
+export type { AccountApi } from '@shadestack/client/render'
+export { headData, resolvePage, sitemapXml } from '@shadestack/render'
