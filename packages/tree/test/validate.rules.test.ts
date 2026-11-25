@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ComponentInterface, ComponentLookup } from '../src/components.ts'
 import type { Scope } from '../src/expression.ts'
 import { attributeSpec, isBoundNameAllowed, isDomPropertyName } from '../src/html.ts'
-import { placeInside, TOP } from '../src/nesting.ts'
+import { placeInside, placementProblem, TOP, type Place, type TreeRules } from '../src/nesting.ts'
 import type { TreeNode } from '../src/nodes.ts'
 import { bound, el, ex, lit, pathChecker, text, tree } from './testing/helpers.ts'
 import { validateTree, type IssueCode, type ValidateTreeOptions } from '../src/validate.ts'
@@ -258,5 +258,22 @@ describe('embeds', () => {
     expect(codes([el('ul', {}, [embed()])], { embeds: true })).toEqual(['nesting'])
     expect(codes([el('a', { href: '/x' }, [embed()])], { embeds: true })).toEqual(['interactive'])
     expect(codes([el('form', {}, [embed()])], { embeds: true })).toEqual(['nesting'])
+  })
+})
+
+describe('placementProblem: where a node may not stand', () => {
+  const nothing = { ...TOP, content: 'none' as const }
+  const componentsOnly = { ...TOP, allow: ['card'] }
+  const embed: TreeNode = { id: 'embed', type: 'embed', html: '<p>x</p>' }
+  const cases: { name: string, place: Place, node: TreeNode, rules?: TreeRules, code: string, message: string }[] = [
+    { name: 'text in a slot that only takes components', place: componentsOnly, node: text('Hi'), code: 'component', message: 'This slot only takes the components card' },
+    { name: 'a slot where the parent holds nothing', place: nothing, node: { id: 's', type: 'slot', name: 'body' }, rules: { kind: 'component' }, code: 'nesting', message: 'A slot cannot stand here: its parent holds nothing' },
+    { name: 'an embed in a components-only slot', place: componentsOnly, node: embed, code: 'component', message: 'This slot only takes the components card' },
+    { name: 'a condition where the parent holds nothing', place: nothing, node: { id: 'i', type: 'if', condition: lit(true), then: [] }, code: 'nesting', message: 'A condition or loop cannot stand here: its parent holds nothing' },
+    { name: 'a loop where the parent holds nothing', place: nothing, node: { id: 'e', type: 'each', source: bound('entry.items'), item: 'row', key: ex('row.id'), children: [] }, code: 'nesting', message: 'A condition or loop cannot stand here: its parent holds nothing' }
+  ]
+
+  it.each(cases)('refuses $name', ({ place, node, rules, code, message }) => {
+    expect(placementProblem(place, node, rules)).toMatchObject({ code, message })
   })
 })
