@@ -19,7 +19,23 @@
  * - **The issues** (`model.ts`): each with its rule, severity and message, the node it concerns in the tree that holds
  *   it, and the component instances the page reaches it through.
  */
-export * from './rules.ts'
-export * from './model.ts'
+/*
+ * Exactly the names something outside this package imports through this entry point, the docs name, or that sit in the
+ * signature of such a name (step 4 of the inventory refactor, batch F4). A name nothing outside imports stays out of
+ * this list, and a new import from outside the package adds its line here.
+ */
+export { RULES, type RuleId, type Severity } from './rules.ts'
+export {
+  canPublish,
+  type AccessibilityIssue,
+  type AccessibilityReport,
+  type CheckInput,
+  type CheckLimits,
+  type ComponentEntry,
+  type ComponentLibrary,
+  type ComponentVariant,
+  type InstanceStep,
+  type NodeLocation,
+  type TreePart
+} from './model.ts'
 export { checkAccessibility } from './check.ts'
-export { quote, MAX_QUOTE } from './report.ts'

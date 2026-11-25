@@ -7,7 +7,7 @@ import {
   INTERACTION_ATTRIBUTE, interactionAttribute, interactionLookup, interactionNodes, interactionReferences, missingStyles,
   pageInteractionNodes, pageInteractions, serializePageInteractions, widthBands
 } from '../src/page.ts'
-import { PAGE_NAME, readPageInteractions, type PageInteractions } from '../src/runtime.ts'
+import { PAGE_NAME, readPageInteractions, type PageInteractions } from '../src/page-format.ts'
 import { el, fadeIn, ms, num, pageTree, sheet, siteOptions, siteStyles } from './testing/helpers.ts'
 import { MAX_SELF_STARTED_MS, validateInteractions } from '../src/validate.ts'
 
