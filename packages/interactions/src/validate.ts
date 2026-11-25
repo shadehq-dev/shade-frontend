@@ -1,4 +1,4 @@
-import { findVariable, isName, jsonProblem, plainCopy, isReserved, NODE_ID, RESERVED_VARIABLE_PREFIXES, TREE_ID, VARIABLE_NAME, type StyleSheet } from '@shadestack/styles'
+import { findVariable, hasControl, isName, IssueCollector, isRecord, jsonProblem, join, plainCopy, isReserved, shownKey, NODE_ID, RESERVED_VARIABLE_PREFIXES, TREE_ID, VARIABLE_NAME, type StyleSheet } from '@shadestack/styles'
 import { InteractionId, walkNodes, type ElementNode, type NodeTree, type TreeNode } from '@shadestack/tree'
 import { FLASH_WINDOW_MS, flashing, flashSteps, MAX_FLASHES, type FlashPart, type FlashStep } from './flashes.ts'
 import { INTERACTIONS_VERSION, milliseconds, type Interaction, type SiteInteractions } from './model.ts'
@@ -84,9 +84,6 @@ export const MAX_VALUES = 320_000
 export const MAX_JSON_DEPTH = 12
 /** The most issues `validateInteractions` lists; past it, one `too-large` issue says how many more there were. */
 export const MAX_ISSUES = 200
-const MAX_PATH_SHOWN = 200
-const MAX_KEY_SHOWN = 40
-const shownKey = (key: string) => key.length > MAX_KEY_SHOWN ? `${key.slice(0, MAX_KEY_SHOWN)}…` : key
 
 /** Why `input` can't be read as interactions, or null (the shared guard over untrusted JSON, `jsonProblem`). */
 export function inputProblem(input: unknown): string | null {
@@ -98,14 +95,6 @@ export function inputProblem(input: unknown): string | null {
     protoKey: 'Interactions cannot hold the key __proto__'
   })
 }
-
-type Json = Record<string, unknown>
-const isRecord = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value)
-const join = (path: string, key: string | number) => path ? `${path}.${key}` : String(key)
-const hasControl = (text: string) => [...text].some((character) => {
-  const code = character.codePointAt(0)!
-  return code < 0x20 || (code >= 0x7F && code <= 0x9F)
-})
 
 /** Whether an element takes clicks from the keyboard as well: a button, a summary, a link with an address, a button-like input. */
 export function clickableElement(node: ElementNode): boolean {
@@ -179,42 +168,9 @@ const FLASH_PART_NAMES: Record<FlashPart, string> = {
   translate: 'position'
 }
 
-class Checker {
-  readonly issues: InteractionIssue[] = []
-  dropped = 0
-
-  add(code: InteractionIssueCode, path: string, message: string): void {
-    if (this.issues.length >= MAX_ISSUES) {
-      this.dropped++
-      return
-    }
-    this.issues.push({ code, path: path.length > MAX_PATH_SHOWN ? `${path.slice(0, MAX_PATH_SHOWN)}…` : path, message })
-  }
-
-  result(): InteractionIssue[] {
-    if (!this.dropped) return this.issues
-    return [...this.issues, { code: 'too-large', path: '', message: `${this.dropped} more issues were left out; fix these first` }]
-  }
-
-  shape(value: unknown, path: string, allowed: readonly string[], required: readonly string[] = []): value is Json {
-    if (!isRecord(value)) {
-      this.add('structure', path, 'Expected an object')
-      return false
-    }
-    let ok = true
-    for (const key of Object.keys(value)) {
-      if (!allowed.includes(key)) {
-        this.add('structure', join(path, shownKey(key)), `Unknown key ${JSON.stringify(shownKey(key))}`)
-        ok = false
-      }
-    }
-    for (const key of required) {
-      if (!Object.hasOwn(value, key) || value[key] === undefined) {
-        this.add('structure', join(path, key), `Missing ${key}`)
-        ok = false
-      }
-    }
-    return ok
+class Checker extends IssueCollector<InteractionIssueCode> {
+  constructor() {
+    super(MAX_ISSUES)
   }
 
   list(value: unknown, path: string, min: number, max: number, what: string): value is unknown[] {
