@@ -73,14 +73,14 @@ export interface RenderedText extends RenderedBase {
   value: Known
 }
 
-export interface RenderedIf extends RenderedBase {
+interface RenderedIf extends RenderedBase {
   kind: 'if'
   key: number
   then: RenderedNode[]
   else: RenderedNode[]
 }
 
-export interface RenderedEach extends RenderedBase {
+interface RenderedEach extends RenderedBase {
   kind: 'each'
   key: number
   items: RenderedNode[]
@@ -115,7 +115,7 @@ export interface RenderedPage {
 export type LoadedComponent = Omit<ComponentEntry, 'tree' | 'code'> & { tree?: NodeTree | null | undefined }
 
 /** What the expansion needs: the parts in order, and a way to read a component's checked tree. */
-export interface RenderInput {
+interface RenderInput {
   parts: readonly { id: string, tree: NodeTree, main?: boolean }[]
   /** The component by name, its tree already checked; undefined when there is none. */
   component: (name: string) => LoadedComponent | undefined
@@ -158,7 +158,7 @@ const MAX_HOPS = 32
  * no default is known to be unset (`undefined`: it renders nothing). Any other binding (an entry's field, a longer
  * path such as `props.link.href`) is unknown.
  */
-export function resolveBinding(expression: Expression, scope: Scope | null): Known {
+function resolveBinding(expression: Expression, scope: Scope | null): Known {
   let current: Expression = expression
   let at = scope
   // The properties read on the way out, innermost first. Where one is unset, its component's default applies; with
@@ -190,7 +190,7 @@ class TooLarge extends Error {}
  * The steps the expansion may take per rendered node it allows. Every node it reads is a step, so content that renders
  * nothing of its own (an instance, a slot, a known If) still costs, and a library built to multiply is refused.
  */
-export const WORK_PER_NODE = 4
+const WORK_PER_NODE = 4
 
 /** Whether a resolved attribute comes to nothing, so the renderer leaves it out. */
 const nothing = (value: Known): boolean => value.known && (value.value === null || value.value === undefined)

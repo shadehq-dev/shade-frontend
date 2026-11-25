@@ -192,7 +192,7 @@ const UNAVAILABLE: Record<ScopeRoot, string> = {
 /** What an event's actions read of the element they run for: its value (an input's text) and whether it is checked. */
 export const EVENT_TYPE: ObjectType = t.object({ value: t.text, checked: t.boolean })
 
-/** One of `searchSite`'s results (`SEARCH_RESULT_FIELDS`): what a list state of `searchResult` items holds. */
+/** One of `searchSite`'s results (title, url, excerpt): what a list state of `searchResult` items holds. */
 export const SEARCH_RESULT_TYPE: ObjectType = t.object({ title: t.text, url: t.url, excerpt: t.text })
 
 /**

@@ -169,7 +169,7 @@ export class FakeElement extends EventTarget {
 }
 
 /** A media query list whose answer the test sets. */
-export class FakeMediaQueryList extends EventTarget {
+class FakeMediaQueryList extends EventTarget {
   listeners = 0
   readonly media: string
   matches: boolean

@@ -38,8 +38,6 @@ export type Trigger
      */
     | { on: 'scrollProgress', node?: string | undefined, start: number, end: number }
 
-export type TriggerOn = Trigger['on']
-
 /**
  * One keyframe. A part left out is not animated by it; a translate part left out is 0. Colours are styles' colour
  * variables only (`{ kind: 'var', name }`), so they follow the site's modes.

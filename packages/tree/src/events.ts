@@ -27,7 +27,7 @@ import { valueOf, type Value } from './values.ts'
  * islands, on elements that can have them, and that actions name state the island declares, forms it holds, visitor
  * routes and interactions that exist. `load` runs without a visitor's gesture, so it only takes `LOAD_ACTIONS`.
  *
- * `searchSite` searches the site's search index for what `query` gives and puts the results (`SEARCH_RESULT_FIELDS`)
+ * `searchSite` searches the site's search index for what `query` gives and puts the results (`SEARCH_RESULT_TYPE`)
  * in a list state of `searchResult` items; an empty query empties it.
  *
  * `callRoute` sends `query`'s values in the address (`?offset=14`) and `body`'s as JSON. Its `result` names an
@@ -134,9 +134,6 @@ export const ACCOUNT_STATUSES = [
   'confirmed', 'passwordChanged', 'deleted', 'downloaded', 'wrong', 'notConfirmed', 'exists', 'tooShort', 'tooMany', 'failed'
 ] as const
 export type AccountStatus = typeof ACCOUNT_STATUSES[number]
-
-/** What each of `searchSite`'s results holds: the page's title and address, and the text around what matched. */
-export const SEARCH_RESULT_FIELDS = ['title', 'url', 'excerpt'] as const
 
 /**
  * How long the interactions one `load` plays may run in all, in milliseconds: motion no visitor started stops within

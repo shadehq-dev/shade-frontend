@@ -70,7 +70,7 @@ export interface Ctx {
 export const INTERACTION_ATTRIBUTE = 'data-shade-interaction'
 
 /** The state of one `resolvePage`: what it has left to spend and hand out. */
-export interface ResolverState {
+interface ResolverState {
   /** The nodes left to resolve (limits.ts). */
   budget: number
   /** The characters of text left. */
@@ -86,7 +86,7 @@ export interface ResolverState {
 type Resolved = { kind: 'static', value: unknown } | { kind: 'live', value: LiveValue } | { kind: 'failed' }
 
 /** A stored tree, read: its nodes, or why it can't be. */
-export type StoredTree = { ok: true, nodes: TreeNode[] } | { ok: false, reason: string }
+type StoredTree = { ok: true, nodes: TreeNode[] } | { ok: false, reason: string }
 
 /**
  * The resolver context (decision 0017): everything one `resolvePage` shares, passed to the functions that resolve

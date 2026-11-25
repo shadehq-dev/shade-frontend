@@ -207,7 +207,7 @@ function callStatus(error: unknown): Exclude<CallRouteStatus, 'sending' | 'done'
   return typeof status === 'number' && status >= 400 && status < 500 ? 'refused' : 'failed'
 }
 
-/** A search result's fields: `@shadestack/tree`'s `SEARCH_RESULT_FIELDS` (its schemas stay out of the browser). */
+/** A search result's fields, as `@shadestack/tree`'s `SEARCH_RESULT_TYPE` has them (its schemas stay out of the browser). */
 const SEARCH_RESULT_FIELDS = ['title', 'url', 'excerpt'] as const
 
 /** One of `searchSite`'s results. */

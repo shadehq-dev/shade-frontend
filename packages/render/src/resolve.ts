@@ -46,8 +46,6 @@ export interface LibraryComponent extends Pick<ComponentDefinition, 'tree'>, Par
   treeId?: string
 }
 
-export type { LinkResolver } from './attributes.ts'
-
 /** What an embed needs of a consent category: its key, label, hosts and the provider's privacy statement. */
 export interface EmbedConsentCategory {
   key: string

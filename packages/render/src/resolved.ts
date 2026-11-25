@@ -137,8 +137,6 @@ export interface LiveValue {
 
 export type TemplateValue = StaticValue | LiveValue
 
-export const isLive = (value: TemplateValue): value is LiveValue => 'live' in value
-
 /** An attribute whose value is only known later: its spec (kind, schemes, range), checked again when evaluated. */
 export interface LiveAttribute {
   name: string

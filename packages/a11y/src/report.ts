@@ -9,12 +9,12 @@ import { RULES, type RuleId } from './rules.ts'
  */
 
 /** What an issue is attached to: a node's location and its place in document order. */
-export interface Anchor {
+interface Anchor {
   ref: NodeLocation
   order: number
 }
 
-export type IssueDetails = Partial<Pick<AccessibilityIssue, 'language' | 'mode' | 'breakpoint' | 'container' | 'state' | 'ratio' | 'required' | 'related'>>
+type IssueDetails = Partial<Pick<AccessibilityIssue, 'language' | 'mode' | 'breakpoint' | 'container' | 'state' | 'ratio' | 'required' | 'related'>>
 
 /** At most this many characters of an editor's text are quoted in a message. */
 export const MAX_QUOTE = 40

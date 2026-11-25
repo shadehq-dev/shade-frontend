@@ -101,7 +101,7 @@ interface IndexedRule {
 }
 
 /** The rules, declarations and conditions of one sheet, read for many elements. */
-export class StyleIndex {
+class StyleIndex {
   readonly conditions: Condition[]
   readonly modes: Mode[]
   /** The rules of each class and each local style (by `treeId nodeId`), in cascade order. */
@@ -286,11 +286,11 @@ function colorIn(styles: StyleSheet, value: ColorInput, mode: Mode, current: Rgb
 }
 
 /** Points read between two opaque gradient stops, besides the stops: the worst colour may lie between them. */
-export const GRADIENT_STEPS = 8
+const GRADIENT_STEPS = 8
 /** Points read between two stops when one is see-through: each is composited over every colour below, so fewer. */
-export const SEE_THROUGH_STEPS = 4
+const SEE_THROUGH_STEPS = 4
 /** The most background colours kept for one element (gradients over gradients multiply them); past it, unresolved. */
-export const MAX_BACKGROUNDS = 256
+const MAX_BACKGROUNDS = 256
 
 const mix = (a: Rgba, b: Rgba, t: number): Rgba => ({ r: a.r + (b.r - a.r) * t, g: a.g + (b.g - a.g) * t, b: a.b + (b.b - a.b) * t, a: a.a + (b.a - a.a) * t })
 
@@ -809,7 +809,7 @@ function checkContrast(context: RuleContext, index: StyleIndex, inheritance: Inh
 }
 
 /** Whether two colours look different: a channel changes by at least `MIN_CHANGE` of 255, or the opacity by a tenth. */
-export const MIN_CHANGE = 16
+const MIN_CHANGE = 16
 const differ = (a: Rgba | null, b: Rgba | null): boolean => !!a && !!b && (Math.abs(a.r - b.r) >= MIN_CHANGE || Math.abs(a.g - b.g) >= MIN_CHANGE || Math.abs(a.b - b.b) >= MIN_CHANGE || Math.abs(a.a - b.a) >= 0.1)
 
 /** A value written the same way whatever the order of its keys (a keyword as its word), to compare declarations. */

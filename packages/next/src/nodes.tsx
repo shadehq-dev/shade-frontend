@@ -108,7 +108,7 @@ export type CodeComponent = ComponentType<{ node: ResolvedCode, slots: Record<st
 export type CodeComponents = Readonly<Record<string, CodeComponent>>
 
 /** The island component, given by the caller so this file stays importable on the server and in the browser. */
-export type IslandComponent = (props: { node: ResolvedNode & { kind: 'client-island' } }) => ReactNode
+type IslandComponent = (props: { node: ResolvedNode & { kind: 'client-island' } }) => ReactNode
 
 /** One resolved node as a React node. */
 export function renderNode(node: ResolvedNode, key: string | number, Island?: IslandComponent, code?: CodeComponents): ReactNode {
