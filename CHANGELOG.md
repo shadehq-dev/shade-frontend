@@ -18,6 +18,12 @@ Not released yet.
   `@shadestack/styles/testing` (`px`, `num`, `hex`, `keyword`, `ref`, `OBJECT_MEMBERS`) and `@shadestack/tree/testing`
   (`TAGS`) are new: they hold what only tests use, and leave the main entries. `@shadestack/tree` no longer re-exports
   `safeUrl`, `NEVER_SCHEMES`, `MAX_URL` and `SITE_ONLY`; they stay in `@shadestack/expressions`.
+- The entries of `@shadestack/render` are named lists, not `export *` (26 November 2026): `@shadestack/render` goes from 175
+  names to 115, `@shadestack/render/island` from 40 to 34 and `@shadestack/render/dom` from 5 to 3. What left only
+  the package's own files used, or was a re-export of `@shadestack/tree` (`WIDGETS`, `isWidgetName`, `WidgetName`,
+  `DIALOG_LEVELS`, `EMBED_RATIOS`: take them from `@shadestack/tree`). `@shadestack/render/testing` is new
+  (`pageHtml`, `deferredIslands`, `INTERACTION_ATTRIBUTE`): it holds what only tests use, and leaves the main entry.
+  `deferredIslands` stays in `@shadestack/render/island`.
 - `PublishedSeo.structuredData` (`@shadestack/render`): a page's own structured data (JSON-LD objects) for `headData`; the Astro,
   Next, Nuxt and SvelteKit starters write it in the page's head (25 November 2026).
 - The kit's first version line: `@shadestack/client`, `astro`, `cloudflare`, `tree`, `expressions`, `styles`, `render`,

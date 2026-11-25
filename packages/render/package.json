@@ -21,6 +21,7 @@
     "./dom": "./src/dom/index.ts",
     "./server-islands": "./src/dom/server-islands.ts",
     "./conformance": "./src/conformance/index.ts",
+    "./testing": "./src/testing.ts",
     "./render.css": "./src/render.css",
     "./renderer-contract.json": "./src/conformance/renderer-contract.json"
   },

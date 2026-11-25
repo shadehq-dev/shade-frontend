@@ -14,9 +14,6 @@ import { patchChildren } from './patch.ts'
  */
 
 export { defineWidgets } from './widgets.ts'
-export { patchChildren } from './patch.ts'
-
-export { ISLAND_DATA_ATTRIBUTE }
 
 /** Mounts a client island on its server-rendered wrapper. Returns a function that stops it. */
 export function mountIsland(wrapper: Element, data: ClientIslandData, options: IslandOptions = {}): { island: Island, stop: () => void } {
