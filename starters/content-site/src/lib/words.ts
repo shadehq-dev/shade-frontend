@@ -1,4 +1,4 @@
-/** The words the site's own pages say, Dutch for Dutch pages and English otherwise. Add the site's other languages. */
+/** The words the site's own pages say, in English and Dutch. Add a language here (`de: { … }`) and its pages use it. */
 const WORDS = {
   nl: {
     articles: 'Artikelen',
@@ -38,4 +38,8 @@ const WORDS = {
 
 export type Words = (typeof WORDS)[keyof typeof WORDS]
 
-export const wordsIn = (locale: string): Words => (locale.toLowerCase().startsWith('nl') ? WORDS.nl : WORDS.en)
+/** The words in `locale` (`nl-BE` takes `nl`), else English. */
+export const wordsIn = (locale: string): Words => {
+  const language = locale.toLowerCase().split(/[-_]/)[0] as string
+  return (Object.hasOwn(WORDS, language) ? WORDS[language as keyof typeof WORDS] : WORDS.en)
+}
