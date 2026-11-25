@@ -40,7 +40,7 @@ describe('the report', () => {
       'input', 'too-large', 'component-missing', 'component-cycle', 'component-variant', 'internal', 'truncated',
       // WCAG 2.1 AA failures.
       'heading-empty', 'image-alt', 'link-name', 'link-empty', 'button-name', 'button-empty', 'form-label',
-      'aria-hidden-focus', 'control-keyboard', 'duplicate-id', 'id-reference', 'contrast', 'focus-removed'
+      'aria-hidden-focus', 'control-keyboard', 'duplicate-id', 'id-reference', 'contrast', 'text-outline-thin', 'focus-removed'
     ])
     // Stricter than WCAG: shown, never blocking.
     for (const rule of ['heading-one', 'heading-order', 'nav-label', 'main-one', 'nesting', 'summary-first', 'legend-first', 'caption-first', 'contrast-unresolved', 'contrast-unknown', 'focus-style'] as const) {

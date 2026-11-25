@@ -264,6 +264,8 @@ describe('cssProblem: the last check on the output', () => {
       'a custom property on a rule': '.a{--x:red}',
       'a property on :root that is not custom': ':root{display:none}',
       'a property off the allow-list': '.a{transform:skew(10deg)}',
+      'a vendor property off the allow-list': '.a{-webkit-box-reflect:below}',
+      'an allow-list name the compiler writes with its prefix': '.a{text-stroke-width:1px}',
       'a declaration without a value': '.a{color:}',
       'a declaration without a property': '.a{:red}',
       'a media query the compiler never writes': '@media screen{.a{color:red}}',
@@ -296,6 +298,7 @@ describe('cssProblem: the last check on the output', () => {
     // Reserved prefixes count only at the start: a class or variable that holds one further on passes, as does a ! in an address.
     expect(cssProblem('.my-shade-x{color:#000}.x--shade-y{color:#000}.--site-z{color:#000}:root{--my-shade-x:#000;--a:var(--my-shade-x)}')).toBeNull()
     expect(cssProblem('.a{background-image:url("/a!b.webp")}')).toBeNull()
+    expect(cssProblem('.a{color:transparent;-webkit-text-stroke-width:2px;-webkit-text-stroke-color:#000}')).toBeNull()
   })
 })
 

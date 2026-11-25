@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { compileStyles } from '../src/compile.ts'
-import { PROPERTIES, propertySpec, type PropertySpec } from '../src/properties.ts'
+import { cssName, INHERITED, PROPERTIES, propertySpec, type PropertySpec } from '../src/properties.ts'
 import { formatNumber, fluidCss, valueCss, type ValueContext } from '../src/serialize.ts'
 import { siteStyles, valid, withDeclarations } from './testing/helpers.ts'
 import { validateStyles } from '../src/validate.ts'
@@ -54,7 +54,8 @@ function samples(spec: PropertySpec): SingleValue[] {
       { kind: 'clip', shape: 'polygon', points: [{ x: px(0), y: px(0) }, { x: { kind: 'length', value: 100, unit: '%' }, y: px(0) }, { x: { kind: 'length', value: 50, unit: '%' }, y: { kind: 'length', value: 100, unit: '%' } }] }
     )
   }
-  for (const type of spec.vars ?? []) out.push(ref(VARIABLE_OF[type]))
+  // `space-m` is in rem: a property that takes pixels only reads a size variable in pixels (its own test).
+  for (const type of spec.vars ?? []) if (type !== 'size' || !spec.length || spec.length.units.includes('rem')) out.push(ref(VARIABLE_OF[type]))
   return out
 }
 
@@ -91,7 +92,7 @@ describe('the property allow-list', () => {
       const rule = spec.string ? { pseudo: 'before' } : {}
       const result = compileStyles(withDeclarations({ [name]: value }, rule), { resolveMedia: context.resolveMedia })
       expect(result.ok, `${name}: ${JSON.stringify(value)} ${result.ok ? '' : JSON.stringify(result.issues)}`).toBe(true)
-      if (result.ok) expect(result.css).toContain(`${name}:${valueCss(value, name, context)}`)
+      if (result.ok) expect(result.css).toContain(`${cssName(name)}:${valueCss(value, name, context)}`)
     }
   })
 
@@ -111,6 +112,51 @@ describe('the property allow-list', () => {
     const styles = siteStyles()
     styles.variables[0]!.variables.push({ name: 'x', type: 'color', values: { light: keyword('inherit') } })
     expect(validateStyles(styles).ok).toBe(false)
+  })
+})
+
+describe('the text outline', () => {
+  /** The sample site with a size variable of `value`, used by a heading's outline. */
+  const withStrokeVariable = (value: StyleValue) => {
+    const styles = withDeclarations({ 'text-stroke-width': ref('stroke'), 'text-stroke-color': ref('brand'), 'color': keyword('transparent') })
+    styles.variables[1]!.variables.push({ name: 'stroke', type: 'size', values: { light: value } })
+    return styles
+  }
+
+  it('is written as the prefixed properties every browser supports', () => {
+    const result = compileStyles(withDeclarations({ 'color': keyword('transparent'), 'text-stroke-width': px(2), 'text-stroke-color': hex('#2563eb') }))
+    expect(result.ok && result.css).toContain('{color:transparent;-webkit-text-stroke-width:2px;-webkit-text-stroke-color:#2563eb}')
+    const variables = compileStyles(withStrokeVariable(px(1)))
+    expect(variables.ok && variables.css).toContain('-webkit-text-stroke-width:var(--stroke);-webkit-text-stroke-color:var(--brand)')
+  })
+
+  it('takes 0 to 8 pixels, or a size variable that comes to that', () => {
+    for (const ok of [px(0), px(1.5), px(8), keyword('inherit')]) expect(validateStyles(withDeclarations({ 'text-stroke-width': ok })).ok, JSON.stringify(ok)).toBe(true)
+    for (const no of [px(-1), px(8.5), rem(0.125), { kind: 'length', value: 1, unit: 'em' }, { kind: 'length', value: 10, unit: '%' }, keyword('thin'), { kind: 'fluid', min: px(1), max: px(2) }] as StyleValue[]) {
+      expect(validateStyles(withDeclarations({ 'text-stroke-width': no })).ok, JSON.stringify(no)).toBe(false)
+    }
+    expect(validateStyles(withStrokeVariable(px(2))).ok).toBe(true)
+    expect(validateStyles(withStrokeVariable(px(12))).ok).toBe(false)
+    expect(validateStyles(withStrokeVariable(rem(0.125))).ok).toBe(false)
+  })
+
+  it('takes a colour, a colour variable, transparent or currentcolor for its colour', () => {
+    for (const ok of [hex('#fff'), ref('brand'), keyword('transparent'), keyword('currentcolor')]) expect(validateStyles(withDeclarations({ 'text-stroke-color': ok })).ok).toBe(true)
+    expect(validateStyles(withDeclarations({ 'text-stroke-color': ref('space-m') })).ok).toBe(false)
+    expect(validateStyles(withDeclarations({ 'text-stroke-color': px(1) })).ok).toBe(false)
+  })
+
+  it('sits beside the text colour, is inherited as CSS has it, and is experimental', () => {
+    const names = Object.keys(PROPERTIES)
+    expect(names.slice(names.indexOf('color'), names.indexOf('color') + 3)).toEqual(['color', 'text-stroke-width', 'text-stroke-color'])
+    for (const name of ['text-stroke-width', 'text-stroke-color']) {
+      expect(PROPERTIES[name]).toMatchObject({ group: 'typography', experimental: true })
+      expect(INHERITED.has(name)).toBe(true)
+    }
+    expect(Object.entries(PROPERTIES).filter(([, spec]) => spec.css).map(([name, spec]) => [name, spec.css])).toEqual([
+      ['text-stroke-width', '-webkit-text-stroke-width'],
+      ['text-stroke-color', '-webkit-text-stroke-color']
+    ])
   })
 })
 

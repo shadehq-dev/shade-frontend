@@ -62,6 +62,13 @@ export interface ValueSpec {
 export interface PropertySpec extends ValueSpec {
   /** For the editor's panels. */
   group: PropertyGroup
+  /**
+   * The name the compiler writes, when CSS knows the property only by another one: `text-stroke-width` is written
+   * `-webkit-text-stroke-width`, the form every current browser supports (no unprefixed property exists).
+   */
+  css?: string
+  /** It may change or go in a minor version, until a second, different use adopts it. */
+  experimental?: boolean
 }
 
 export type PropertyGroup = 'layout' | 'flex' | 'grid' | 'columns' | 'size' | 'spacing' | 'position' | 'scroll' | 'typography' | 'background' | 'border' | 'effects' | 'forms'
@@ -163,6 +170,9 @@ export const PROPERTIES: Readonly<Record<string, PropertySpec>> = Object.freeze(
   'line-height': { group: 'typography', keywords: ['normal'], number: { min: 0, max: 10 }, length: { units: LENGTH_PERCENT, min: 0 }, vars: ['number', 'size'] },
   'letter-spacing': { group: 'typography', keywords: ['normal'], length: { units: ['px', 'rem', 'em'], min: -10, max: 10 }, vars: SIZE_VARS },
   'color': colorProperty('typography'),
+  // An outline around each letter, often with a transparent `color` (outlined words); experimental.
+  'text-stroke-width': { group: 'typography', keywords: [], length: { units: ['px'], min: 0, max: 8 }, vars: SIZE_VARS, css: '-webkit-text-stroke-width', experimental: true },
+  'text-stroke-color': { ...colorProperty('typography'), css: '-webkit-text-stroke-color', experimental: true },
   'text-align': keywords('typography', ['start', 'end', 'left', 'right', 'center', 'justify']),
   'text-transform': keywords('typography', ['none', 'uppercase', 'lowercase', 'capitalize']),
   'text-decoration-line': keywords('typography', ['none', 'underline', 'overline', 'line-through']),
@@ -222,6 +232,15 @@ export function propertySpec(name: string): PropertySpec | undefined {
   return Object.hasOwn(PROPERTIES, name) ? PROPERTIES[name] : undefined
 }
 
+/** The name `name` is written with in CSS: its own, or the one its entry gives (`css`). */
+export function cssName(name: string): string {
+  return propertySpec(name)?.css ?? name
+}
+
+/** The allow-list's name of a property as the compiler writes it, or undefined when the compiler never writes it. */
+const BY_CSS_NAME: ReadonlyMap<string, string> = new Map(Object.entries(PROPERTIES).map(([name, spec]) => [spec.css ?? name, name]))
+export const propertyOfCss = (written: string): string | undefined => BY_CSS_NAME.get(written)
+
 /** The properties in their written order. */
 export const PROPERTY_ORDER: ReadonlyMap<string, number> = new Map(Object.keys(PROPERTIES).map((name, index) => [name, index]))
 
@@ -231,6 +250,6 @@ export const PROPERTY_ORDER: ReadonlyMap<string, number> = new Map(Object.keys(P
  */
 export const INHERITED: ReadonlySet<string> = new Set([
   'visibility', 'font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'color',
-  'text-align', 'text-transform', 'text-wrap', 'text-shadow', 'white-space', 'word-break', 'overflow-wrap', 'list-style-type', 'cursor',
+  'text-stroke-width', 'text-stroke-color', 'text-align', 'text-transform', 'text-wrap', 'text-shadow', 'white-space', 'word-break', 'overflow-wrap', 'list-style-type', 'cursor',
   'pointer-events', 'accent-color'
 ])

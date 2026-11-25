@@ -125,7 +125,7 @@ export {
   type VariableType
 } from './model.ts'
 // Properties
-export { PROPERTIES, propertySpec, type PropertyGroup, type PropertySpec, type ValueSpec } from './properties.ts'
+export { cssName, PROPERTIES, propertySpec, type PropertyGroup, type PropertySpec, type ValueSpec } from './properties.ts'
 // Validation
 export {
   validateStyles,
