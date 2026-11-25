@@ -40,7 +40,9 @@ export type Trigger
 
 /**
  * One keyframe. A part left out is not animated by it; a translate part left out is 0. Colours are styles' colour
- * variables only (`{ kind: 'var', name }`), so they follow the site's modes.
+ * variables only (`{ kind: 'var', name }`), so they follow the site's modes. It turns about one axis at most: `rotate`
+ * (in the plane), `rotateX` or `rotateY`, as CSS's `rotate` takes one. A turn about x or y, and `translateZ`, show depth
+ * under a parent's `perspective` (styles).
  */
 export interface InteractionKeyframe {
   /** Where it stands, 0–1, in order; absent: spread evenly. */
@@ -48,8 +50,12 @@ export interface InteractionKeyframe {
   opacity?: NumberValue | undefined
   translateX?: LengthValue | undefined
   translateY?: LengthValue | undefined
+  /** Towards the viewer: a length, never a percentage (`DEPTH_UNITS`). */
+  translateZ?: LengthValue | undefined
   scale?: NumberValue | undefined
   rotate?: AngleValue | undefined
+  rotateX?: AngleValue | undefined
+  rotateY?: AngleValue | undefined
   blur?: LengthValue | undefined
   color?: VarValue | undefined
   backgroundColor?: VarValue | undefined

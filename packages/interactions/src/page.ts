@@ -4,7 +4,7 @@ import type { BreakpointScope, Interaction, InteractionKeyframe, SiteInteraction
 import { milliseconds } from './model.ts'
 import {
   INTERACTION_ATTRIBUTE, PAGE_INTERACTIONS_ID, PAGE_VERSION, PLAYABLE_TRIGGERS, readPageInteractions,
-  type PageInteraction, type PageInteractions, type PageKeyframe, type PageStep, type PageTrigger, type TranslateUnit, type WidthBand
+  type PageInteraction, type PageInteractions, type PageKeyframe, type PageStep, type PageTrigger, type DepthUnit, type TranslateUnit, type WidthBand
 } from './page-format.ts'
 import { flashSteps } from './flashes.ts'
 import { nodesById } from './validate.ts'
@@ -161,9 +161,15 @@ function pageKeyframe(frame: InteractionKeyframe): PageKeyframe {
   const out: PageKeyframe = {}
   if (frame.offset !== undefined) out.offset = frame.offset
   if (frame.opacity) out.opacity = frame.opacity.value
-  if (frame.translateX || frame.translateY) out.translate = [...length(frame.translateX), ...length(frame.translateY)]
+  if (frame.translateX || frame.translateY || frame.translateZ) {
+    const across = [...length(frame.translateX), ...length(frame.translateY)] as [number, TranslateUnit, number, TranslateUnit]
+    out.translate = frame.translateZ ? [...across, frame.translateZ.value, frame.translateZ.unit as DepthUnit] : across
+  }
   if (frame.scale) out.scale = frame.scale.value
+  // One axis per keyframe (validated): the plane's, x or y.
   if (frame.rotate) out.rotate = [frame.rotate.value, frame.rotate.unit]
+  else if (frame.rotateX) out.rotate = [frame.rotateX.value, frame.rotateX.unit, 'x']
+  else if (frame.rotateY) out.rotate = [frame.rotateY.value, frame.rotateY.unit, 'y']
   if (frame.blur) out.blur = [frame.blur.value, frame.blur.unit as 'px' | 'rem']
   if (frame.color) out.color = frame.color.name
   if (frame.backgroundColor) out.backgroundColor = frame.backgroundColor.name

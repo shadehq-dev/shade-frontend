@@ -132,6 +132,23 @@ describe('validateInteractions (decision 0015)', () => {
     refused(fadeIn({ trigger: { on: 'click', node: 'menuButton', toggle: 'yes' } as never }), 'value')
   })
 
+  it('takes turns about x and y and a depth, one axis per keyframe, in the ranges of the plane\'s', () => {
+    const deg = (value: number) => ({ kind: 'angle' as const, value, unit: 'deg' as const })
+    for (const frame of [
+      { rotateX: deg(55) },
+      { rotateY: { kind: 'angle', value: -0.5, unit: 'turn' } },
+      { rotateX: deg(-3600), translateZ: px(10_000) },
+      { translateZ: { kind: 'length', value: -2, unit: 'rem' } },
+      { translateX: px(0), translateY: px(0), translateZ: { kind: 'length', value: 10, unit: 'vh' } },
+      { rotate: deg(10), translateZ: px(40) }
+    ]) expect(issues(withFrames(frame, frame)), JSON.stringify(frame)).toEqual([])
+    // CSS's rotate turns about one axis.
+    refused(withFrames({ rotateX: deg(10), rotateY: deg(10) }), 'value')
+    refused(withFrames({ rotate: deg(10), rotateX: deg(10) }), 'value')
+    // A keyframe of depth or a 3D turn alone animates something.
+    expect(issues(withFrames({ translateZ: px(0) }, { translateZ: px(80) }))).toEqual([])
+  })
+
   it('refuses CSS text where a typed value stands, and units, ranges and colours a part does not take', () => {
     refused(withFrames({ opacity: '0.5' }), 'structure')
     refused(withFrames({ opacity: num(2) }), 'range')
@@ -144,6 +161,11 @@ describe('validateInteractions (decision 0015)', () => {
     refused(withFrames({ scale: num(11) }), 'range')
     refused(withFrames({ rotate: { kind: 'angle', value: 4000, unit: 'deg' } }), 'range')
     refused(withFrames({ rotate: { kind: 'angle', value: 1, unit: 'rad' } }), 'unit')
+    refused(withFrames({ translateZ: { kind: 'length', value: 10, unit: '%' } }), 'unit')
+    refused(withFrames({ translateZ: px(-20_000) }), 'range')
+    refused(withFrames({ rotateX: { kind: 'angle', value: 3601, unit: 'deg' } }), 'range')
+    refused(withFrames({ rotateY: { kind: 'angle', value: 1, unit: 'grad' } }), 'unit')
+    refused(withFrames({ rotateX: px(10) }), 'value')
     refused(withFrames({ blur: px(-1) }), 'range')
     refused(withFrames({ blur: { kind: 'length', value: 2, unit: '%' } }), 'unit')
     refused(withFrames({ color: { kind: 'color', hex: '#ff0000' } }), 'variable')
@@ -366,6 +388,8 @@ describe('validateInteractions (decision 0015)', () => {
     expect(flashes(frames(alternating(8, index => ({ translateX: { kind: 'length', value: index % 2 ? 0 : 100, unit: 'vw' } })), 400))).toBe(true)
     expect(flashes(frames(alternating(8, index => ({ translateY: { kind: 'length', value: index % 2 ? 0 : -120, unit: '%' } })), 400))).toBe(true)
     expect(flashes(frames(alternating(8, index => ({ translateX: px(index % 2 ? 4 : -4) })), 400))).toBe(false)
+    expect(flashes(frames(alternating(8, index => ({ translateZ: px(index % 2 ? 0 : -2000) })), 400))).toBe(true)
+    expect(flashes(frames(alternating(8, index => ({ translateZ: px(index % 2 ? 0 : 40) })), 400))).toBe(false)
     // Hiding by scale and by opacity are one count: four changes of each, interleaved, are eight.
     const scaleThenFade = timeline(['title'],
       { targets: ['title'], keyframes: alternating(5, index => ({ scale: num(index % 2) })), timing: linear(800) },

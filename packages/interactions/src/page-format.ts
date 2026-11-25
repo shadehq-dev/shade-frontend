@@ -27,15 +27,21 @@ export const EASING_NAMES = Object.keys(EASINGS) as Easing[]
 
 export const TRANSLATE_UNITS = ['px', 'rem', 'em', '%', 'vw', 'vh'] as const
 export type TranslateUnit = typeof TRANSLATE_UNITS[number]
+/** The units a depth (`translateZ`) may use: a translate's, without the percentage CSS doesn't take there. */
+export const DEPTH_UNITS = ['px', 'rem', 'em', 'vw', 'vh'] as const
+export type DepthUnit = typeof DEPTH_UNITS[number]
 export const ROTATE_UNITS = ['deg', 'turn'] as const
 export type RotateUnit = typeof ROTATE_UNITS[number]
+/** The axes a keyframe may turn about besides the plane's (z): `rotateX` and `rotateY`. */
+export const ROTATE_AXES = ['x', 'y'] as const
+export type RotateAxis = typeof ROTATE_AXES[number]
 export const BLUR_UNITS = ['px', 'rem'] as const
 export type BlurUnit = typeof BLUR_UNITS[number]
 export const DIRECTIONS = ['normal', 'alternate'] as const
 export type Direction = typeof DIRECTIONS[number]
 /**
  * What an interaction does under `prefers-reduced-motion: reduce`. Nothing animates over time then: `opacity` (the
- * default) keeps the opacity and colour changes, drops movement (translate, scale, rotate, blur) and goes straight to
+ * default) keeps the opacity and colour changes, drops movement (translate, scale, rotate, blur, on every axis) and goes straight to
  * the end state; `end` goes straight to the whole end state, movement's included; `skip` plays nothing. There is no
  * choice that ignores the setting.
  */
@@ -82,10 +88,11 @@ export interface PageKeyframe {
   /** Where it stands in its step, 0–1; absent: spread evenly, as CSS does. */
   offset?: number
   opacity?: number
-  /** x, its unit, y, its unit. A part the interaction left unset is 0. */
-  translate?: [number, TranslateUnit, number, TranslateUnit]
+  /** x, its unit, y, its unit, and with a depth z and its unit. A part the interaction left unset is 0. */
+  translate?: [number, TranslateUnit, number, TranslateUnit] | [number, TranslateUnit, number, TranslateUnit, number, DepthUnit]
   scale?: number
-  rotate?: [number, RotateUnit]
+  /** The angle, its unit, and the axis when it isn't the plane's. */
+  rotate?: [number, RotateUnit] | [number, RotateUnit, RotateAxis]
   blur?: [number, BlurUnit]
   /** A colour variable's name (`--<name>`). */
   color?: string
@@ -217,19 +224,25 @@ function readKeyframe(value: unknown, path: string): PageKeyframe {
   const opacity = optional(frame.opacity, v => number(v, `${path}.opacity`, 0, 1))
   if (opacity !== undefined) out.opacity = opacity
   if (frame.translate !== undefined) {
-    const [x, xUnit, y, yUnit] = list(frame.translate, `${path}.translate`, 4, 4)
-    out.translate = [
+    const parts = list(frame.translate, `${path}.translate`, 4, 6)
+    if (parts.length === 5) fail(`${path}.translate`, 'expected x and y, and a depth with its unit')
+    const [x, xUnit, y, yUnit, z, zUnit] = parts
+    const across: [number, TranslateUnit, number, TranslateUnit] = [
       number(x, `${path}.translate.0`, -RANGES.translate, RANGES.translate), oneOf(xUnit, TRANSLATE_UNITS, `${path}.translate.1`),
       number(y, `${path}.translate.2`, -RANGES.translate, RANGES.translate), oneOf(yUnit, TRANSLATE_UNITS, `${path}.translate.3`)
     ]
+    out.translate = parts.length === 6
+      ? [...across, number(z, `${path}.translate.4`, -RANGES.translate, RANGES.translate), oneOf(zUnit, DEPTH_UNITS, `${path}.translate.5`)]
+      : across
   }
   const scale = optional(frame.scale, v => number(v, `${path}.scale`, 0, RANGES.scale))
   if (scale !== undefined) out.scale = scale
   if (frame.rotate !== undefined) {
-    const [amount, unit] = list(frame.rotate, `${path}.rotate`, 2, 2)
+    const [amount, unit, axis] = list(frame.rotate, `${path}.rotate`, 2, 3)
     const rotateUnit = oneOf(unit, ROTATE_UNITS, `${path}.rotate.1`)
     const most = rotateUnit === 'deg' ? RANGES.rotateDeg : RANGES.rotateTurn
-    out.rotate = [number(amount, `${path}.rotate.0`, -most, most), rotateUnit]
+    const angle = number(amount, `${path}.rotate.0`, -most, most)
+    out.rotate = axis === undefined ? [angle, rotateUnit] : [angle, rotateUnit, oneOf(axis, ROTATE_AXES, `${path}.rotate.2`)]
   }
   if (frame.blur !== undefined) {
     const [amount, unit] = list(frame.blur, `${path}.blur`, 2, 2)

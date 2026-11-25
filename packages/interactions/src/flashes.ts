@@ -68,7 +68,7 @@ export const EASING_CURVES: Record<Easing, readonly [number, number, number, num
   'ease-out-back': [0.34, 1.56, 0.64, 1]
 }
 
-/** The parts of a keyframe that change what a node shows; `translate` is `translateX` and `translateY` together. */
+/** The parts of a keyframe that change what a node shows; `translate` is `translateX`, `translateY` and `translateZ` together. */
 export const FLASH_PARTS = ['opacity', 'color', 'backgroundColor', 'scale', 'blur', 'translate'] as const
 export type FlashPart = typeof FLASH_PARTS[number]
 
@@ -131,7 +131,7 @@ function valueOf(frame: InteractionKeyframe, part: FlashPart): Value | undefined
       return frame.blur && shown(frame.blur.value >= (HIDING.blur as Record<string, number>)[frame.blur.unit]!)
     case 'translate':
       // A translate part left out is 0.
-      return frame.translateX || frame.translateY ? shown(far(frame.translateX) || far(frame.translateY)) : undefined
+      return frame.translateX || frame.translateY || frame.translateZ ? shown(far(frame.translateX) || far(frame.translateY) || far(frame.translateZ)) : undefined
   }
 }
 

@@ -57,6 +57,13 @@ export interface ValueSpec {
   list?: { max: number, separator: ' ' | ',', alone?: readonly string[] }
   /** Its list is a position: two values, the horizontal first unless both are keywords (`left 10px`, `top left`). */
   position?: boolean
+  /**
+   * Its list of two is an axis, one of these keywords, then an angle (`rotate: x 45deg`): a turn about that axis. A
+   * single value is a turn in the plane, as without an axis.
+   */
+  axis?: readonly string[]
+  /** Its list's third value is a depth (`translate: 0 0 40px`): a length in these units, never a percentage, in this range. */
+  depth?: { units: readonly LengthUnit[], min: number, max: number }
 }
 
 export interface PropertySpec extends ValueSpec {
@@ -89,6 +96,10 @@ const BLEND_MODES = [
   'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color', 'luminosity'
 ] as const
 const SNAP_AXES = ['x', 'y', 'both'] as const
+/** The axes `rotate` may turn about. */
+export const ROTATE_AXES = ['x', 'y', 'z'] as const
+/** How far a depth (`translate`'s third value, `perspective`) may reach, either way. */
+export const MAX_DEPTH = 10_000
 
 /** A size (width, height, a gap, padding): a length or percentage, two of them added or subtracted, fluid, or a size variable. */
 const size = (group: PropertyGroup, keywords: readonly string[] = [], min?: number): PropertySpec => ({
@@ -206,11 +217,19 @@ export const PROPERTIES: Readonly<Record<string, PropertySpec>> = Object.freeze(
   // Effects
   'opacity': { group: 'effects', number: { min: 0, max: 1 }, vars: ['number'] },
   'box-shadow': { group: 'effects', keywords: ['none'], shadow: true, vars: ['shadow'] },
-  'rotate': { group: 'effects', keywords: ['none'], angle: true },
+  // A turn in the plane, or about an axis (`x 45deg`, experimental: a 3D turn needs a `perspective` above it).
+  'rotate': { group: 'effects', keywords: ['none'], angle: true, list: { max: 2, separator: ' ' }, axis: ROTATE_AXES },
   'scale': { group: 'effects', keywords: ['none'], number: { min: 0, max: 100 }, list: { max: 2, separator: ' ' } },
-  'translate': { group: 'effects', keywords: ['none'], length: { units: LENGTH_PERCENT }, calc: true, list: { max: 2, separator: ' ' } },
+  // Across, down and, experimental, a depth towards the viewer (`0 0 40px`).
+  'translate': { group: 'effects', keywords: ['none'], length: { units: LENGTH_PERCENT }, calc: true, list: { max: 3, separator: ' ' }, depth: { units: LENGTH, min: -MAX_DEPTH, max: MAX_DEPTH } },
   // The point `rotate` and `scale` turn and grow around (`transform` itself isn't listed: these three cover it).
   'transform-origin': { group: 'effects', keywords: POSITION_KEYWORDS, length: { units: LENGTH_PERCENT }, calc: true, list: { max: 2, separator: ' ' }, position: true },
+  // Depth (experimental): how far the viewer stands from the children of an element with `perspective`, and where; whether
+  // its children keep their own depth (`preserve-3d`) or are drawn flat into it; whether a turned element's back shows.
+  'perspective': { group: 'effects', keywords: ['none'], length: { units: LENGTH, min: 0, max: MAX_DEPTH }, vars: SIZE_VARS, experimental: true },
+  'perspective-origin': { group: 'effects', keywords: POSITION_KEYWORDS, length: { units: LENGTH_PERCENT }, calc: true, list: { max: 2, separator: ' ' }, position: true, experimental: true },
+  'transform-style': { ...keywords('effects', ['flat', 'preserve-3d']), experimental: true },
+  'backface-visibility': { ...keywords('effects', ['visible', 'hidden']), experimental: true },
   'filter': { group: 'effects', keywords: ['none'], filter: true },
   'backdrop-filter': { group: 'effects', keywords: ['none'], filter: true },
   'mix-blend-mode': keywords('effects', BLEND_MODES),

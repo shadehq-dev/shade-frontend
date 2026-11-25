@@ -510,8 +510,11 @@ function checkValue(check: Checker, value: unknown, spec: ValueSpec, path: strin
     if (!Array.isArray(value.items) || value.items.length === 0 || value.items.length > spec.list.max) {
       return check.add('value', `${path}.items`, `A list of 1–${spec.list.max} values`)
     }
+    if (spec.axis) return checkAxisTurn(check, value.items, spec.axis, path)
     value.items.forEach((item, index) => {
       if (isRecord(item) && item.kind === 'list') check.add('value', `${path}.items.${index}`, 'A list cannot hold a list')
+      // A third value is a depth, which CSS takes as a length only (no percentage, no calc).
+      else if (index === 2 && spec.depth) checkSingle(check, item, { length: spec.depth }, `${path}.items.${index}`, false)
       // `none` is a whole value (`translate: none`), never one of several (`none 3px`, `none, opacity`); so are the
       // list's `alone` keywords (`cover`).
       else if (isRecord(item) && item.kind === 'keyword' && (item.value === 'none' || spec.list!.alone?.includes(String(item.value)))) check.add('keyword', `${path}.items.${index}`, `${String(item.value)} stands alone, not in a list`)
@@ -825,6 +828,16 @@ function checkTracks(check: Checker, value: Json, path: string): void {
       if (autoRepeat && !isFixed(track)) check.add('value', at, 'auto-fill and auto-fit repeat fixed sizes: a length (not fr or a keyword), or minmax()')
     }
   })
+}
+
+/** A turn about an axis (`rotate: x 45deg`): two values, one of the axes and then an angle. */
+function checkAxisTurn(check: Checker, items: readonly unknown[], axes: readonly string[], path: string): void {
+  const [axis, angle] = items
+  if (items.length !== 2 || !isRecord(axis) || axis.kind !== 'keyword' || !includes(axes, axis.value)) {
+    return check.add('value', path, `A turn about an axis is two values: the axis (${axes.join(', ')}) and an angle`)
+  }
+  if (!check.shape(axis, `${path}.items.0`, ['kind', 'value'], ['value'])) return
+  checkSingle(check, angle, { angle: true }, `${path}.items.1`, false)
 }
 
 const HORIZONTAL = ['left', 'right'] as const

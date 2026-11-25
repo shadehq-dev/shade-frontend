@@ -179,9 +179,12 @@ function keyframe(frame: PageKeyframe, movement: boolean): Keyframe | null {
   if (frame.color !== undefined) out.color = `var(--${frame.color})`
   if (frame.backgroundColor !== undefined) out.backgroundColor = `var(--${frame.backgroundColor})`
   if (movement) {
-    if (frame.translate) out.translate = `${css(frame.translate[0], frame.translate[1])} ${css(frame.translate[2], frame.translate[3])}`
+    if (frame.translate) {
+      const [x, xUnit, y, yUnit, z, zUnit] = frame.translate
+      out.translate = `${css(x, xUnit)} ${css(y, yUnit)}${z === undefined ? '' : ` ${css(z, zUnit!)}`}`
+    }
     if (frame.scale !== undefined) out.scale = String(frame.scale)
-    if (frame.rotate) out.rotate = css(frame.rotate[0], frame.rotate[1])
+    if (frame.rotate) out.rotate = `${frame.rotate[2] ? `${frame.rotate[2]} ` : ''}${css(frame.rotate[0], frame.rotate[1])}`
     if (frame.blur) out.filter = `blur(${css(frame.blur[0], frame.blur[1])})`
   }
   if (!Object.keys(out).length) return null
