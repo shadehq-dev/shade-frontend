@@ -1,4 +1,5 @@
-import { hex, ref, themeStyleSheet } from '@shadestack/styles'
+import { themeStyleSheet } from '@shadestack/styles'
+import { hex, ref } from '@shadestack/styles/testing'
 import { describe, expect, it } from 'vitest'
 import { exclusive, repeated } from '../src/branches.ts'
 import { checkPage, each, el, entry, iff, inMain, issuesOf, lit, prop, rulesOf, slot, txt, use } from './testing/helpers.ts'

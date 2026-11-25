@@ -1,4 +1,5 @@
-import { hex, keyword, num, px, ref, type Declarations, type StyleClass, type StyleSheet } from '@shadestack/styles'
+import type { Declarations, StyleClass, StyleSheet } from '@shadestack/styles'
+import { hex, keyword, num, px, ref } from '@shadestack/styles/testing'
 import type { TreeNode } from '@shadestack/tree'
 import { describe, expect, it } from 'vitest'
 import { checkPage, each, el, entry, iff, inMain, issuesOf, rulesOf, slot, txt, use } from './testing/helpers.ts'

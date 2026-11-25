@@ -7,6 +7,18 @@
 export { evaluate, type ScopeValues } from './evaluate.ts'
 export { createRuntime, type Runtime, type RuntimeContext } from './runtime.ts'
 export { ExpressionError, type ExpressionErrorCode } from './errors.ts'
-export * from './urls.ts'
+export {
+  knownUrlProblem,
+  LINK_SCHEMES,
+  MAX_KNOWN_URLS,
+  MAX_URL,
+  MEDIA_SCHEMES,
+  NEVER_SCHEMES,
+  safeUrl,
+  SITE_ONLY,
+  TOO_MANY_URLS,
+  urlProblem,
+  WEB_SCHEMES
+} from './urls.ts'
 export { isRecord, type PlainValue } from './values.ts'
 export type { Expression } from './ast.ts'

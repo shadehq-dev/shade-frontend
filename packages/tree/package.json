@@ -20,7 +20,8 @@
     "./dom-names": "./src/dom-names.ts",
     "./build": "./src/build.ts",
     "./canvas": "./src/canvas.ts",
-    "./jitless": "./src/jitless.ts"
+    "./jitless": "./src/jitless.ts",
+    "./testing": "./src/testing.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

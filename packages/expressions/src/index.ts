@@ -15,16 +15,104 @@
  *
  * `@shadestack/tree` stores expressions in its bindings and calls the checker through `createExpressionChecker`.
  */
-export * from './names.ts'
-export * from './ast.ts'
-export * from './types.ts'
-export * from './errors.ts'
-export * from './functions.ts'
-export * from './check.ts'
-export * from './runtime.ts'
-export * from './evaluate.ts'
-export * from './compile.ts'
-export * from './formula.ts'
-export * from './urls.ts'
-export * from './dates.ts'
+/*
+ * Exactly the names something outside this package imports through this entry point, the docs name, or that sit in the
+ * signature of such a name (step 4 of the inventory refactor, batch F2). A name nothing outside imports stays out of
+ * this list, and a new import from outside the package adds its line here.
+ */
+// Names
+export { FORBIDDEN_NAMES, JS_RESERVED } from './names.ts'
+// The AST, `readExpression` and the size limits
+export {
+  binary,
+  BINARY_OPERATORS,
+  call,
+  conditional,
+  expressionParts,
+  LIMITS,
+  lit,
+  MAX_JSON_DEPTH,
+  MAX_JSON_VALUES,
+  not,
+  path,
+  readExpression,
+  UNARY_OPERATORS,
+  type BinaryNode,
+  type BinaryOperator,
+  type CallNode,
+  type ConditionalNode,
+  type Expression,
+  type ExpressionIssue,
+  type IssueCode,
+  type LiteralNode,
+  type LiteralValue,
+  type MemberNode,
+  type PathNode,
+  type ReadExpressionResult,
+  type UnaryNode,
+  type UnaryOperator
+} from './ast.ts'
+// Types
+export {
+  assignable,
+  describeType,
+  optional,
+  required,
+  t,
+  type Expected,
+  type ExpressionType,
+  type ObjectType,
+  type ScalarKind,
+  type TypeKind
+} from './types.ts'
+// Errors
+export { ExpressionError, type ExpressionErrorCode } from './errors.ts'
+// The approved functions
+export {
+  FUNCTIONS,
+  type ArgumentProblem,
+  type CheckedArgument,
+  type ExpressionFunction,
+  type RunContext
+} from './functions.ts'
+// The type checker
+export { checkExpression, type CheckResult, type TypeScope } from './check.ts'
+// The runtime
+export { createRuntime, type Runtime, type RuntimeContext } from './runtime.ts'
+// The interpreter
+export { evaluate, type ScopeValues } from './evaluate.ts'
+// The compilers
+export {
+  compileExpression,
+  compileTemplate,
+  UNBINDABLE_ATTRIBUTES,
+  URL_ATTRIBUTES,
+  type CompileOptions,
+  type CompileTarget,
+  type TemplatePlace
+} from './compile.ts'
+// The formula bar's grammar
+export {
+  formatFormula,
+  parseFormula,
+  printFormula,
+  type ParseResult,
+  type Span,
+  type SyntaxProblem
+} from './formula.ts'
+// URLs
+export {
+  knownUrlProblem,
+  LINK_SCHEMES,
+  MAX_KNOWN_URLS,
+  MAX_URL,
+  MEDIA_SCHEMES,
+  NEVER_SCHEMES,
+  safeUrl,
+  SITE_ONLY,
+  TOO_MANY_URLS,
+  urlProblem,
+  WEB_SCHEMES
+} from './urls.ts'
+// Plain values
 export { isRecord, type PlainValue } from './values.ts'

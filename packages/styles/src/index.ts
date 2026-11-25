@@ -17,18 +17,188 @@
  * (`localStyleKey`) on a node with local styles (`LOCAL_STYLE_ATTRIBUTE`). Their own classes and custom properties
  * start with `shade-` (`RESERVED_CLASS_PREFIXES`), which styles never define.
  */
-export * from './names.ts'
-export * from './limits.ts'
-export * from './json-guard.ts'
-export * from './values.ts'
-export * from './model.ts'
-export * from './properties.ts'
-export * from './validate.ts'
-export * from './serialize.ts'
-export * from './cascade.ts'
-export * from './variables.ts'
-export * from './compile.ts'
-export * from './origin.ts'
-export * from './theme.ts'
-export * from './contrast.ts'
-export * from './references.ts'
+/*
+ * Exactly the names something outside this package imports through this entry point, the docs name, or that sit in the
+ * signature of such a name (step 4 of the inventory refactor, batch F2). A name nothing outside imports stays out of
+ * this list, and a new import from outside the package adds its line here. What only tests use is in `@shadestack/styles/testing`.
+ */
+// Names
+export {
+  CLASS_ID,
+  isName,
+  isObjectMember,
+  isReserved,
+  KEY,
+  NODE_ID,
+  own,
+  RESERVED_CLASS_PREFIXES,
+  RESERVED_VARIABLE_PREFIXES,
+  TREE_ID,
+  VARIABLE_NAME
+} from './names.ts'
+// Limits
+export { LIMITS, MAX_VALUES } from './limits.ts'
+// The JSON guard
+export { jsonProblem, plainCopy, type JsonGuard } from './json-guard.ts'
+// Values
+export {
+  ABSOLUTE_UNITS,
+  ANGLE_UNITS,
+  AREA_NAME,
+  BLUR_UNITS,
+  CLIP_RADII,
+  CLIP_SHAPES,
+  FILTER_AMOUNTS,
+  FLUID_UNITS,
+  FONT_FAMILY,
+  GENERIC_FONTS,
+  GLOBAL_KEYWORDS,
+  HEX_COLOR,
+  length,
+  LENGTH_UNITS,
+  MAX_FILTER_AMOUNT,
+  MAX_NUMBER,
+  RADIAL_SHAPES,
+  RADIAL_SIZES,
+  rem,
+  RESERVED_AREA_NAMES,
+  STOP_UNITS,
+  TIME_UNITS,
+  type AngleValue,
+  type AreasValue,
+  type AreaValue,
+  type CalcValue,
+  type ClipPoint,
+  type ClipRadius,
+  type ClipValue,
+  type ColorLike,
+  type ColorValue,
+  type FilterFunction,
+  type FilterValue,
+  type FluidValue,
+  type FontValue,
+  type GradientStop,
+  type GradientValue,
+  type ImageValue,
+  type KeywordValue,
+  type LengthUnit,
+  type LengthValue,
+  type ListValue,
+  type NumberValue,
+  type PlacementValue,
+  type RadialGradientValue,
+  type RatioValue,
+  type ShadowLayer,
+  type ShadowValue,
+  type SingleValue,
+  type StringValue,
+  type StyleValue,
+  type TimeValue,
+  type TrackSize,
+  type TracksValue,
+  type ValueKind,
+  type VarValue
+} from './values.ts'
+// The model
+export {
+  DEFAULT_FLUID_RANGE,
+  emptyStyleSheet,
+  MODES,
+  PSEUDO_ELEMENTS,
+  STATE_SELECTORS,
+  STATES,
+  STYLES_VERSION,
+  VARIABLE_TYPES,
+  type Breakpoint,
+  type BreakpointBase,
+  type ContainerQuery,
+  type Declarations,
+  type LocalStyle,
+  type Mode,
+  type PseudoElement,
+  type State,
+  type StyleClass,
+  type StyleRule,
+  type StyleSheet,
+  type Variable,
+  type VariableCollection,
+  type VariableType
+} from './model.ts'
+// Properties
+export { PROPERTIES, propertySpec, type PropertyGroup, type PropertySpec, type ValueSpec } from './properties.ts'
+// Validation
+export {
+  validateStyles,
+  VARIABLE_SPECS,
+  type StyleIssue,
+  type StyleIssueCode,
+  type ValidateStylesResult
+} from './validate.ts'
+// Reading and writing styles
+export {
+  DOT_SEGMENT,
+  ESCAPED_SEPARATOR,
+  formatNumber,
+  isSafeImageUrl,
+  LOCAL_STYLE_ATTRIBUTE,
+  localStyleKey,
+  MODE_ATTRIBUTE,
+  treeHook,
+  type ResolveMedia
+} from './serialize.ts'
+// The cascade
+export {
+  activeStates,
+  breakpointsInOrder,
+  cascadeOrder,
+  IMPLIED_STATES,
+  ruleApplies,
+  type PlacedRule,
+  type StyleContext,
+  type StyleSource
+} from './cascade.ts'
+// Variables
+export { findVariable, resolveValue, sheetModes, type FoundVariable, type ResolvedValue } from './variables.ts'
+// Compiling styles to CSS
+export { compileStyles, cssProblem, type CompileOptions, type CompileResult, type CompileWarning } from './compile.ts'
+// Origins
+export {
+  originOf,
+  originsOf,
+  type Contribution,
+  type Editing,
+  type Origin,
+  type OriginKind,
+  type StyledElement,
+  type VariableOrigin
+} from './origin.ts'
+// The theme
+export {
+  fontFacesCss,
+  themeStyleSheet,
+  themeToCss,
+  themeToCssVariables,
+  themeVariables,
+  themeWarnings,
+  type FontFace,
+  type ThemeColorsInput,
+  type ThemeInput,
+  type ThemeWarning
+} from './theme.ts'
+// Contrast
+export {
+  composite,
+  consentContrastIssues,
+  contrastInModes,
+  contrastRatio,
+  isLargeText,
+  meetsContrast,
+  parseHex,
+  resolveColor,
+  WCAG_MINIMUMS,
+  type ColorInput,
+  type ModeContrast,
+  type Rgba
+} from './contrast.ts'
+// References
+export { styleReferences, type StyleReferences, type StyleUsage } from './references.ts'
