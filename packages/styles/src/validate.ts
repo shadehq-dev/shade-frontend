@@ -1,3 +1,4 @@
+import { hasControl, IssueCollector, isRecord, join, shownKey, type Json } from './issues.ts'
 import { plainCopy } from './json-guard.ts'
 import { inputProblem, LIMITS } from './limits.ts'
 import {
@@ -62,10 +63,6 @@ export function sitePathProblem(path: string): string | null {
 
 /** The most issues `validateStyles` lists; past it, one `too-large` issue says how many more there were. */
 export const MAX_ISSUES = 200
-/** How much of a path, and of a key in a message, an issue repeats. */
-const MAX_PATH_SHOWN = 200
-const MAX_KEY_SHOWN = 40
-const shownKey = (key: string) => key.length > MAX_KEY_SHOWN ? `${key.slice(0, MAX_KEY_SHOWN)}…` : key
 
 /** The values a variable of each type takes, as the properties' specs write it. Variables never take `inherit` and friends. */
 export const VARIABLE_SPECS: Readonly<Record<VariableType, ValueSpec>> = {
@@ -77,16 +74,8 @@ export const VARIABLE_SPECS: Readonly<Record<VariableType, ValueSpec>> = {
   number: { number: { min: -MAX_NUMBER, max: MAX_NUMBER }, vars: ['number'] }
 }
 
-type Json = Record<string, unknown>
-const isRecord = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value)
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 const includes = (list: readonly string[], value: unknown): value is string => typeof value === 'string' && list.includes(value)
-
-/** Control characters (C0, DEL, C1): never in a label or a CSS string. */
-const hasControl = (text: string) => [...text].some((character) => {
-  const code = character.codePointAt(0)!
-  return code < 0x20 || (code >= 0x7F && code <= 0x9F)
-})
 
 /** A variable as the checks know it once the collections are read: its type, its collection's modes, its values. */
 interface KnownVariable {
@@ -99,10 +88,7 @@ interface KnownVariable {
 const MAX_CHAIN = 32
 
 /** Collects issues while walking the input. */
-class Checker {
-  readonly issues: StyleIssue[] = []
-  /** Issues past `MAX_ISSUES`, counted but not listed. */
-  dropped = 0
+class Checker extends IssueCollector<StyleIssueCode> {
   /** Variables by name, once the collections are read. */
   variables = new Map<string, KnownVariable>()
   /** Every mode a collection has. */
@@ -110,18 +96,8 @@ class Checker {
   breakpoints = new Set<string>()
   containers = new Set<string>()
 
-  add(code: StyleIssueCode, path: string, message: string): void {
-    if (this.issues.length >= MAX_ISSUES) {
-      this.dropped++
-      return
-    }
-    this.issues.push({ code, path: path.length > MAX_PATH_SHOWN ? `${path.slice(0, MAX_PATH_SHOWN)}…` : path, message })
-  }
-
-  /** The issues, and one more saying how many were left out. */
-  result(): StyleIssue[] {
-    if (!this.dropped) return this.issues
-    return [...this.issues, { code: 'too-large', path: '', message: `${this.dropped} more issues were left out; fix these first` }]
+  constructor() {
+    super(MAX_ISSUES)
   }
 
   /** A checker for a trial check, knowing the same variables, modes, breakpoints and container queries. */
@@ -150,28 +126,6 @@ class Checker {
       current = own ?? known.values[known.modes[0]!]
     }
     return current
-  }
-
-  /** Whether `value` is an object with only `allowed` keys and every one of `required`. */
-  shape(value: unknown, path: string, allowed: readonly string[], required: readonly string[] = []): value is Json {
-    if (!isRecord(value)) {
-      this.add('structure', path, 'Expected an object')
-      return false
-    }
-    let ok = true
-    for (const key of Object.keys(value)) {
-      if (!allowed.includes(key)) {
-        this.add('structure', join(path, shownKey(key)), `Unknown key ${JSON.stringify(shownKey(key))}`)
-        ok = false
-      }
-    }
-    for (const key of required) {
-      if (!Object.hasOwn(value, key) || value[key] === undefined) {
-        this.add('structure', join(path, key), `Missing ${key}`)
-        ok = false
-      }
-    }
-    return ok
   }
 
   /** Whether `value` is an array of at most `max` items. */
@@ -207,8 +161,6 @@ class Checker {
     return false
   }
 }
-
-const join = (path: string, key: string | number) => path ? `${path}.${key}` : String(key)
 
 /**
  * Checks untrusted input (from the editor, the API or the AI) as a site's styles. Collects every issue instead of

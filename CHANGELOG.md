@@ -43,6 +43,9 @@ Not released yet.
   `@shadestack/a11y` from 21 to 15. What left only the packages' own files used (the flash counting, the validation and
   page limits, `milliseconds`, `computedOffsets`, `quote` and `RULE_IDS`, among others). The runtime entry no longer
   re-exports the page format's other names; they stay in `@shadestack/interactions`.
+- `@shadestack/styles` exports `IssueCollector` and the small helpers that go with it (`shownKey`, `hasControl`, `isRecord`,
+  `join`) (25 November 2026): the one collector of issues that `validateStyles` and `validateInteractions` both
+  extend, instead of a copy in each. The issues they list are unchanged.
 - `@shadestack/tree` exports `decodeCharacterReference(digits, radix)`, the one decoder of HTML numeric character
   references (25 November 2026); `@shadestack/render`'s tokenizer uses it instead of a copy of its own.
 - The adapters give their own API, and `@shadestack/client`'s entries are trimmed (26 November 2026): `@shadestack/next`,

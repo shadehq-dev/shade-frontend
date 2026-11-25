@@ -40,6 +40,8 @@ export {
 export { LIMITS, MAX_VALUES } from './limits.ts'
 // The JSON guard
 export { jsonProblem, plainCopy, type JsonGuard } from './json-guard.ts'
+// The issue collector
+export { hasControl, IssueCollector, isRecord, join, shownKey } from './issues.ts'
 // Values
 export {
   ABSOLUTE_UNITS,
