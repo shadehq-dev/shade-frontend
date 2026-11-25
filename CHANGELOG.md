@@ -29,6 +29,16 @@ Not released yet.
   `@shadestack/a11y` from 21 to 15. What left only the packages' own files used (the flash counting, the validation and
   page limits, `milliseconds`, `computedOffsets`, `quote` and `RULE_IDS`, among others). The runtime entry no longer
   re-exports the page format's other names; they stay in `@shadestack/interactions`.
+- The adapters give their own API, and `@shadestack/client`'s entries are trimmed (26 November 2026): `@shadestack/next`,
+  `nuxt` and `sveltekit` no longer have `export * from '@shadestack/client'`; each has a named list, which goes from 68,
+  63 and 61 names to 52, 47 and 45. What left comes from `@shadestack/client` and `@shadestack/client/render`:
+  `createSiteClient`, `slugOfSegments`, `hasMainHeading`, `themeToCss`, `fontFacesCss`, `SiteData`, `PublishedLayout`,
+  `callAccountRoute`, `reportErrors`, `ImageValue` and the other names nobody imported through an adapter.
+  `@shadestack/astro/tree` goes from 17 names to 10 (`cacheHeaders`, `pageSources`, `renderServerIsland`, `sourceKey`,
+  `visitorProjection`, `VISITOR_FIELDS` and `CodeComponentProps` left). `@shadestack/client/consent` goes from 25 names
+  to 10 (the store and the cookie helpers left) and `@shadestack/client/render` from 46 to 42 (`accountSessionUrl`,
+  `VISITOR_FIELDS`, `islandSecret` and `ISLAND_SECRET_ENV`; `islandSecret` and `ISLAND_SECRET_ENV` stay in
+  `@shadestack/client/islands`).
 - `PublishedSeo.structuredData` (`@shadestack/render`): a page's own structured data (JSON-LD objects) for `headData`; the Astro,
   Next, Nuxt and SvelteKit starters write it in the page's head (25 November 2026).
 - The kit's first version line: `@shadestack/client`, `astro`, `cloudflare`, `tree`, `expressions`, `styles`, `render`,

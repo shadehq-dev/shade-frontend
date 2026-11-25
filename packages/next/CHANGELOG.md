@@ -8,6 +8,7 @@ versions. `pnpm release:packages` refuses to publish a version without a section
 
 Not released yet.
 
+- `@shadestack/next` gives its own API and the read client's (`createShadeClient`, `ShadeApiError` and the types of its answers), not everything of `@shadestack/client`: `createSiteClient`, `slugOfSegments`, `hasMainHeading`, `themeToCss` and `fontFacesCss` come from `@shadestack/client/render` (26 November 2026).
 - The first release: SHADE's tree renderer and read client for Next.js (decision 0017), for SHADE `^0.1.0`.
 - The preview route (`shadePreviewProxy`, `shadePreviewNonce`, `readPreview`) and the revalidate route for SHADE's
   build hook (`revalidateRoute`, `SHADE_REBUILD_TOKEN`).

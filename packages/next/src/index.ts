@@ -13,22 +13,22 @@ import type { RenderResult } from '@shadestack/render'
  *   and `revalidateRoute()` for SHADE's build hook (`app/shade-rebuild/route.ts`).
  * - `ConsentBanner` and `ConsentSettingsLink`: the consent banner (decision 0018 point 6) and the footer's link to it;
  *   import `@shadestack/client/consent.css` once.
- * - Everything of `@shadestack/client`, and of `@shadestack/client/render` the site client (`createSiteClient`),
- *   `slugOfSegments`, `hasMainHeading` and the theme as CSS: with the website plugin, put `themeToCss(site.theme)`
- *   in the root layout; without it the site has no theme from SHADE and styles itself.
+ * - The read client's own API (`createShadeClient`, `ShadeApiError` and the types of what it answers). The rest of
+ *   `@shadestack/client` (`createSiteClient`, `slugOfSegments`, the theme as CSS and the rest) comes from `@shadestack/client`
+ *   and `@shadestack/client/render`, not from here: with the website plugin, put `themeToCss(site.theme)` in the root layout;
+ *   without it the site has no theme from SHADE and styles itself.
  */
-export * from '@shadestack/client'
-export { createSiteClient, fontFacesCss, hasMainHeading, slugOfSegments, themeToCss } from '@shadestack/client/render'
-export type { PublishedLayout, PublishedPage, PublishedTheme, SiteClient, SiteData } from '@shadestack/client/render'
+export { createShadeClient, ShadeApiError, type CollectionClient, type CollectionListOptions, type ContentPreview, type DataItem, type DataResult, type ItemField, type LinkValue, type PublishedEntry, type PublishedMedia, type PublishedSiteData, type SearchHighlight, type SearchHit, type SearchOptions, type SearchResult, type ShadeClient, type ShadeClientOptions } from '@shadestack/client'
+export type { PublishedPage, PublishedTheme, SiteClient } from '@shadestack/client/render'
 export { ShadeJsonLd, shadeMetadata, shadeNoStore, ShadeTree } from './tree.tsx'
 export type { ShadeMetadata } from './tree.tsx'
 export type { CodeComponent, CodeComponents } from './nodes.tsx'
 export { ShadeClientIsland, ShadeServerIslands, ShadeWidgets } from './island.tsx'
 export { ConsentBanner, ConsentSettingsLink } from './consent.tsx'
 export { revalidateRoute, shadePreviewNonce, shadePreviewProxy } from './preview.ts'
-export { PREVIEW_MESSAGES, readPreview } from '@shadestack/client/preview'
+export { readPreview } from '@shadestack/client/preview'
 export type { PreviewRead } from '@shadestack/client/preview'
-export { cacheHeaders, headData, pageSources, renderServerIsland, resolvePage, sitemapXml } from '@shadestack/render'
+export { cacheHeaders, headData, renderServerIsland, resolvePage } from '@shadestack/render'
 export type { HeadData, HeadInput, LibraryComponent, RenderInput, RenderResult, ResolvedNode } from '@shadestack/render'
 
 /** The site client from `SHADE_API_URL` and `SHADE_API_TOKEN` (a read token), on the server only.

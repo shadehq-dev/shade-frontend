@@ -9,11 +9,9 @@
  *   withdrawal, `window.shadeConsent`).
  * - `@shadestack/client/consent.css`: its styles. `@shadestack/client/consent/conformance`: the fixture every wrapper is
  *   held to.
- * - The store (`readChoice`, `makeChoice`) and the cookie helpers, for tests and a frontend's own banner code.
+ * - The store and the cookie helpers are the package's own: this entry holds what a site or a wrapper imports.
  */
-export { CONSENT_ROOT_CLASS, consentBannerData, consentBannerHtml, consentSettingsLinkHtml, type ConsentBannerData, type ConsentBannerOptions, type ConsentWords } from './banner.ts'
-export { cookiesToExpire, expiringAssignments, type DeclaredCookie } from './cookies.ts'
-export { consentEmbedHtml, EMBED_FRAME_ATTRIBUTES, embedOrigin, type ConsentEmbed, type EmbedWords } from './embed.ts'
-export { startConsent, type ShadeConsent } from './runtime.ts'
+export { CONSENT_ROOT_CLASS, consentBannerHtml, consentSettingsLinkHtml, type ConsentBannerOptions, type ConsentWords } from './banner.ts'
+export { consentEmbedHtml, type ConsentEmbed, type EmbedWords } from './embed.ts'
+export { startConsent } from './runtime.ts'
 export type { PublishedConsentCategory } from '@shadestack/core/schema'
-export { CONSENT_STORAGE_KEY, makeChoice, readChoice, receiptBody, withdrawnKeys, type ConsentCategoryVersion, type ConsentChoice } from './store.ts'

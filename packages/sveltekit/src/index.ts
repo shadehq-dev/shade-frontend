@@ -15,23 +15,23 @@ import { keep } from './no-store.ts'
  *   deploy hook).
  * - `ConsentBanner` and `ConsentSettingsLink`: the consent banner (decision 0018 point 6) and the footer's link to it;
  *   import `@shadestack/client/consent.css` once.
- * - Everything of `@shadestack/client`, and of `@shadestack/client/render` the site client (`createSiteClient`),
- *   `slugOfSegments`, `hasMainHeading` and the theme as CSS: with the website plugin, put `themeToCss(site.theme)`
- *   in the root layout; without it the site has no theme from SHADE and styles itself.
+ * - The read client's own API (`createShadeClient`, `ShadeApiError` and the types of what it answers). The rest of
+ *   `@shadestack/client` (`createSiteClient`, `slugOfSegments`, the theme as CSS and the rest) comes from `@shadestack/client`
+ *   and `@shadestack/client/render`, not from here: with the website plugin, put `themeToCss(site.theme)` in the root layout;
+ *   without it the site has no theme from SHADE and styles itself.
  */
-export * from '@shadestack/client'
-export { createSiteClient, fontFacesCss, hasMainHeading, slugOfSegments, themeToCss } from '@shadestack/client/render'
-export type { PublishedLayout, PublishedPage, PublishedTheme, SiteClient, SiteData } from '@shadestack/client/render'
+export { createShadeClient, ShadeApiError, type CollectionClient, type CollectionListOptions, type ContentPreview, type DataItem, type DataResult, type ItemField, type LinkValue, type PublishedEntry, type PublishedMedia, type PublishedSiteData, type SearchHighlight, type SearchHit, type SearchOptions, type SearchResult, type ShadeClient, type ShadeClientOptions } from '@shadestack/client'
+export type { PublishedPage, PublishedTheme, SiteClient } from '@shadestack/client/render'
 export { default as ShadeTree } from './ShadeTree.svelte'
 export { default as ShadeNode } from './ShadeNode.svelte'
 export { default as ShadeHead } from './ShadeHead.svelte'
 export { default as ShadeClientIsland } from './ShadeClientIsland.svelte'
 export { default as ConsentBanner } from './ConsentBanner.svelte'
 export { default as ConsentSettingsLink } from './ConsentSettingsLink.svelte'
-export { cacheHeaders, headData, pageSources, renderServerIsland, resolvePage, sitemapXml } from '@shadestack/render'
+export { cacheHeaders, headData, renderServerIsland, resolvePage } from '@shadestack/render'
 export type { HeadData, HeadInput, LibraryComponent, RenderInput, RenderResult, ResolvedNode } from '@shadestack/render'
 export type { CodeComponents } from './types.ts'
-export { PREVIEW_MESSAGES, readPreview } from '@shadestack/client/preview'
+export { readPreview } from '@shadestack/client/preview'
 export type { PreviewRead } from '@shadestack/client/preview'
 
 /** The site client from `SHADE_API_URL` and `SHADE_API_TOKEN` (a read token): pass `env` from `$env/dynamic/private`.
