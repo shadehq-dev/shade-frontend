@@ -106,6 +106,15 @@ describe('checkExpression: operators', () => {
     }
   })
 
+  it('< <= > >= compare a web address as text, with text or another web address', () => {
+    for (const op of ['<', '<=', '>', '>=']) {
+      expect(typeOf(`entry.website ${op} 'm'`)).toBe('on/off (true or false)')
+      expect(typeOf(`entry.title ${op} entry.website`)).toBe('on/off (true or false)')
+      expect(typeOf(`entry.website ${op} entry.website`)).toBe('on/off (true or false)')
+      expect(typeOf(`entry.website ${op} 3`)).toMatch(/^type@: .* compares two numbers, two texts or two dates, not a URL and a number/)
+    }
+  })
+
   it('&&, || and ! take on/off values only, never truthiness', () => {
     expect(typeOf('entry.featured && state.open')).toBe('on/off (true or false)')
     expect(typeOf('entry.featured || !state.open')).toBe('on/off (true or false)')
