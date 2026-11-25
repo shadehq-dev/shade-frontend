@@ -537,3 +537,61 @@ describe('the cost of focus and gradients at the limits', () => {
     expect(took).toBeLessThan(5000)
   })
 })
+
+describe('outlined text', () => {
+  const plain = style('plain', [{ declarations: { 'background-color': hex('#ffffff'), 'color': hex('#000000') } }])
+  /** A transparent fill with an outline of `width` pixels in `colour`. */
+  const outlined = (id: string, width: number, colour: Declarations[string] = hex('#111111')) => style(id, [{ declarations: { 'color': keyword('transparent'), 'text-stroke-width': px(width), 'text-stroke-color': colour } }])
+  const page = (...children: TreeNode[]) => inMain(el('div', {}, children, { classes: ['plain'] }))
+  const thin = (report: ReturnType<typeof checkPage>) => issuesOf(report, 'text-outline-thin').map(issue => [issue.severity, issue.nodeId])
+
+  it('reads a transparent fill by its outline\'s colour, at 4.5:1 or 3:1 for large text', () => {
+    // #949494 on white is about 3.03:1: enough for a heading, not for a paragraph.
+    const styles = site([plain, outlined('dark', 2), outlined('grey', 2, hex('#949494')), style('hollow', [{ declarations: { color: keyword('transparent') } }])])
+    const report = checkPage({ page: page(
+      el('h1', {}, [txt('Dark outline', 'dark')], { classes: ['dark'] }),
+      el('h2', {}, [txt('Grey heading', 'grey-heading')], { classes: ['grey'] }),
+      p('Grey paragraph', ['grey'], 'grey-paragraph'),
+      p('No outline at all', ['hollow'], 'hollow')
+    ), styles })
+    expect(failing(report)).toEqual(['grey-paragraph', 'hollow'])
+    expect(thin(report)).toEqual([])
+  })
+
+  it('follows the text colour where the outline\'s is currentcolor, and inherits both', () => {
+    const styles = site([
+      plain,
+      outlined('current', 3, keyword('currentcolor')),
+      style('outline-around', [{ declarations: { 'text-stroke-width': px(3), 'text-stroke-color': hex('#111111') } }]),
+      style('hollow', [{ declarations: { color: keyword('transparent') } }])
+    ])
+    const report = checkPage({ page: page(
+      el('h2', {}, [txt('Invisible', 'current')], { classes: ['current'] }),
+      el('div', {}, [p('Outlined from above', ['hollow'], 'inherited')], { classes: ['outline-around'] })
+    ), styles })
+    expect(failing(report)).toEqual(['current'])
+  })
+
+  it('refuses a readable heading with an outline under 2px', () => {
+    const report = checkPage({ page: page(el('h1', {}, [txt('Three layers', 'heading')], { classes: ['hairline'] })), styles: site([plain, outlined('hairline', 1)]) })
+    expect(issuesOf(report, 'contrast')).toEqual([])
+    expect(thin(report)).toEqual([['error', 'heading']])
+    expect(issuesOf(report, 'text-outline-thin')[0]!.message).toContain('outline of 1px')
+    // From 2px on it reads.
+    expect(thin(checkPage({ page: page(el('h1', {}, [txt('Three layers')], { classes: ['hairline'] })), styles: site([plain, outlined('hairline', 2)]) }))).toEqual([])
+  })
+
+  it('passes decoration: hidden from screen readers, with its words shown elsewhere on the page', () => {
+    const styles = site([plain, outlined('hairline', 1)])
+    const decoration = (words: TreeNode) => el('div', { 'aria-hidden': 'true' }, [el('span', {}, [words], { classes: ['hairline'] })])
+    const headline = el('h1', {}, [txt('Your site, its plugins and three layers.')])
+    expect(thin(checkPage({ page: page(decoration(txt('Three layers', 'words')), headline), styles }))).toEqual([])
+    // Hidden, but its words are nowhere else (or only in other decoration): refused.
+    const alone = checkPage({ page: page(decoration(txt('Three layers', 'alone')), decoration(txt('three layers')), el('h1', {}, [txt('Your site')])), styles })
+    expect(thin(alone).map(([, id]) => id)).toContain('alone')
+    // Words shown elsewhere but not hidden: refused.
+    expect(thin(checkPage({ page: page(el('p', {}, [txt('Three layers', 'shown')], { classes: ['hairline'] }), headline), styles }))).toEqual([['error', 'shown']])
+    // Words the checker can't know (bound to an entry): refused.
+    expect(thin(checkPage({ page: page(decoration(txt(entry('title'), 'bound')), headline), styles })).map(([, id]) => id)).toContain('bound')
+  })
+})

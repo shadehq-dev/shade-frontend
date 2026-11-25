@@ -1,7 +1,7 @@
 import { cascadeOrder, type PlacedRule } from './cascade.ts'
 import { DEFAULT_FLUID_RANGE, MODES, PSEUDO_ELEMENTS, STATE_SELECTORS, type Mode, type StyleSheet, type Variable, type VariableCollection } from './model.ts'
 import { isReserved, RESERVED_CLASS_PREFIXES, RESERVED_VARIABLE_PREFIXES } from './names.ts'
-import { PROPERTY_ORDER, propertySpec } from './properties.ts'
+import { cssName, PROPERTY_ORDER, propertyOfCss } from './properties.ts'
 import {
   breakpointQuery, classSelector, containerName, containerQuery, localSelector, MODE_ATTRIBUTE, ruleSelector, valueCss,
   type ResolveMedia, type ValueContext
@@ -189,7 +189,7 @@ function rulesCss(styles: StyleSheet, options: CompileOptions, warnings: Compile
         warnings.push({ path: `${source.kind === 'class' ? `class ${source.id}` : `node ${source.treeId}:${source.nodeId}`} ${property}`, message: 'An image that is no longer in the media library was left out', key: 'styles.errors.imageLeftOut' })
         continue
       }
-      declarations.push(`${property}:${value}`)
+      declarations.push(`${cssName(property)}:${value}`)
     }
     const selector = ruleSelector(source.kind === 'class' ? classSelector(source.id) : localSelector(source.treeId, source.nodeId), rule.state, rule.pseudo)
     const written = block(selector, declarations)
@@ -210,7 +210,8 @@ function rulesCss(styles: StyleSheet, options: CompileOptions, warnings: Compile
  * The grammar of what the compiler writes, for the last check. Block heads: the variables' (`:root`, the
  * `prefers-color-scheme` one, a mode's), a rule's (a class or a node's local styles, a state's `STATE_SELECTORS` in `:where()`, a
  * pseudo-element), and the `@media` and `@container` queries rules stand under, one level deep. Declarations: custom
- * properties on the variables' heads; on a rule's, a property from the allow-list or a container class's `container`.
+ * properties on the variables' heads; on a rule's, a property from the allow-list (by the name it is written with, its
+ * `css` where it has one) or a container class's `container`.
  * A class is its id as it is, with a leading digit escaped (`\32 col`, `-\31 x`), or, for the id `-`, `\2d `. No class
  * is under SHADE's reserved class prefixes and no custom property under its variable prefixes (decision 0015).
  */
@@ -261,7 +262,7 @@ function grammarProblem(css: string): string | null {
       const colon = declaration.indexOf(':')
       if (colon < 1 || colon === declaration.length - 1) return 'a declaration without a property or a value'
       const property = declaration.slice(0, colon)
-      const allowed = variables ? CUSTOM_PROPERTY.test(property) : property === 'container' || propertySpec(property) !== undefined
+      const allowed = variables ? CUSTOM_PROPERTY.test(property) : property === 'container' || propertyOfCss(property) !== undefined
       if (!allowed) return `a property the compiler never writes there: ${property.slice(0, 60)}`
       if (variables && isReserved(property.slice(2), RESERVED_VARIABLE_PREFIXES)) return `a custom property under SHADE's reserved prefixes: ${property}`
     }

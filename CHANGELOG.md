@@ -8,6 +8,12 @@ SHADE versions it works with. The adapters (`next`, `nuxt`, `sveltekit`) keep ch
 Not released yet.
 
 - Works with SHADE `^0.1.0`.
+- A text outline (25 November 2026, experimental until a second use adopts it): `@shadestack/styles` allows
+  `text-stroke-width` (0 to 8 px, or a size variable) and `text-stroke-color` (a colour or colour variable), written as
+  `-webkit-text-stroke-width` and `-webkit-text-stroke-color` (a property's `css` name, `cssName`); `PropertySpec` gains
+  `css` and `experimental`. `@shadestack/a11y` reads text with a transparent fill by its outline's colour, and refuses
+  such text with an outline under 2px (`text-outline-thin`, an error) unless it is hidden from screen readers and its
+  words show elsewhere on the page.
 - Trimmed before the first release (26 November 2026): `@shadestack/astro` has no root entry and no `./site/*` or
   `./tree/*` file keys (use `./site` and `./tree`); `PowChallenge` (`@shadestack/client/challenge`), `TriggerOn`
   (`@shadestack/interactions`), `isLive` (`@shadestack/render`) and `SEARCH_RESULT_FIELDS` (`@shadestack/tree`) are gone,

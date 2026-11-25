@@ -22,12 +22,12 @@ import {
   type StyleSheet,
   type StyleValue
 } from '@shadestack/styles'
-import { ancestors, knownBlank } from './branches.ts'
+import { ancestors, knownBlank, together } from './branches.ts'
 import { isFocusable, isSet } from './content.ts'
 import { show, type RuleContext } from './context.ts'
 import { quote } from './report.ts'
 import type { RenderedElement, RenderedNode, RenderedText } from './render.ts'
-import { literal, textIn } from './text.ts'
+import { isHidden, literal, textIn, type Language } from './text.ts'
 
 /*
  * What the styles (decision 0015) decide about accessibility: the contrast of every text against its background, and
@@ -61,6 +61,13 @@ import { literal, textIn } from './text.ts'
  * turn into pixels (a viewport unit) counts as normal text, the stricter case, and a fluid size counts as its smallest.
  * Disabled controls are exempt, as WCAG has it. Texts that share their nearest element share its result, so the cost
  * is per element, not per text.
+ *
+ * **Outlined text** (`text-stroke-width`, `text-stroke-color`; both inherited, as CSS has them): text whose colour is
+ * fully transparent and that has an outline is read by the outline's colour (its `currentcolor` is the transparent
+ * fill), with the same 4.5:1 or 3:1. Such text with an outline thinner than 2px is an error of its own
+ * (`text-outline-thin`), unless it is decoration: hidden from screen readers (`aria-hidden="true"` on it or around it)
+ * and every word of it shown elsewhere on the page, in a text that isn't hidden and can show with it, in every language.
+ * A word is letters and digits, in any case; a text the checker can't know (bound to an entry) shows no words for it.
  *
  * **Focus** (WCAG 2.4.7): no style may take the focus outline away (`outline-style: none`, an `outline-width` of 0, a
  * transparent `outline-color`) without a focus style that shows something else (`focus-removed`, an error). An
@@ -425,6 +432,10 @@ interface InMode {
   /** Null: a size that can't be turned into pixels. */
   size: number | null
   bold: boolean
+  /** The text outline's width in pixels (0: none), or null when it can't be known. */
+  strokeWidth: number | null
+  /** The outline's colour: `current` follows the text colour; null when it can't be resolved. */
+  stroke: Rgba | 'current' | null
 }
 
 /** What an element passes on to the text inside it, under one condition and set of states. */
@@ -457,6 +468,7 @@ const focusOn = (target: RenderedElement): Variant => ({ key: `focus:${target.or
 const DISABLES = new Set(['button', 'input', 'select', 'textarea', 'fieldset', 'optgroup', 'option'])
 
 const sameColor = (a: Rgba | null, b: Rgba | null): boolean => a === b || (!!a && !!b && a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a)
+const sameStroke = (a: Rgba | 'current' | null, b: Rgba | 'current' | null): boolean => a === 'current' || b === 'current' ? a === b : sameColor(a, b)
 const sameColors = (a: readonly Rgba[] | null, b: readonly Rgba[] | null): boolean => a === b || (!!a && !!b && a.length === b.length && a.every((color, at) => sameColor(color, b[at]!)))
 const sameFades = (a: readonly Fade[], b: readonly Fade[]): boolean => a === b || (a.length === b.length && a.every((fade, at) => fade.alpha === b[at]!.alpha && sameColors(fade.below, b[at]!.below)))
 
@@ -465,6 +477,7 @@ const sameComputed = (a: Computed, b: Computed): boolean => a.hidden === b.hidde
   && a.modes.every((mode, at) => {
     const other = b.modes[at]!
     return sameColor(mode.color, other.color) && sameColors(mode.background, other.background) && sameFades(mode.fades, other.fades) && mode.image === other.image && mode.size === other.size && mode.bold === other.bold
+      && mode.strokeWidth === other.strokeWidth && sameStroke(mode.stroke, other.stroke)
   })
 
 const TRANSPARENT: Rgba = { r: 0, g: 0, b: 0, a: 0 }
@@ -484,7 +497,8 @@ function opacityIn(styles: StyleSheet, value: StyleValue | undefined, mode: Mode
  * or would be more than `MAX_BACKGROUNDS`, none when a fade hides the text completely.
  */
 function shownPairs(style: InMode): { text: Rgba, background: Rgba }[] | null {
-  const { color, background } = style
+  const { background } = style
+  const color = inkOf(style)
   if (!color || !background) return null
   let pairs = background.map(below => ({ text: color.a < 1 ? composite(color, below) : color, background: below }))
   for (let at = style.fades.length - 1; at >= 0; at--) {
@@ -502,6 +516,27 @@ function shownPairs(style: InMode): { text: Rgba, background: Rgba }[] | null {
     pairs = [...seen.values()]
   }
   return pairs
+}
+
+/**
+ * The colour a text is read by: its own, or, when that is fully transparent and the text has an outline, the outline's
+ * (null when either can't be resolved).
+ */
+function inkOf(style: InMode): Rgba | null {
+  const { color, strokeWidth, stroke } = style
+  if (!color || color.a > 0 || strokeWidth === 0) return color
+  if (strokeWidth === null) return null
+  return stroke === 'current' ? color : stroke
+}
+
+/** Below this width, an outline around a transparent fill is too thin to read. */
+const THIN_OUTLINE = 2
+const thinOutline = (style: InMode): boolean => style.color?.a === 0 && style.strokeWidth !== null && style.strokeWidth > 0 && style.strokeWidth < THIN_OUTLINE
+
+/** An outline colour in `mode`: `currentcolor` (directly, through a variable, or as the initial value) is `current`. */
+function strokeIn(styles: StyleSheet, value: StyleValue, mode: Mode): Rgba | 'current' | null {
+  if (isKeyword(value, 'initial') || isCurrent(styles, value, mode)) return 'current'
+  return resolveColor(styles, value, mode)
 }
 
 /** The last document order inside a list of rendered nodes (every branch), or -1. */
@@ -554,7 +589,9 @@ class Inheritance {
           fades: [],
           image: false,
           size: ROOT_PX,
-          bold: false
+          bold: false,
+          strokeWidth: 0,
+          stroke: 'current'
         }
       }),
       hidden: false,
@@ -592,6 +629,8 @@ class Inheritance {
     const background = own.get('background-color')
     const visibility = own.get('visibility')
     const opacity = own.get('opacity')
+    const strokeWidth = own.get('text-stroke-width')
+    const strokeColor = own.get('text-stroke-color')
     const ua = Object.hasOwn(UA_SIZES, element.tag) ? UA_SIZES[element.tag]! : null
     const computed: Computed = {
       modes: modes.map((mode, at): InMode => {
@@ -636,7 +675,11 @@ class Inheritance {
         const bold = weightValue && !isKeyword(weightValue, 'inherit', 'unset')
           ? weightValue.kind === 'number' ? weightValue.value >= 700 : isKeyword(weightValue, 'bold', 'bolder')
           : UA_BOLD.has(element.tag) || above.bold
-        return { color: ink, background: behind, fades, image: covered, size: sizeValue, bold }
+        const outline = !strokeWidth || isKeyword(strokeWidth, 'inherit', 'unset')
+          ? above.strokeWidth
+          : isKeyword(strokeWidth, 'initial') ? 0 : toPx(styles, strokeWidth, sizeValue ?? ROOT_PX, mode)
+        const stroke = !strokeColor || isKeyword(strokeColor, 'inherit', 'unset') ? above.stroke : strokeIn(styles, strokeColor, mode)
+        return { color: ink, background: behind, fades, image: covered, size: sizeValue, bold, strokeWidth: outline, stroke }
       }),
       hidden: parent.hidden || isKeyword(own.get('display'), 'none'),
       invisible: visibility && !isKeyword(visibility, 'inherit', 'unset') ? isKeyword(visibility, 'hidden', 'collapse') : parent.invisible,
@@ -697,6 +740,30 @@ interface Verdict {
   unresolved: boolean
   /** Under a filter, backdrop filter or blend mode. */
   effects: boolean
+  /** Where its texts are first outlined too thinly to read (a transparent fill, an outline under 2px), if anywhere. */
+  thin: { width: number, mode: Mode, condition: Condition, variant: Variant } | null
+}
+
+/**
+ * Whether a text is decoration whose words the page shows elsewhere: hidden from screen readers (`aria-hidden` on its
+ * element or around it), and every word of it, in every language, in a text that isn't hidden and can show with it.
+ */
+function decorative(text: RenderedText, context: RuleContext, hiddenAround: (element: RenderedElement | null) => boolean): boolean {
+  if (!hiddenAround(text.parent)) return false
+  const elsewhere = context.page.texts.filter(other => other !== text && !hiddenAround(other.parent) && together(text, other))
+  return context.languages.every((language) => {
+    const own = wordsIn(text, language)
+    if (!own?.size) return false
+    const shown = new Set<string>()
+    for (const other of elsewhere) for (const word of wordsIn(other, language) ?? []) shown.add(word)
+    return [...own].every(word => shown.has(word))
+  })
+}
+
+/** The words of a text in `language` (letters and digits, in lowercase), or null when it can't be known. */
+function wordsIn(text: RenderedText, language: Language): Set<string> | null {
+  const value = textIn(text.value, language)
+  return value === null ? null : new Set(value.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
 }
 
 function checkContrast(context: RuleContext, index: StyleIndex, inheritance: Inheritance, focusable: (element: RenderedElement) => Variant | null): void {
@@ -735,7 +802,7 @@ function checkContrast(context: RuleContext, index: StyleIndex, inheritance: Inh
     if (verdicts.has(element)) return verdicts.get(element)!
     let verdict: Verdict | null = null
     if (!inheritance.of(element, 0, NONE).exempt) {
-      verdict = { worst: new Map(), image: false, unresolved: false, effects: false }
+      verdict = { worst: new Map(), image: false, unresolved: false, effects: false, thin: null }
       const variants: Variant[] = [NONE, ...hovered(element) ? [HOVER] : [], ...checked(element) ? [CHECKED] : [], ...focuses(element)]
       index.conditions.forEach((condition, conditionAt) => {
         // A container query that can't hold here is the base, already read; at the page's top only the base is.
@@ -751,6 +818,7 @@ function checkContrast(context: RuleContext, index: StyleIndex, inheritance: Inh
           }
           modes.forEach((mode, modeAt) => {
             const style = computed.modes[modeAt]!
+            if (!verdict!.thin && thinOutline(style)) verdict!.thin = { width: style.strokeWidth!, mode, condition, variant }
             const pairs = shownPairs(style)
             if (!pairs) {
               verdict!.unresolved = true
@@ -771,6 +839,14 @@ function checkContrast(context: RuleContext, index: StyleIndex, inheritance: Inh
     }
     verdicts.set(element, verdict)
     return verdict
+  }
+
+  const hiddenFrom = new WeakMap<RenderedElement, boolean>()
+  const hiddenAround = (element: RenderedElement | null): boolean => {
+    if (!element) return false
+    let known = hiddenFrom.get(element)
+    if (known === undefined) hiddenFrom.set(element, known = isHidden(element) || hiddenAround(element.parent))
+    return known
   }
 
   const holders: (RenderedText | RenderedElement)[] = [...page.texts, ...textInputs(context)].sort((a, b) => a.order - b.order)
@@ -801,6 +877,17 @@ function checkContrast(context: RuleContext, index: StyleIndex, inheritance: Inh
     }
     if (verdict.effects) {
       reporter.add('contrast-unresolved', holder, `${what} is under a filter, backdrop filter or blend mode, which change how its colours show, so its contrast can't be computed: check it by hand in every mode`)
+    }
+    const thin = verdict.thin
+    if (thin && (holder.kind === 'element' || !decorative(holder, context, hiddenAround))) {
+      const inMode = modes.length > 1 ? ` in ${thin.mode} mode` : ''
+      const state = thin.variant.state === 'hover' ? ' on hover' : thin.variant.state === 'checked' ? ' when checked' : thin.variant.state === 'focus-visible' ? ' on keyboard focus' : ''
+      reporter.add('text-outline-thin', holder, `${what} has a transparent fill and an outline of ${thin.width}px${inMode}${thin.condition.where}${state}, too thin to read: give it an outline of at least ${THIN_OUTLINE}px or a fill, or, when it is decoration, hide it from screen readers (aria-hidden) and show its words in a text elsewhere on the page`, {
+        mode: thin.mode,
+        ...(thin.condition.breakpoint ? { breakpoint: thin.condition.breakpoint } : {}),
+        ...(thin.condition.container ? { container: thin.condition.container } : {}),
+        ...(thin.variant.state ? { state: thin.variant.state } : {})
+      })
     }
     if (verdict.image && !verdict.worst.size) {
       reporter.add('contrast-unknown', holder, `${what} stands on a background image: its colour below the image passes, but check the text over the image by hand in every mode, or give the text a background colour of its own`)
