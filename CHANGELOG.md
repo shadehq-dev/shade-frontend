@@ -29,6 +29,8 @@ Not released yet.
   `@shadestack/a11y` from 21 to 15. What left only the packages' own files used (the flash counting, the validation and
   page limits, `milliseconds`, `computedOffsets`, `quote` and `RULE_IDS`, among others). The runtime entry no longer
   re-exports the page format's other names; they stay in `@shadestack/interactions`.
+- `@shadestack/tree` exports `decodeCharacterReference(digits, radix)`, the one decoder of HTML numeric character
+  references (25 November 2026); `@shadestack/render`'s tokenizer uses it instead of a copy of its own.
 - The adapters give their own API, and `@shadestack/client`'s entries are trimmed (26 November 2026): `@shadestack/next`,
   `nuxt` and `sveltekit` no longer have `export * from '@shadestack/client'`; each has a named list, which goes from 68,
   63 and 61 names to 52, 47 and 45. What left comes from `@shadestack/client` and `@shadestack/client/render`:

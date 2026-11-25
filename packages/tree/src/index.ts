@@ -125,7 +125,7 @@ export {
 // DOM names
 export { BOUND_NAME, isBoundNameAllowed, isDomPropertyName } from './dom-names.ts'
 // Embeds
-export { embedProblem, MAX_EMBED } from './embed.ts'
+export { decodeCharacterReference, embedProblem, MAX_EMBED } from './embed.ts'
 // Nodes
 export {
   childLists,
