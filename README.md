@@ -5,7 +5,7 @@ them to work. SHADE itself (the API, the admin, core and the plugin SDK) is
 [`shadehq-dev/shade`](https://github.com/shadehq-dev/shade); the docs are
 [`shadehq-dev/shade-docs`](https://github.com/shadehq-dev/shade-docs).
 
-Free under the Apache License 2.0 (`LICENSE`, `NOTICE`). The name and logo come with one request: `TRADEMARKS.md`.
+Free under the Apache License 2.0 (`LICENSE`, `NOTICE`). The name and logo come with one request: `BRAND.md`.
 
 ## What is here
 
