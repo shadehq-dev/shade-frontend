@@ -299,148 +299,198 @@ export function validateTree(input: unknown, options: ValidateTreeOptions = {}):
   }
 
   /**
+   * `load` runs without the visitor doing anything: it may change the island, never leave the page, send a form or
+   * change something on the server in the visitor's name.
+   */
+  const checkLoadRule = (action: Action, on: EventName, path: string, nodeId: string) => {
+    const loadName = action.action === 'callRoute' ? `callRoute ${action.method}` : action.action === 'account' ? `account ${action.step}` : action.action
+    if (on === 'load' && !LOAD_ACTIONS.has(loadName)) {
+      const what = action.action === 'callRoute' ? `a ${action.method} route call` : action.action === 'account' ? `the account step ${action.step}` : action.action
+      report('action', path, nodeId, `${what} can't run on load: no visitor started it (on load: set or toggle state, play an interaction, GET a route, or read the account)`)
+    }
+  }
+
+  const checkSetState = ({ action, scope, path, nodeId, state }: ActionCheck<'setState'>) => {
+    const declared = state(action.state)
+    if (!declared) report('action', `${path}.state`, nodeId, `The island has no state ${action.state}`)
+    else if (declared.type === 'answer') report('action', `${path}.state`, nodeId, `${action.state} keeps a route's answer: only calling the route changes it`)
+    else if (declared.type === 'account') report('action', `${path}.state`, nodeId, `${action.state} keeps who is signed in: only the account action changes it`)
+    else if (declared.type === 'socket') report('action', `${path}.state`, nodeId, `${action.state} keeps what a socket heard: only listening to the socket changes it`)
+    else checkExpression(action.value, STATE_TYPES[declared.type], scope, `${path}.value`, nodeId, { type: stateType(declared) })
+  }
+
+  const checkToggleState = ({ action, path, nodeId, state }: ActionCheck<'toggleState'>) => {
+    const declared = state(action.state)
+    if (!declared) report('action', `${path}.state`, nodeId, `The island has no state ${action.state}`)
+    else if (declared.type !== 'boolean') report('action', `${path}.state`, nodeId, `Only on/off state is toggled; ${action.state} is a ${declared.type} (set it instead)`)
+  }
+
+  const checkNavigate = ({ action, scope, path, nodeId }: ActionCheck<'navigate'>) => {
+    if (isBinding(action.to)) checkExpression(action.to.expression, 'url', scope, `${path}.to.expression`, nodeId, { required: true, schemes: LINK_SCHEMES })
+  }
+
+  const checkSubmitForm = ({ action, island, path, nodeId }: ActionCheck<'submitForm'>) => {
+    if (!island.forms.has(action.form)) report('action', `${path}.form`, nodeId, `The island has no form with the id ${action.form}`)
+  }
+
+  const checkCopyText = ({ action, scope, path, nodeId, state }: ActionCheck<'copyText'>) => {
+    checkExpression(action.text, 'text', scope, `${path}.text`, nodeId)
+    if (action.status === undefined) return
+    const declared = state(action.status)
+    if (!declared) report('action', `${path}.status`, nodeId, `The island has no state ${action.status}`)
+    else if (declared.type !== 'text') report('action', `${path}.status`, nodeId, `Whether it was copied is text; ${action.status} is a ${declared.type}`)
+  }
+
+  const checkSearchSite = ({ action, scope, path, nodeId, state }: ActionCheck<'searchSite'>) => {
+    checkExpression(action.query, 'text', scope, `${path}.query`, nodeId)
+    const declared = state(action.results)
+    if (!declared) report('action', `${path}.results`, nodeId, `The island has no state ${action.results}`)
+    else if (declared.type !== 'list' || declared.items !== 'searchResult') report('action', `${path}.results`, nodeId, `Search results go in a list of search results; ${action.results} is not one`)
+  }
+
+  /** The route a call names and the values it sends in the address and the body. */
+  const checkRouteTarget = ({ action, scope, path, nodeId }: ActionCheck<'callRoute'>) => {
+    if (!options.visitorRoutes) report('action', path, nodeId, 'Route calls cannot be checked: no plugin routes were given')
+    else if (!options.visitorRoutes(action.plugin, action.method, action.route)) report('action', `${path}.route`, nodeId, `The plugin ${action.plugin} has no visitor route ${action.method} ${action.route}`)
+    for (const [name, value] of Object.entries(action.query ?? {})) checkExpression(value, 'data', scope, `${path}.query.${name}`, nodeId)
+    for (const [name, value] of Object.entries(action.body ?? {})) checkExpression(value, 'data', scope, `${path}.body.${name}`, nodeId)
+  }
+
+  /** The states that keep a call's answer and say how it went. */
+  const checkRouteResult = ({ action, path, nodeId, state }: ActionCheck<'callRoute'>) => {
+    if (action.result !== undefined) {
+      const declared = state(action.result)
+      const keeps = declared?.type === 'answer' ? declared.route : undefined
+      if (!declared) report('action', `${path}.result`, nodeId, `The island has no state ${action.result}`)
+      else if (!keeps || keeps.plugin !== action.plugin || keeps.method !== action.method || keeps.route !== action.route) {
+        report('action', `${path}.result`, nodeId, `${action.result} doesn't keep the answer of ${action.method} ${action.route} of ${action.plugin}`)
+      }
+    }
+    if (action.status !== undefined) {
+      const declared = state(action.status)
+      if (!declared) report('action', `${path}.status`, nodeId, `The island has no state ${action.status}`)
+      else if (declared.type !== 'text') report('action', `${path}.status`, nodeId, `How a call went is text; ${action.status} is a ${declared.type}`)
+    }
+  }
+
+  /** The form a call sends: the one it stands on or names, never a password, and only with a method that has a body. */
+  const checkRouteForm = ({ action, island, path, nodeId }: ActionCheck<'callRoute'>) => {
+    if (action.form === true && !island.form) report('action', `${path}.form`, nodeId, 'Sending a form needs the form: put it on the form or inside it, or name the form')
+    else if (typeof action.form === 'string' && !island.forms.has(action.form)) report('action', `${path}.form`, nodeId, `The island has no form with the id ${action.form}`)
+    else if (action.form !== undefined && holdsPassword((action.form === true ? island.form : island.forms.get(action.form))!)) report('password', `${path}.form`, nodeId, 'A form with a password field goes only to the account action')
+    if (action.form !== undefined && (action.method === 'GET' || action.method === 'DELETE')) report('action', `${path}.form`, nodeId, `A ${action.method} call sends no form: send it with POST, PUT or PATCH`)
+  }
+
+  /** The proof of work, the idempotency key and the repeat of a call. */
+  const checkRouteFlags = ({ action, scope, path, nodeId }: ActionCheck<'callRoute'>) => {
+    if (action.challenge) {
+      if (action.method === 'GET' || action.method === 'DELETE') report('action', `${path}.challenge`, nodeId, `A ${action.method} call needs no proof of work: use it with POST, PUT or PATCH`)
+      else if (options.visitorRoutes && !options.visitorRoutes(action.plugin, 'GET', '/challenge')) report('action', `${path}.challenge`, nodeId, `The plugin ${action.plugin} has no visitor route GET /challenge`)
+    }
+    if (action.idempotent && action.method === 'GET') report('action', `${path}.idempotent`, nodeId, 'A GET call changes nothing: it needs no idempotency key')
+    if (action.repeat) {
+      if (action.method !== 'GET') report('action', `${path}.repeat`, nodeId, `Only a GET call repeats: a ${action.method} call changes something each time`)
+      checkExpression(action.repeat.while, 'boolean', scope, `${path}.repeat.while`, nodeId)
+    }
+  }
+
+  const checkCallRoute = (check: ActionCheck<'callRoute'>) => {
+    checkRouteTarget(check)
+    checkRouteResult(check)
+    checkRouteForm(check)
+    checkRouteFlags(check)
+  }
+
+  /** The states an account step fills: how it went, and who is signed in. */
+  const checkAccountStates = ({ action, path, nodeId, state }: ActionCheck<'account'>) => {
+    const status = state(action.status)
+    if (!status) report('action', `${path}.status`, nodeId, `The island has no state ${action.status}`)
+    else if (status.type !== 'text') report('action', `${path}.status`, nodeId, `How an account step went is text; ${action.status} is a ${status.type}`)
+    if (action.account !== undefined) {
+      const account = state(action.account)
+      if (!account) report('action', `${path}.account`, nodeId, `The island has no state ${action.account}`)
+      else if (account.type !== 'account') report('action', `${path}.account`, nodeId, `Who is signed in goes in an account state; ${action.account} is a ${account.type}`)
+    }
+  }
+
+  /** The form an account step sends, with the controls the step needs. */
+  const checkAccountForm = ({ action, island, path, nodeId }: ActionCheck<'account'>) => {
+    const fields = ACCOUNT_FIELDS[action.step]
+    if (!fields) {
+      if (action.form !== undefined) report('action', `${path}.form`, nodeId, `The account step ${action.step} sends no form`)
+      return
+    }
+    const form = action.form === undefined ? island.form : island.forms.get(action.form)
+    if (!form) report('action', action.form === undefined ? path : `${path}.form`, nodeId, action.form === undefined ? `The account step ${action.step} sends a form: put it on the form or inside it, or name the form` : `The island has no form with the id ${action.form}`)
+    else {
+      const names = controlNames(form)
+      for (const field of fields) if (!names.has(field)) report('action', path, nodeId, `The account step ${action.step} needs a control named ${field} in its form`)
+    }
+  }
+
+  const checkAccountStep = (check: ActionCheck<'account'>) => {
+    checkAccountStates(check)
+    checkAccountForm(check)
+  }
+
+  const checkListenSocket = ({ action, scope, outer, island, path, nodeId, state }: ActionCheck<'listenSocket'>) => {
+    const declared = state(action.socket)
+    if (!declared) report('action', `${path}.socket`, nodeId, `The island has no state ${action.socket}`)
+    else if (declared.type !== 'socket') report('action', `${path}.socket`, nodeId, `What a socket heard goes in a socket state; ${action.socket} is a ${declared.type}`)
+    if (!options.visitorSockets) report('action', path, nodeId, 'Sockets cannot be checked: no plugin sockets were given')
+    else if (!options.visitorSockets(action.plugin, action.path)) report('action', `${path}.path`, nodeId, `The plugin ${action.plugin} has no socket for visitors at ${action.path}`)
+    const given = Object.keys(action.params ?? {})
+    for (const name of socketParams(action.path)) if (!given.includes(name)) report('action', `${path}.params`, nodeId, `The socket path needs the parameter ${name}`)
+    for (const name of given) {
+      if (!socketParams(action.path).includes(name)) report('action', `${path}.params.${name}`, nodeId, `The socket path has no parameter ${name}`)
+      else checkExpression(action.params![name]!, 'text', scope, `${path}.params.${name}`, nodeId)
+    }
+    // What runs after each message is checked as on load: it may only read or change the island.
+    for (const [index, then] of (action.then ?? []).entries()) {
+      if (then.action === 'listenSocket' || then.action === 'sendSocket') report('action', `${path}.then.${index}`, nodeId, 'A socket does not open or send on a socket after a message')
+      else checkAction(then, 'load', island, outer, `${path}.then.${index}`, nodeId)
+    }
+  }
+
+  const checkSendSocket = ({ action, scope, island, path, nodeId, state }: ActionCheck<'sendSocket'>) => {
+    const declared = state(action.socket)
+    if (!declared) report('action', `${path}.socket`, nodeId, `The island has no state ${action.socket}`)
+    else if (declared.type !== 'socket') report('action', `${path}.socket`, nodeId, `A message goes on the socket of a socket state; ${action.socket} is a ${declared.type}`)
+    const listens = island.sockets.get(action.socket)
+    if (!listens) report('action', `${path}.socket`, nodeId, `Nothing in the island listens to a socket into ${action.socket}`)
+    else if (options.visitorSockets) {
+      const socket = options.visitorSockets(listens.plugin, listens.path)
+      if (socket && !socket.messages.includes(action.type)) report('action', `${path}.type`, nodeId, `The socket ${listens.path} of ${listens.plugin} takes no message of the type ${action.type}`)
+    }
+    for (const [name, value] of Object.entries(action.data ?? {})) checkExpression(value, 'data', scope, `${path}.data.${name}`, nodeId)
+  }
+
+  const checkPlayInteraction = ({ action, path, nodeId }: ActionCheck<'playInteraction'>) => {
+    if (!options.interactions) report('action', path, nodeId, 'Interactions cannot be checked: no interactions were given')
+    else if (!options.interactions(action.interaction)) report('action', `${path}.interaction`, nodeId, `The page has no interaction ${action.interaction}`)
+  }
+
+  /**
    * One action of an event `on`, inside the client island `island` (placement is `placementProblem`'s). Its
    * expressions may read `event`, the element it runs for, besides the island's scope.
    */
   const checkAction = (action: Action, on: EventName, island: IslandContext, outer: Scope, path: string, nodeId: string) => {
     const scope: Scope = { ...outer, roots: [...outer.roots, 'event'] }
     const state = (name: string) => scope.state.find(declared => declared.name === name)
-    // `load` runs without the visitor doing anything: it may change the island, never leave the page, send a form
-    // or change something on the server in the visitor's name.
-    const loadName = action.action === 'callRoute' ? `callRoute ${action.method}` : action.action === 'account' ? `account ${action.step}` : action.action
-    if (on === 'load' && !LOAD_ACTIONS.has(loadName)) {
-      const what = action.action === 'callRoute' ? `a ${action.method} route call` : action.action === 'account' ? `the account step ${action.step}` : action.action
-      report('action', path, nodeId, `${what} can't run on load: no visitor started it (on load: set or toggle state, play an interaction, GET a route, or read the account)`)
-    }
+    checkLoadRule(action, on, path, nodeId)
+    const check = { scope, outer, island, path, nodeId, state }
     switch (action.action) {
-      case 'setState': {
-        const declared = state(action.state)
-        if (!declared) report('action', `${path}.state`, nodeId, `The island has no state ${action.state}`)
-        else if (declared.type === 'answer') report('action', `${path}.state`, nodeId, `${action.state} keeps a route's answer: only calling the route changes it`)
-        else if (declared.type === 'account') report('action', `${path}.state`, nodeId, `${action.state} keeps who is signed in: only the account action changes it`)
-        else if (declared.type === 'socket') report('action', `${path}.state`, nodeId, `${action.state} keeps what a socket heard: only listening to the socket changes it`)
-        else checkExpression(action.value, STATE_TYPES[declared.type], scope, `${path}.value`, nodeId, { type: stateType(declared) })
-        break
-      }
-      case 'toggleState': {
-        const declared = state(action.state)
-        if (!declared) report('action', `${path}.state`, nodeId, `The island has no state ${action.state}`)
-        else if (declared.type !== 'boolean') report('action', `${path}.state`, nodeId, `Only on/off state is toggled; ${action.state} is a ${declared.type} (set it instead)`)
-        break
-      }
-      case 'navigate':
-        if (isBinding(action.to)) checkExpression(action.to.expression, 'url', scope, `${path}.to.expression`, nodeId, { required: true, schemes: LINK_SCHEMES })
-        break
-      case 'submitForm':
-        if (!island.forms.has(action.form)) report('action', `${path}.form`, nodeId, `The island has no form with the id ${action.form}`)
-        break
-      case 'copyText': {
-        checkExpression(action.text, 'text', scope, `${path}.text`, nodeId)
-        if (action.status !== undefined) {
-          const declared = state(action.status)
-          if (!declared) report('action', `${path}.status`, nodeId, `The island has no state ${action.status}`)
-          else if (declared.type !== 'text') report('action', `${path}.status`, nodeId, `Whether it was copied is text; ${action.status} is a ${declared.type}`)
-        }
-        break
-      }
-      case 'searchSite': {
-        checkExpression(action.query, 'text', scope, `${path}.query`, nodeId)
-        const declared = state(action.results)
-        if (!declared) report('action', `${path}.results`, nodeId, `The island has no state ${action.results}`)
-        else if (declared.type !== 'list' || declared.items !== 'searchResult') report('action', `${path}.results`, nodeId, `Search results go in a list of search results; ${action.results} is not one`)
-        break
-      }
-      case 'callRoute': {
-        if (!options.visitorRoutes) report('action', path, nodeId, 'Route calls cannot be checked: no plugin routes were given')
-        else if (!options.visitorRoutes(action.plugin, action.method, action.route)) report('action', `${path}.route`, nodeId, `The plugin ${action.plugin} has no visitor route ${action.method} ${action.route}`)
-        for (const [name, value] of Object.entries(action.query ?? {})) checkExpression(value, 'data', scope, `${path}.query.${name}`, nodeId)
-        for (const [name, value] of Object.entries(action.body ?? {})) checkExpression(value, 'data', scope, `${path}.body.${name}`, nodeId)
-        if (action.result !== undefined) {
-          const declared = state(action.result)
-          const keeps = declared?.type === 'answer' ? declared.route : undefined
-          if (!declared) report('action', `${path}.result`, nodeId, `The island has no state ${action.result}`)
-          else if (!keeps || keeps.plugin !== action.plugin || keeps.method !== action.method || keeps.route !== action.route) {
-            report('action', `${path}.result`, nodeId, `${action.result} doesn't keep the answer of ${action.method} ${action.route} of ${action.plugin}`)
-          }
-        }
-        if (action.status !== undefined) {
-          const declared = state(action.status)
-          if (!declared) report('action', `${path}.status`, nodeId, `The island has no state ${action.status}`)
-          else if (declared.type !== 'text') report('action', `${path}.status`, nodeId, `How a call went is text; ${action.status} is a ${declared.type}`)
-        }
-        if (action.form === true && !island.form) report('action', `${path}.form`, nodeId, 'Sending a form needs the form: put it on the form or inside it, or name the form')
-        else if (typeof action.form === 'string' && !island.forms.has(action.form)) report('action', `${path}.form`, nodeId, `The island has no form with the id ${action.form}`)
-        else if (action.form !== undefined && holdsPassword((action.form === true ? island.form : island.forms.get(action.form))!)) report('password', `${path}.form`, nodeId, 'A form with a password field goes only to the account action')
-        if (action.form !== undefined && (action.method === 'GET' || action.method === 'DELETE')) report('action', `${path}.form`, nodeId, `A ${action.method} call sends no form: send it with POST, PUT or PATCH`)
-        if (action.challenge) {
-          if (action.method === 'GET' || action.method === 'DELETE') report('action', `${path}.challenge`, nodeId, `A ${action.method} call needs no proof of work: use it with POST, PUT or PATCH`)
-          else if (options.visitorRoutes && !options.visitorRoutes(action.plugin, 'GET', '/challenge')) report('action', `${path}.challenge`, nodeId, `The plugin ${action.plugin} has no visitor route GET /challenge`)
-        }
-        if (action.idempotent && action.method === 'GET') report('action', `${path}.idempotent`, nodeId, 'A GET call changes nothing: it needs no idempotency key')
-        if (action.repeat) {
-          if (action.method !== 'GET') report('action', `${path}.repeat`, nodeId, `Only a GET call repeats: a ${action.method} call changes something each time`)
-          checkExpression(action.repeat.while, 'boolean', scope, `${path}.repeat.while`, nodeId)
-        }
-        break
-      }
-      case 'account': {
-        const status = state(action.status)
-        if (!status) report('action', `${path}.status`, nodeId, `The island has no state ${action.status}`)
-        else if (status.type !== 'text') report('action', `${path}.status`, nodeId, `How an account step went is text; ${action.status} is a ${status.type}`)
-        if (action.account !== undefined) {
-          const account = state(action.account)
-          if (!account) report('action', `${path}.account`, nodeId, `The island has no state ${action.account}`)
-          else if (account.type !== 'account') report('action', `${path}.account`, nodeId, `Who is signed in goes in an account state; ${action.account} is a ${account.type}`)
-        }
-        const fields = ACCOUNT_FIELDS[action.step]
-        if (!fields) {
-          if (action.form !== undefined) report('action', `${path}.form`, nodeId, `The account step ${action.step} sends no form`)
-          break
-        }
-        const form = action.form === undefined ? island.form : island.forms.get(action.form)
-        if (!form) report('action', action.form === undefined ? path : `${path}.form`, nodeId, action.form === undefined ? `The account step ${action.step} sends a form: put it on the form or inside it, or name the form` : `The island has no form with the id ${action.form}`)
-        else {
-          const names = controlNames(form)
-          for (const field of fields) if (!names.has(field)) report('action', path, nodeId, `The account step ${action.step} needs a control named ${field} in its form`)
-        }
-        break
-      }
-      case 'listenSocket': {
-        const declared = state(action.socket)
-        if (!declared) report('action', `${path}.socket`, nodeId, `The island has no state ${action.socket}`)
-        else if (declared.type !== 'socket') report('action', `${path}.socket`, nodeId, `What a socket heard goes in a socket state; ${action.socket} is a ${declared.type}`)
-        if (!options.visitorSockets) report('action', path, nodeId, 'Sockets cannot be checked: no plugin sockets were given')
-        else if (!options.visitorSockets(action.plugin, action.path)) report('action', `${path}.path`, nodeId, `The plugin ${action.plugin} has no socket for visitors at ${action.path}`)
-        const given = Object.keys(action.params ?? {})
-        for (const name of socketParams(action.path)) if (!given.includes(name)) report('action', `${path}.params`, nodeId, `The socket path needs the parameter ${name}`)
-        for (const name of given) {
-          if (!socketParams(action.path).includes(name)) report('action', `${path}.params.${name}`, nodeId, `The socket path has no parameter ${name}`)
-          else checkExpression(action.params![name]!, 'text', scope, `${path}.params.${name}`, nodeId)
-        }
-        // What runs after each message is checked as on load: it may only read or change the island.
-        for (const [index, then] of (action.then ?? []).entries()) {
-          if (then.action === 'listenSocket' || then.action === 'sendSocket') report('action', `${path}.then.${index}`, nodeId, 'A socket does not open or send on a socket after a message')
-          else checkAction(then, 'load', island, outer, `${path}.then.${index}`, nodeId)
-        }
-        break
-      }
-      case 'sendSocket': {
-        const declared = state(action.socket)
-        if (!declared) report('action', `${path}.socket`, nodeId, `The island has no state ${action.socket}`)
-        else if (declared.type !== 'socket') report('action', `${path}.socket`, nodeId, `A message goes on the socket of a socket state; ${action.socket} is a ${declared.type}`)
-        const listens = island.sockets.get(action.socket)
-        if (!listens) report('action', `${path}.socket`, nodeId, `Nothing in the island listens to a socket into ${action.socket}`)
-        else if (options.visitorSockets) {
-          const socket = options.visitorSockets(listens.plugin, listens.path)
-          if (socket && !socket.messages.includes(action.type)) report('action', `${path}.type`, nodeId, `The socket ${listens.path} of ${listens.plugin} takes no message of the type ${action.type}`)
-        }
-        for (const [name, value] of Object.entries(action.data ?? {})) checkExpression(value, 'data', scope, `${path}.data.${name}`, nodeId)
-        break
-      }
-      case 'playInteraction':
-        if (!options.interactions) report('action', path, nodeId, 'Interactions cannot be checked: no interactions were given')
-        else if (!options.interactions(action.interaction)) report('action', `${path}.interaction`, nodeId, `The page has no interaction ${action.interaction}`)
-        break
+      case 'setState': return checkSetState({ ...check, action })
+      case 'toggleState': return checkToggleState({ ...check, action })
+      case 'navigate': return checkNavigate({ ...check, action })
+      case 'submitForm': return checkSubmitForm({ ...check, action })
+      case 'copyText': return checkCopyText({ ...check, action })
+      case 'searchSite': return checkSearchSite({ ...check, action })
+      case 'callRoute': return checkCallRoute({ ...check, action })
+      case 'account': return checkAccountStep({ ...check, action })
+      case 'listenSocket': return checkListenSocket({ ...check, action })
+      case 'sendSocket': return checkSendSocket({ ...check, action })
+      case 'playInteraction': return checkPlayInteraction({ ...check, action })
     }
   }
 
@@ -609,6 +659,20 @@ interface IslandContext {
   form: ElementNode | null
   /** The sockets its `listenSocket` actions open, by the socket state they fill. */
   sockets: ReadonlyMap<string, { plugin: string, path: string }>
+}
+
+/**
+ * What the check of one kind of action reads: the action, the island's scope with `event` among its roots (`outer`
+ * is the scope without it), the island, and where the action stands.
+ */
+interface ActionCheck<K extends Action['action']> {
+  action: Extract<Action, { action: K }>
+  scope: Scope
+  outer: Scope
+  island: IslandContext
+  path: string
+  nodeId: string
+  state: (name: string) => ScopeState | undefined
 }
 
 /** The forms in `island`'s own tree with a literal id (not inside component instances, whose trees are their own). Iterative. */
