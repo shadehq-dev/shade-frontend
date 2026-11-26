@@ -105,6 +105,7 @@ export {
 export {
   DEFAULT_FLUID_RANGE,
   emptyStyleSheet,
+  MEDIA_CONDITIONS,
   MODES,
   PSEUDO_ELEMENTS,
   STATE_SELECTORS,
@@ -116,12 +117,14 @@ export {
   type ContainerQuery,
   type Declarations,
   type LocalStyle,
+  type MediaCondition,
   type Mode,
   type PseudoElement,
   type State,
   type StyleClass,
   type StyleRule,
   type StyleSheet,
+  type SupportsCondition,
   type Variable,
   type VariableCollection,
   type VariableType
@@ -144,7 +147,9 @@ export {
   isSafeImageUrl,
   LOCAL_STYLE_ATTRIBUTE,
   localStyleKey,
+  MEDIA_QUERIES,
   MODE_ATTRIBUTE,
+  supportsCondition,
   treeHook,
   type ResolveMedia
 } from './serialize.ts'
@@ -155,6 +160,7 @@ export {
   cascadeOrder,
   IMPLIED_STATES,
   ruleApplies,
+  supportsKey,
   type PlacedRule,
   type StyleContext,
   type StyleSource

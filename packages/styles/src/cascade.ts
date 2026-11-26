@@ -1,4 +1,5 @@
-import { PSEUDO_ELEMENTS, STATES, type Breakpoint, type PseudoElement, type State, type StyleRule, type StyleSheet } from './model.ts'
+import { DEFAULT_FLUID_RANGE, MEDIA_CONDITIONS, PSEUDO_ELEMENTS, STATES, type Breakpoint, type MediaCondition, type PseudoElement, type State, type StyleRule, type StyleSheet, type SupportsCondition } from './model.ts'
+import { supportsCondition } from './serialize.ts'
 
 /*
  * The cascade, in one place: the order rules are written in (`compile.ts`) and the order the origin rules
@@ -11,7 +12,10 @@ import { PSEUDO_ELEMENTS, STATES, type Breakpoint, type PseudoElement, type Stat
  *    checked choice keeps its look under the pointer and while pressed; a disabled one looks disabled whatever else
  *    holds.
  * 2. **Conditions**: the base (no breakpoint), then each breakpoint in cascade order (widest first desktop-first,
- *    narrowest first mobile-first), then the container queries in their listed order.
+ *    narrowest first mobile-first), then the container queries in their listed order, then the visitor's settings
+ *    (forced colours, then reduced motion), then the feature tests (`@supports`), all at one rank, so between two of
+ *    them that hold the later source wins. A rule has at most one condition, so a setting or a test wins over every
+ *    width.
  * 3. **Sources**: the classes in their listed order, then local styles: a node's own styles win over its classes
  *    in the same state and condition. So a class's tablet value wins over a node's own base value on a tablet, as
  *    in Webstudio and in hand-written CSS with media queries; the origin rules say so (`class`), and the editor sets
@@ -42,14 +46,29 @@ export function breakpointsInOrder(styles: Pick<StyleSheet, 'base' | 'breakpoint
 export const stateRank = (state: State | undefined): number => state ? STATES.indexOf(state) + 1 : 0
 export const pseudoRank = (pseudo: PseudoElement | undefined): number => pseudo ? PSEUDO_ELEMENTS.indexOf(pseudo) + 1 : 0
 
-/** Ranks the conditions of a sheet: the base 0, the breakpoints from 1 in cascade order, then the container queries. */
-export function conditionRanks(styles: StyleSheet): (rule: Pick<StyleRule, 'breakpoint' | 'container'>) => number {
+/**
+ * Ranks the conditions of a sheet: the base 0, the breakpoints from 1 in cascade order, then the container queries,
+ * the visitor's settings in `MEDIA_CONDITIONS`' order, and the feature tests, all of them one rank.
+ */
+export function conditionRanks(styles: StyleSheet): (rule: Pick<StyleRule, 'breakpoint' | 'container' | 'media' | 'supports'>) => number {
   const ranks = new Map<string, number>()
   breakpointsInOrder(styles).forEach((breakpoint, index) => ranks.set(`b:${breakpoint.id}`, index + 1))
   const offset = styles.breakpoints.length + 1
-  ;(styles.containers ?? []).forEach((query, index) => ranks.set(`c:${query.id}`, offset + index))
-  return rule => rule.breakpoint !== undefined ? ranks.get(`b:${rule.breakpoint}`)! : rule.container !== undefined ? ranks.get(`c:${rule.container}`)! : 0
+  const containers = styles.containers ?? []
+  containers.forEach((query, index) => ranks.set(`c:${query.id}`, offset + index))
+  const media = offset + containers.length
+  return (rule) => {
+    if (rule.breakpoint !== undefined) return ranks.get(`b:${rule.breakpoint}`)!
+    if (rule.container !== undefined) return ranks.get(`c:${rule.container}`)!
+    if (rule.media !== undefined) return media + MEDIA_CONDITIONS.indexOf(rule.media)
+    if (rule.supports !== undefined) return media + MEDIA_CONDITIONS.length
+    return 0
+  }
 }
+
+/** A feature test's key: its condition as CSS writes it (`not (mask-image:none)`), for telling tests apart. */
+export const supportsKey = (styles: Pick<StyleSheet, 'fluid'>, supports: SupportsCondition): string =>
+  supportsCondition(supports, { fluid: styles.fluid ?? DEFAULT_FLUID_RANGE }) ?? ''
 
 /** The nodes with local styles, in the order they are written: by tree id, then node id (sorted, so the output is stable). */
 export function localStyleNodes(styles: StyleSheet): { treeId: string, nodeId: string }[] {
@@ -80,7 +99,7 @@ export function cascadeOrder(styles: StyleSheet): PlacedRule[] {
 
 /**
  * What the editor previews: a breakpoint (null or absent: the base), a state, a pseudo-element, and the container
- * queries that hold (the editor knows the container's width).
+ * queries, visitor's settings and feature tests that hold (the editor knows the container's width).
  */
 export interface StyleContext {
   breakpoint?: string | null | undefined
@@ -93,6 +112,10 @@ export interface StyleContext {
   states?: readonly State[] | undefined
   pseudo?: PseudoElement | null | undefined
   containers?: readonly string[] | undefined
+  /** The visitor's settings that hold (`forced-colors`, `reduced-motion`). */
+  media?: readonly MediaCondition[] | undefined
+  /** The feature tests that hold, by `supportsKey`. */
+  supports?: readonly string[] | undefined
 }
 
 /**
@@ -119,12 +142,14 @@ export function activeStates(context: Pick<StyleContext, 'state' | 'states'>): S
 /**
  * Whether a rule applies in a context: the same pseudo-element; no state or one that holds (`activeStates`); the base
  * or a breakpoint at or before the context's in cascade order (desktop-first, a phone also gets the tablet's styles);
- * no container query or one that holds.
+ * no container query, setting or feature test, or one that holds.
  */
 export function ruleApplies(styles: StyleSheet, rule: StyleRule, context: StyleContext): boolean {
   if ((rule.pseudo ?? null) !== (context.pseudo ?? null)) return false
   if (rule.state !== undefined && !activeStates(context).includes(rule.state)) return false
   if (rule.container !== undefined && !(context.containers ?? []).includes(rule.container)) return false
+  if (rule.media !== undefined && !(context.media ?? []).includes(rule.media)) return false
+  if (rule.supports !== undefined && !(context.supports ?? []).includes(supportsKey(styles, rule.supports))) return false
   if (rule.breakpoint === undefined) return true
   if (!context.breakpoint) return false
   const order = breakpointsInOrder(styles).map(breakpoint => breakpoint.id)

@@ -5,12 +5,12 @@ import { STATES, type State, type StyleSheet } from '../src/model.ts'
 import { breakpointsReached, originOf, originsOf, type Editing, type StyledElement } from '../src/origin.ts'
 import { treeHook, valueCss } from '../src/serialize.ts'
 import { siteStyles, valid } from './testing/helpers.ts'
-import { hex } from '../src/values.ts'
+import { hex, keyword } from '../src/values.ts'
 
 const styles = valid(siteStyles())
 const card: StyledElement = { classes: ['card'] }
 const button: StyledElement = { classes: ['button'] }
-const editCard = (context: StyleContext & { container?: string } = {}): Editing => ({ source: { kind: 'class', id: 'card' }, ...context })
+const editCard = (context: Omit<Editing, 'source'> = {}): Editing => ({ source: { kind: 'class', id: 'card' }, ...context })
 const editButton = (context: StyleContext = {}): Editing => ({ source: { kind: 'class', id: 'button' }, ...context })
 
 describe('originOf', () => {
@@ -219,5 +219,32 @@ describe('the origin rules agree with the compiled CSS', () => {
   it('mobile-first', () => {
     const sheet = valid({ ...siteStyles(), base: 'mobile-first', breakpoints: [{ id: 'mobile', width: 480 }, { id: 'tablet', width: 768 }] })
     check(sheet, { base: 375, mobile: 480, tablet: 1024 })
+  })
+})
+
+describe('originOf: visitors\' settings and feature tests', () => {
+  const grid = { property: 'display', value: keyword('grid') }
+  const sheet = siteStyles()
+  sheet.classes.find(item => item.id === 'card')!.rules.push(
+    { media: 'forced-colors', declarations: { color: hex('#001') } },
+    { supports: grid, declarations: { 'background-color': hex('#002') } }
+  )
+  const conditioned = valid(sheet)
+
+  it('says a value is set here while editing its setting or test', () => {
+    expect(originOf(conditioned, card, editCard({ setting: 'forced-colors' }), 'color')).toMatchObject({ kind: 'here', value: hex('#001') })
+    expect(originOf(conditioned, card, editCard({ test: { ...grid } }), 'background-color')).toMatchObject({ kind: 'here', value: hex('#002') })
+  })
+
+  it('says a value comes from a setting or test that holds while editing the base', () => {
+    const origin = originOf(conditioned, card, editCard({ media: ['forced-colors'] }), 'color')
+    expect(origin).toMatchObject({ kind: 'condition', from: { media: 'forced-colors' } })
+    expect(originOf(conditioned, card, editCard(), 'color').kind).not.toBe('condition')
+  })
+
+  it('says the base value loses to the setting being edited, which is not set here', () => {
+    const origin = originOf(conditioned, card, editCard({ setting: 'reduced-motion' }), 'background-color')
+    expect(origin.kind).toBe('breakpoint')
+    expect(origin.value).not.toEqual(hex('#002'))
   })
 })

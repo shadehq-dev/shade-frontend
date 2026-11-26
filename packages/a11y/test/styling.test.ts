@@ -632,3 +632,32 @@ describe('text under a mask', () => {
     expect(masked(report)).toEqual([])
   })
 })
+
+describe('visitors\' settings and feature tests', () => {
+  const grey = hex('#dddddd')
+
+  it('checks the contrast of rules for reduced motion and for a feature test, each a condition that may hold', () => {
+    const styles = site([
+      style('calm', [{ declarations: { color: hex('#111111') } }, { media: 'reduced-motion', declarations: { color: grey } }]),
+      style('grid', [{ declarations: { color: hex('#111111') } }, { supports: { property: 'display', value: keyword('grid'), not: true }, declarations: { color: grey } }])
+    ])
+    const report = checkPage({ page: inMain(p('Calm', ['calm'], 'calm'), p('Grid', ['grid'], 'grid')), styles })
+    expect(failing(report)).toEqual(['calm', 'grid'])
+    const messages = issuesOf(report, 'contrast').map(issue => issue.message)
+    expect(messages.some(message => message.includes('when the visitor asks for reduced motion'))).toBe(true)
+    expect(messages.some(message => message.includes('@supports not (display:grid)'))).toBe(true)
+  })
+
+  it('leaves forced colours out of contrast: the browser sets the colours', () => {
+    const styles = site([style('forced', [{ declarations: { color: hex('#111111') } }, { media: 'forced-colors', declarations: { color: grey } }])])
+    expect(issuesOf(checkPage({ page: inMain(p('Forced', ['forced'], 'forced')), styles }), 'contrast')).toEqual([])
+  })
+
+  it('still finds a focus outline taken away under forced colours', () => {
+    const button = el('button', { type: 'button' }, [txt('Go')], { id: 'btn', classes: ['plain'] })
+    const styles = site([style('plain', [{ declarations: { color: hex('#111111') } }, { media: 'forced-colors', state: 'focus-visible', declarations: { 'outline-style': keyword('none') } }])])
+    const issues = issuesOf(checkPage({ page: inMain(button), styles }), 'focus-removed')
+    expect(issues).toMatchObject([{ severity: 'error', nodeId: 'btn' }])
+    expect(issues[0]!.message).toContain('in forced colours (high contrast)')
+  })
+})

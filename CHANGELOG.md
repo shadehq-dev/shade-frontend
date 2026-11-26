@@ -8,6 +8,14 @@ SHADE versions it works with. The adapters (`next`, `nuxt`, `sveltekit`) keep ch
 Not released yet.
 
 - Works with SHADE `^0.1.0`.
+- Visitors' settings and feature tests as style conditions (26 November 2026): a `StyleRule` may be for `media`
+  (`forced-colors`, written `@media (forced-colors:active)`, or `reduced-motion`, `@media
+  (prefers-reduced-motion:reduce)`) or for `supports` (`{ property, value, not? }`: an allow-listed property with a
+  typed value it takes, no variable or image, written `@supports (property:value)` or `@supports not (…)`), one
+  condition per rule. They come after the container queries in the cascade, forced colours before reduced motion
+  before feature tests. `CompileOptions.holding` writes the named settings' rules without their query (for a canvas).
+  `@shadestack/a11y` checks contrast under reduced motion and each feature test, not under forced colours, and the
+  focus checks count all of them.
 - A mask (26 November 2026, experimental until a second use adopts it): `@shadestack/styles` allows `mask-image`
   (`none`, or a linear or radial gradient, as `background-image` takes them, with no image), and `mask-size`,
   `mask-position` and `mask-repeat` (the values of their `background-*` twins), in a group of their own, `mask`. They

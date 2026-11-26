@@ -359,3 +359,65 @@ describe('compileStyles: input that is not plain data', () => {
     expect(compileStyles(sneaky).ok).toBe(false)
   })
 })
+
+describe('compileStyles: visitors\' settings and feature tests', () => {
+  function conditioned(): StyleSheet {
+    const styles = siteStyles()
+    styles.classes.push({
+      id: 'probe',
+      name: 'Probe',
+      rules: [
+        { declarations: { color: hex('#000') } },
+        { supports: { property: 'display', value: keyword('grid') }, declarations: { display: keyword('grid') } },
+        { supports: { property: 'display', value: keyword('grid'), not: true }, declarations: { display: keyword('flex') } },
+        { media: 'reduced-motion', declarations: { 'transition-duration': { kind: 'time', value: 0, unit: 's' } } },
+        { media: 'forced-colors', declarations: { 'outline-color': keyword('currentcolor') } },
+        { breakpoint: 'mobile', declarations: { color: hex('#111') } }
+      ]
+    })
+    return styles
+  }
+
+  it('writes each after the breakpoints and container queries: forced colours, reduced motion, then feature tests', () => {
+    const output = css(conditioned())
+    const forced = output.indexOf('@media (forced-colors:active){.probe{outline-color:currentcolor}}')
+    const reduced = output.indexOf('@media (prefers-reduced-motion:reduce){.probe{transition-duration:0s}}')
+    const supports = output.indexOf('@supports (display:grid){.probe{display:grid}}')
+    const notSupports = output.indexOf('@supports not (display:grid){.probe{display:flex}}')
+    expect(Math.min(forced, reduced, supports, notSupports)).toBeGreaterThan(output.indexOf('@container c-card-grid'))
+    expect(forced).toBeGreaterThan(output.indexOf('{.probe{color:#111}}'))
+    expect(forced).toBeLessThan(reduced)
+    expect(reduced).toBeLessThan(supports)
+    // Feature tests share one rank: the later rule in the source comes later.
+    expect(supports).toBeLessThan(notSupports)
+    expect(cssProblem(output)).toBeNull()
+  })
+
+  it('writes the settings it is told hold without their query, for the canvas', () => {
+    const output = css(conditioned(), { holding: ['reduced-motion'] })
+    expect(output).not.toContain('prefers-reduced-motion')
+    expect(output).toContain('.probe{transition-duration:0s}')
+    expect(output).toContain('@media (forced-colors:active){.probe{outline-color:currentcolor}}')
+    expect(cssProblem(output)).toBeNull()
+  })
+
+  it('writes a feature test\'s value as the property writes it', () => {
+    const styles = withDeclarations({ 'row-gap': rem(1) }, { supports: { property: 'row-gap', value: rem(1) } })
+    expect(css(styles)).toContain('@supports (row-gap:1rem){.probe{row-gap:1rem}}')
+  })
+})
+
+describe('cssProblem: settings and feature tests', () => {
+  it('refuses heads the compiler never writes', () => {
+    const bad = {
+      'forced colours off': '@media (forced-colors:none){.a{color:red}}',
+      'more motion': '@media (prefers-reduced-motion:no-preference){.a{color:red}}',
+      'a test on a property off the allow-list': '@supports (behavior:url("/x.htc")){.a{color:red}}',
+      'two tests': '@supports (display:grid) or (display:flex){.a{color:red}}',
+      'a selector test': '@supports selector(a){.a{color:red}}',
+      'a test without parentheses': '@supports display:grid{.a{color:red}}',
+      'a nested test': '@supports (display:grid){@supports (display:flex){.a{color:red}}}'
+    }
+    for (const [what, sample] of Object.entries(bad)) expect(cssProblem(sample), what).not.toBeNull()
+  })
+})

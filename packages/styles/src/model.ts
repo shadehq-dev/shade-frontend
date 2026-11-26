@@ -99,12 +99,31 @@ export interface VariableCollection {
 export type Declarations = Record<string, StyleValue>
 
 /**
- * Declarations for one context: a breakpoint (or the base, without one) or a container query, a state or none, an
- * element or one of its pseudo-elements. A style has at most one rule per context.
+ * The visitor's settings a rule may be for, in cascade order: Windows' high contrast and other forced colours
+ * (`@media (forced-colors:active)`), and a request for less motion (`@media (prefers-reduced-motion:reduce)`).
+ */
+export const MEDIA_CONDITIONS = ['forced-colors', 'reduced-motion'] as const
+export type MediaCondition = typeof MEDIA_CONDITIONS[number]
+
+/**
+ * A feature test a rule may be for: the browser takes `property` (from the allow-list) with `value` (a typed value it
+ * takes, never a variable or an image), written `@supports (property:value)`, or, with `not`, `@supports not (…)`.
+ */
+export interface SupportsCondition {
+  property: string
+  value: StyleValue
+  not?: boolean | undefined
+}
+
+/**
+ * Declarations for one context: the base, or one condition (a breakpoint, a container query, a visitor's setting or a
+ * feature test); a state or none; an element or one of its pseudo-elements. A style has at most one rule per context.
  */
 export interface StyleRule {
   breakpoint?: string | undefined
   container?: string | undefined
+  media?: MediaCondition | undefined
+  supports?: SupportsCondition | undefined
   state?: State | undefined
   pseudo?: PseudoElement | undefined
   declarations: Declarations

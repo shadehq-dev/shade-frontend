@@ -1,5 +1,5 @@
-import { STATE_SELECTORS, type Breakpoint, type BreakpointBase, type ContainerQuery, type PseudoElement, type State } from './model.ts'
-import { propertySpec } from './properties.ts'
+import { STATE_SELECTORS, type Breakpoint, type BreakpointBase, type ContainerQuery, type MediaCondition, type PseudoElement, type State, type SupportsCondition } from './model.ts'
+import { cssName, propertySpec } from './properties.ts'
 import {
   GENERIC_FONTS, type ClipPoint, type ClipRadius, type ClipValue, type ColorLike, type FilterFunction, type FluidValue, type GradientStop,
   type LengthValue, type SingleValue, type StyleValue, type TrackSize
@@ -83,6 +83,21 @@ export function containerQuery(query: ContainerQuery): string {
     query.maxWidth === undefined ? null : `(max-width:${query.maxWidth}px)`
   ].filter(Boolean)
   return `@container ${containerName(query.container)} ${parts.join(' and ')}`
+}
+
+/** The media query of a visitor's setting: `@media (forced-colors:active)`, `@media (prefers-reduced-motion:reduce)`. */
+export const MEDIA_QUERIES: Readonly<Record<MediaCondition, string>> = {
+  'forced-colors': '@media (forced-colors:active)',
+  'reduced-motion': '@media (prefers-reduced-motion:reduce)'
+}
+
+/**
+ * A feature test's condition, as it follows `@supports `: `(mask-image:none)` or `not (mask-image:none)`, the property by
+ * the name it is written with (`cssName`). Null when the value can't be written (validated tests always can).
+ */
+export function supportsCondition(supports: SupportsCondition, context: ValueContext): string | null {
+  const value = valueCss(supports.value, supports.property, context)
+  return value === null ? null : `${supports.not ? 'not ' : ''}(${cssName(supports.property)}:${value})`
 }
 
 /** A CSS string with every character but ASCII letters, digits and spaces written as a hex escape. */

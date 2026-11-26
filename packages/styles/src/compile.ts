@@ -1,9 +1,9 @@
 import { cascadeOrder, type PlacedRule } from './cascade.ts'
-import { DEFAULT_FLUID_RANGE, MODES, PSEUDO_ELEMENTS, STATE_SELECTORS, type Mode, type StyleSheet, type Variable, type VariableCollection } from './model.ts'
+import { DEFAULT_FLUID_RANGE, MODES, PSEUDO_ELEMENTS, STATE_SELECTORS, type MediaCondition, type Mode, type StyleSheet, type Variable, type VariableCollection } from './model.ts'
 import { isReserved, RESERVED_CLASS_PREFIXES, RESERVED_VARIABLE_PREFIXES } from './names.ts'
 import { cssName, PROPERTY_ORDER, propertyOfCss } from './properties.ts'
 import {
-  breakpointQuery, classSelector, containerName, containerQuery, localSelector, MODE_ATTRIBUTE, ruleSelector, valueCss,
+  breakpointQuery, classSelector, containerName, containerQuery, localSelector, MEDIA_QUERIES, MODE_ATTRIBUTE, ruleSelector, supportsCondition, valueCss,
   type ResolveMedia, type ValueContext
 } from './serialize.ts'
 import { validateStyles, type StyleIssue } from './validate.ts'
@@ -20,8 +20,8 @@ import { variableValue } from './variables.ts'
  *    `prefers-color-scheme` (when no mode is picked) and under `[data-shade-mode=…]` (when one is, on `<html>` or on
  *    any element: each mode's block holds every value that differs between modes, the default mode's too, and every
  *    variable referring to one of those, so a light section inside a dark page is light, aliases included);
- * 2. every rule in cascade order (`cascade.ts`), consecutive rules under the same media or container query sharing
- *    one block.
+ * 2. every rule in cascade order (`cascade.ts`), consecutive rules under the same media or container query or feature
+ *    test sharing one block.
  */
 
 export interface CompileOptions {
@@ -32,6 +32,11 @@ export interface CompileOptions {
    * theme): their variables are checked and referred to as any others, but not written, so they are in a page once.
    */
   omitCollections?: readonly string[]
+  /**
+   * The visitor's settings to write as holding: their rules without their `@media`, in their place in the cascade. For
+   * the editor's canvas, which can't switch forced colours or reduced motion on; a page's CSS never sets it.
+   */
+  holding?: readonly MediaCondition[]
 }
 
 /** Something left out of the CSS that the styles asked for. */
@@ -153,11 +158,13 @@ function valueContext(styles: StyleSheet, options: CompileOptions): ValueContext
   return { fluid: styles.fluid ?? DEFAULT_FLUID_RANGE, resolveMedia: options.resolveMedia }
 }
 
-/** The at-rule a rule stands under, or '' for none. */
-function conditionOf(styles: StyleSheet, placed: PlacedRule): string {
-  const { breakpoint, container } = placed.rule
+/** The at-rule a rule stands under, or '' for none (a setting in `holding` included). */
+function conditionOf(styles: StyleSheet, placed: PlacedRule, options: CompileOptions, context: ValueContext): string {
+  const { breakpoint, container, media, supports } = placed.rule
   if (breakpoint !== undefined) return breakpointQuery(styles.breakpoints.find(item => item.id === breakpoint)!, styles.base)
   if (container !== undefined) return containerQuery(styles.containers!.find(item => item.id === container)!)
+  if (media !== undefined) return options.holding?.includes(media) ? '' : MEDIA_QUERIES[media]
+  if (supports !== undefined) return `@supports ${supportsCondition(supports, context)}`
   return ''
 }
 
@@ -168,7 +175,7 @@ function rulesCss(styles: StyleSheet, options: CompileOptions, warnings: Compile
   // A container class without a base rule still needs one for its container declaration.
   for (const [id] of containers) {
     const style = styles.classes.find(item => item.id === id)!
-    if (!style.rules.some(rule => !rule.breakpoint && !rule.container && !rule.state && !rule.pseudo)) {
+    if (!style.rules.some(rule => !rule.breakpoint && !rule.container && !rule.media && !rule.supports && !rule.state && !rule.pseudo)) {
       const index = styles.classes.indexOf(style)
       placed.push({ source: { kind: 'class', id }, rule: { declarations: {} }, rank: [0, 0, index, 0] })
     }
@@ -180,7 +187,7 @@ function rulesCss(styles: StyleSheet, options: CompileOptions, warnings: Compile
   for (const item of placed) {
     const { source, rule } = item
     const declarations: string[] = []
-    const isBase = !rule.breakpoint && !rule.container && !rule.state && !rule.pseudo
+    const isBase = !rule.breakpoint && !rule.container && !rule.media && !rule.supports && !rule.state && !rule.pseudo
     if (source.kind === 'class' && isBase && containers.has(source.id)) declarations.push(`container:${containerName(source.id)}/${containers.get(source.id)}`)
     const properties = Object.keys(rule.declarations).sort((a, b) => PROPERTY_ORDER.get(a)! - PROPERTY_ORDER.get(b)!)
     for (const property of properties) {
@@ -194,7 +201,7 @@ function rulesCss(styles: StyleSheet, options: CompileOptions, warnings: Compile
     const selector = ruleSelector(source.kind === 'class' ? classSelector(source.id) : localSelector(source.treeId, source.nodeId), rule.state, rule.pseudo)
     const written = block(selector, declarations)
     if (!written) continue
-    const condition = conditionOf(styles, item)
+    const condition = conditionOf(styles, item, options, context)
     if (condition !== open) {
       if (open) css += '}'
       if (condition) css += `${condition}{`
@@ -209,7 +216,7 @@ function rulesCss(styles: StyleSheet, options: CompileOptions, warnings: Compile
 /*
  * The grammar of what the compiler writes, for the last check. Block heads: the variables' (`:root`, the
  * `prefers-color-scheme` one, a mode's), a rule's (a class or a node's local styles, a state's `STATE_SELECTORS` in `:where()`, a
- * pseudo-element), and the `@media` and `@container` queries rules stand under, one level deep. Declarations: custom
+ * pseudo-element), and the `@media` and `@container` queries and `@supports` tests rules stand under, one level deep. Declarations: custom
  * properties on the variables' heads; on a rule's, a property from the allow-list (by the name it is written with, its
  * `css` where it has one) or a container class's `container`.
  * A class is its id as it is, with a leading digit escaped (`\32 col`, `-\31 x`), or, for the id `-`, `\2d `. No class
@@ -223,7 +230,22 @@ const STATE_HEAD = Object.values(STATE_SELECTORS).map(escaped).join('|')
 const RULE_HEAD = new RegExp(String.raw`^(?:${CLASS_HEAD}|${LOCAL_HEAD})(?::where\((?:${STATE_HEAD})\))?(?:::(?:${PSEUDO_ELEMENTS.join('|')}))?$`)
 const VARIABLE_HEADS: ReadonlySet<string> = new Set([':root', `:root:not([${MODE_ATTRIBUTE}])`, ...MODES.map(mode => `[${MODE_ATTRIBUTE}=${mode}]`)])
 const WIDTH = String.raw`\((?:min|max)-width:\d{1,5}px\)`
-const AT_HEAD = new RegExp(String.raw`^(?:@media (?:${WIDTH}|\(prefers-color-scheme:(?:${MODES.join('|')})\))|@container c-${IDENT_CHARS}{1,64} ${WIDTH}(?: and ${WIDTH})?)$`)
+const AT_HEAD = new RegExp(String.raw`^(?:@media (?:${WIDTH}|\(prefers-color-scheme:(?:${MODES.join('|')})\)|\(forced-colors:active\)|\(prefers-reduced-motion:reduce\))|@container c-${IDENT_CHARS}{1,64} ${WIDTH}(?: and ${WIDTH})?)$`)
+/**
+ * A feature test's head: one allow-listed property (checked by name) and a value with no brace, semicolon or at-sign,
+ * whose parentheses stay inside the test's own (`nested`), so no second test is joined on with `or` or `and`.
+ */
+const SUPPORTS_HEAD = /^@supports (?:not )?\((-?[a-z]+(?:-[a-z]+)*):([^{};@]+)\)$/
+
+/** Whether every parenthesis in `value` closes one opened before it in `value`, and all are closed. */
+function nested(value: string): boolean {
+  let depth = 0
+  for (const char of value) {
+    if (char === '(') depth++
+    else if (char === ')' && --depth < 0) return false
+  }
+  return depth === 0
+}
 const CUSTOM_PROPERTY = /^--[a-z][a-z0-9-]{0,63}$/
 /** A `var()` reading a custom property under SHADE's variable prefixes, in any case (declaring one is `grammarProblem`'s). */
 const RESERVED_REFERENCE = new RegExp(String.raw`var\(--(?:${RESERVED_VARIABLE_PREFIXES.join('|')})`, 'i')
@@ -246,7 +268,8 @@ function grammarProblem(css: string): string | null {
     const head = css.slice(at, open)
     if (head.startsWith('@')) {
       if (inAtRule) return 'an at-rule inside an at-rule'
-      if (!AT_HEAD.test(head)) return `an at-rule the compiler never writes: ${head.slice(0, 60)}`
+      const supports = SUPPORTS_HEAD.exec(head)
+      if (supports ? propertyOfCss(supports[1]!) === undefined || !nested(supports[2]!) : !AT_HEAD.test(head)) return `an at-rule the compiler never writes: ${head.slice(0, 60)}`
       inAtRule = true
       at = open + 1
       continue
@@ -273,7 +296,7 @@ function grammarProblem(css: string): string | null {
 
 /**
  * Why `css` isn't something this compiler could have written, or null. A last check on the output, independent of
- * the writer: no `<` (so it can never close a `<style>` element), no at-rule but `@media` and `@container`, no
+ * the writer: no `<` (so it can never close a `<style>` element), no at-rule but `@media`, `@container` and `@supports`, no
  * `expression(`, no `url(` but a quoted safe address, no backslash but a hex escape, no `!` (so no `!important`), no
  * custom property under SHADE's reserved prefixes (declared or read), braces that balance, and every
  * block in the compiler's grammar (`grammarProblem`): only its selectors and queries, and only allow-listed
@@ -284,7 +307,7 @@ export function cssProblem(css: string): string | null {
   // Safe addresses go first: one may hold an `@` (`hero@2x.webp`), and none holds a quote, backslash or brace.
   const withoutUrls = css.replace(SAFE_URL, '')
   if (/url\(/i.test(withoutUrls)) return 'it contains a url() that is not a quoted safe address'
-  if (/@(?!media |container )/.test(withoutUrls)) return 'it contains an at-rule other than @media or @container'
+  if (/@(?!media |container |supports )/.test(withoutUrls)) return 'it contains an at-rule other than @media, @container or @supports'
   if (/expression\s*\(|javascript:|behavior\s*:|-moz-binding/i.test(withoutUrls)) return 'it contains a script-like value'
   if (/\\(?![0-9a-f]{1,6} )/.test(withoutUrls)) return 'it contains a backslash that is not a hex escape'
   // Strings escape `!`, and no keyword, name or number holds one.

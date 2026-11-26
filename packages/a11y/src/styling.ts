@@ -9,6 +9,7 @@ import {
   resolveValue,
   ruleApplies,
   sheetModes,
+  supportsKey,
   WCAG_MINIMUMS,
   type ColorInput,
   type GradientValue,
@@ -40,8 +41,10 @@ import { isHidden, literal, textIn, type Language } from './text.ts'
  * going up, with see-through ones composited over it and the page's background below them all. It is computed:
  * - in **every mode** the styles have (light and dark), resolving variables per mode with `@shadestack/styles`' contrast
  *   helpers;
- * - at the base, at **every breakpoint** and under every container query that can hold there (a container of its
- *   class around the element);
+ * - at the base, at **every breakpoint**, under every container query that can hold there (a container of its
+ *   class around the element), when the visitor asks for **reduced motion** and under each **feature test**
+ *   (`@supports`) the styles have, each a condition that may hold; not under **forced colours** (Windows' high
+ *   contrast), where the browser sets the colours, though the focus checks below count it;
  * - **on hover** (of the text and everything around it), **when checked** (a checkbox or radio and what holds one,
  *   such as a choice styled as a button) and **on keyboard focus** of each focusable element around it, where their
  *   styles change something.
@@ -86,13 +89,15 @@ import { isHidden, literal, textIn, type Language } from './text.ts'
  * a text decoration set to its default (solid, auto, a link's underline) show nothing.
  */
 
-/** A breakpoint, a container query or the base: the conditions styles are computed under. */
+/** A breakpoint, a container query, a visitor's setting, a feature test or the base: the conditions styles are computed under. */
 interface Condition {
   context: StyleContext
   breakpoint?: string
   container?: string
   /** For a container query: its container's class. */
   containerClass?: string
+  /** Under forced colours, where the browser sets the colours: no contrast is computed. */
+  forced?: true
   /** For messages: ` at the Tablet breakpoint`. */
   where: string
 }
@@ -141,7 +146,23 @@ class StyleIndex {
     this.conditions = [
       { context: {}, where: '' },
       ...breakpointsInOrder(styles).map(breakpoint => ({ context: { breakpoint: breakpoint.id }, breakpoint: breakpoint.id, where: ` at the ${breakpoint.label ?? breakpoint.id} breakpoint` })),
-      ...(styles.containers ?? []).map(query => ({ context: { containers: [query.id] }, container: query.id, containerClass: query.container, where: ` under the container query ${query.label ?? query.id}` }))
+      ...(styles.containers ?? []).map(query => ({ context: { containers: [query.id] }, container: query.id, containerClass: query.container, where: ` under the container query ${query.label ?? query.id}` })),
+      ...this.settingsAndTests()
+    ]
+  }
+
+  /** The visitors' settings and the sheet's feature tests (each written once), in cascade order: each may hold. */
+  private settingsAndTests(): Condition[] {
+    const media = new Set<string>()
+    const tests = new Set<string>()
+    for (const { rule } of cascadeOrder(this.styles)) {
+      if (rule.media) media.add(rule.media)
+      if (rule.supports) tests.add(supportsKey(this.styles, rule.supports))
+    }
+    return [
+      ...media.has('forced-colors') ? [{ context: { media: ['forced-colors' as const] }, forced: true as const, where: ' in forced colours (high contrast)' }] : [],
+      ...media.has('reduced-motion') ? [{ context: { media: ['reduced-motion' as const] }, where: ' when the visitor asks for reduced motion' }] : [],
+      ...[...tests].map(key => ({ context: { supports: [key] }, where: ` where the browser passes the feature test @supports ${key}` }))
     ]
   }
 
@@ -829,6 +850,8 @@ function checkContrast(context: RuleContext, index: StyleIndex, inheritance: Inh
       index.conditions.forEach((condition, conditionAt) => {
         // A container query that can't hold here is the base, already read; at the page's top only the base is.
         if (conditionAt > 0 && (!element || !index.holds(element, conditionAt))) return
+        // Under forced colours the browser sets the text's and background's colours.
+        if (condition.forced) return
         const base = inheritance.of(element, conditionAt, NONE)
         for (const variant of variants) {
           const computed = inheritance.of(element, conditionAt, variant)
