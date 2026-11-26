@@ -101,47 +101,75 @@ function rangeProblem(spec: AttributeSpec & { kind: 'number' }, value: number): 
 export function attributeValue(spec: AttributeSpec, value: unknown, context: AttributeContext, literal: boolean): AttributeOutput {
   if (value === null || value === undefined) return null
   switch (spec.kind) {
-    case 'text':
-      if (literal && isRecord(value)) return translatedText(value as Record<string, string>, context.locale, context.defaultLocale)
-      if (typeof value !== 'string') throw new ExpressionError('type', 'The attribute takes text')
-      return value
-    case 'string':
-      if (typeof value !== 'string' || value.length > (spec.max ?? 2000)) throw new ExpressionError('type', 'The attribute takes a string')
-      return value
-    case 'url':
-      return context.runtime.url(addressOf(value, context), spec.schemes)
-    case 'image':
-      if (typeof value === 'string') return context.runtime.url(value, SITE_ONLY)
-      if (isRecord(value) && typeof value.mediaId === 'string') return mediaUrl({ mediaId: value.mediaId }, context).url
-      throw new ExpressionError('type', 'The attribute takes an image from the media library or an address on the site')
-    case 'media':
-      // A media library file's type is checked on the server (resolve-element.ts).
-      return context.runtime.url(addressOf(value, context), MEDIA_SCHEMES)
-    case 'number': {
-      if (typeof value !== 'number' || !Number.isFinite(value)) throw new ExpressionError('type', 'The attribute takes a number')
-      const problem = rangeProblem(spec, value)
-      if (problem) throw new ExpressionError('range', `The attribute ${problem}`)
-      return String(value)
-    }
-    case 'boolean':
-      if (typeof value !== 'boolean') throw new ExpressionError('type', 'The attribute is on or off')
-      return value ? true : null
-    case 'language':
-      // The tree's `LanguageCode` (its schemas stay out of the browser).
-      if (typeof value !== 'string' || !/^[a-z]{2,3}(-[A-Z]{2})?$/.test(value)) throw new ExpressionError('type', 'The attribute takes a language code')
-      return value
-    case 'name':
-      // Literal only, unless the spec is `bindable` (a form control's, decision 0014 as amended by E3a): then a
-      // binding's text must be key-shaped and never a DOM property's name, so it never shadows the form's own.
-      if (typeof value !== 'string' || (!literal && (!spec.bindable || !isBoundNameAllowed(value)))) throw new ExpressionError('type', 'The attribute takes a name: lowercase letters, digits and dashes, not one of the page\'s or form\'s own')
-      return value
-    case 'enum':
-      // Literal only, unless the spec is `bindable` (`aria-current`): then a binding's text must be one of its values.
-      if (typeof value !== 'string' || (!literal && (!spec.bindable || !spec.values.includes(value)))) throw new ExpressionError('type', `The attribute takes one of ${spec.values.join(', ')}`)
-      return value
-    default:
-      // Ids and tokens are literal only (the tree refuses a binding there).
-      if (!literal || typeof value !== 'string') throw new ExpressionError('type', 'The attribute takes a literal value only')
-      return value
+    case 'text': return textValue(value, context, literal)
+    case 'string': return stringValue(spec, value)
+    case 'url': return context.runtime.url(addressOf(value, context), spec.schemes)
+    case 'image': return imageValue(value, context)
+    // A media library file's type is checked on the server (resolve-element.ts).
+    case 'media': return context.runtime.url(addressOf(value, context), MEDIA_SCHEMES)
+    case 'number': return numberValue(spec, value)
+    case 'boolean': return booleanValue(value)
+    case 'language': return languageValue(value)
+    case 'name': return nameValue(spec, value, literal)
+    case 'enum': return enumValue(spec, value, literal)
+    // Ids and tokens are literal only (the tree refuses a binding there).
+    default: return literalValue(value, literal)
   }
+}
+
+/** Text, or text per language where it is written. */
+function textValue(value: unknown, context: AttributeContext, literal: boolean): string {
+  if (literal && isRecord(value)) return translatedText(value as Record<string, string>, context.locale, context.defaultLocale)
+  if (typeof value !== 'string') throw new ExpressionError('type', 'The attribute takes text')
+  return value
+}
+
+function stringValue(spec: AttributeSpec & { kind: 'string' }, value: unknown): string {
+  if (typeof value !== 'string' || value.length > (spec.max ?? 2000)) throw new ExpressionError('type', 'The attribute takes a string')
+  return value
+}
+
+/** An address on the site, or a media library image's. */
+function imageValue(value: unknown, context: AttributeContext): AttributeOutput {
+  if (typeof value === 'string') return context.runtime.url(value, SITE_ONLY)
+  if (isRecord(value) && typeof value.mediaId === 'string') return mediaUrl({ mediaId: value.mediaId }, context).url
+  throw new ExpressionError('type', 'The attribute takes an image from the media library or an address on the site')
+}
+
+function numberValue(spec: AttributeSpec & { kind: 'number' }, value: unknown): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new ExpressionError('type', 'The attribute takes a number')
+  const problem = rangeProblem(spec, value)
+  if (problem) throw new ExpressionError('range', `The attribute ${problem}`)
+  return String(value)
+}
+
+function booleanValue(value: unknown): true | null {
+  if (typeof value !== 'boolean') throw new ExpressionError('type', 'The attribute is on or off')
+  return value ? true : null
+}
+
+/** The tree's `LanguageCode` (its schemas stay out of the browser). */
+function languageValue(value: unknown): string {
+  if (typeof value !== 'string' || !/^[a-z]{2,3}(-[A-Z]{2})?$/.test(value)) throw new ExpressionError('type', 'The attribute takes a language code')
+  return value
+}
+
+/**
+ * Literal only, unless the spec is `bindable` (a form control's, decision 0014 as amended by E3a): then a binding's
+ * text must be key-shaped and never a DOM property's name, so it never shadows the form's own.
+ */
+function nameValue(spec: AttributeSpec & { kind: 'name' }, value: unknown, literal: boolean): string {
+  if (typeof value !== 'string' || (!literal && (!spec.bindable || !isBoundNameAllowed(value)))) throw new ExpressionError('type', 'The attribute takes a name: lowercase letters, digits and dashes, not one of the page\'s or form\'s own')
+  return value
+}
+
+/** Literal only, unless the spec is `bindable` (`aria-current`): then a binding's text must be one of its values. */
+function enumValue(spec: AttributeSpec & { kind: 'enum' }, value: unknown, literal: boolean): string {
+  if (typeof value !== 'string' || (!literal && (!spec.bindable || !spec.values.includes(value)))) throw new ExpressionError('type', `The attribute takes one of ${spec.values.join(', ')}`)
+  return value
+}
+
+function literalValue(value: unknown, literal: boolean): string {
+  if (!literal || typeof value !== 'string') throw new ExpressionError('type', 'The attribute takes a literal value only')
+  return value
 }
