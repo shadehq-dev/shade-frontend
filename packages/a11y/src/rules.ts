@@ -79,6 +79,7 @@ export const RULES = {
   // Styles.
   'contrast': error('Text contrasts with its background in every mode: 4.5:1, or 3:1 for large text', '1.4.3'),
   'text-outline-thin': error('Text with a transparent fill has an outline of at least 2px, unless it is decoration hidden from screen readers whose words the page shows elsewhere', '1.4.3'),
+  'text-masked': warning('Text under a mask whose gradient turns transparent is checked by hand: the mask may hide it, unless it is decoration hidden from screen readers', '1.4.3'),
   'contrast-unknown': warning('Text over a background image is checked by hand (its colour below the image is checked)', '1.4.3'),
   'contrast-unresolved': warning('Text colours and backgrounds can be computed in every mode (check the contrast by hand where they can\'t)', '1.4.3'),
   'focus-style': warning('An interactive element with a hover style has a focus style of its own (the browser\'s focus ring already shows focus)'),

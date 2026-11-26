@@ -69,6 +69,11 @@ import { isHidden, literal, textIn, type Language } from './text.ts'
  * and every word of it shown elsewhere on the page, in a text that isn't hidden and can show with it, in every language.
  * A word is letters and digits, in any case; a text the checker can't know (bound to an entry) shows no words for it.
  *
+ * **Masked text** (`mask-image`, on the text's element or around it): where the mask's gradient is transparent nothing
+ * shows, and where on the box that falls depends on the mask's size and place. So text under a mask whose gradient
+ * has a fully transparent stop in some mode (or one the checker can't resolve) may be hidden: a warning to check it by
+ * hand (`text-masked`), unless the text is hidden from screen readers (`aria-hidden="true"` on it or around it).
+ *
  * **Focus** (WCAG 2.4.7): no style may take the focus outline away (`outline-style: none`, an `outline-width` of 0, a
  * transparent `outline-color`) without a focus style that shows something else (`focus-removed`, an error). An
  * interactive element whose styles change on hover, or that holds something whose styles change on hover (a card link
@@ -436,6 +441,8 @@ interface InMode {
   strokeWidth: number | null
   /** The outline's colour: `current` follows the text colour; null when it can't be resolved. */
   stroke: Rgba | 'current' | null
+  /** Under a mask, on it or around it, whose gradient turns fully transparent somewhere (or can't be resolved). */
+  masked: boolean
 }
 
 /** What an element passes on to the text inside it, under one condition and set of states. */
@@ -477,7 +484,7 @@ const sameComputed = (a: Computed, b: Computed): boolean => a.hidden === b.hidde
   && a.modes.every((mode, at) => {
     const other = b.modes[at]!
     return sameColor(mode.color, other.color) && sameColors(mode.background, other.background) && sameFades(mode.fades, other.fades) && mode.image === other.image && mode.size === other.size && mode.bold === other.bold
-      && mode.strokeWidth === other.strokeWidth && sameStroke(mode.stroke, other.stroke)
+      && mode.strokeWidth === other.strokeWidth && sameStroke(mode.stroke, other.stroke) && mode.masked === other.masked
   })
 
 const TRANSPARENT: Rgba = { r: 0, g: 0, b: 0, a: 0 }
@@ -539,6 +546,16 @@ function strokeIn(styles: StyleSheet, value: StyleValue, mode: Mode): Rgba | 'cu
   return resolveColor(styles, value, mode)
 }
 
+/**
+ * Whether a mask in `mode` may hide what it covers: a gradient with a fully transparent stop (where the mask is
+ * transparent, nothing shows), or one whose value or stops can't be resolved.
+ */
+function hidesSome(styles: StyleSheet, value: StyleValue, mode: Mode, ink: Rgba | null): boolean {
+  const mask = resolved(styles, value, mode)
+  if (mask?.kind !== 'gradient' && mask?.kind !== 'radial-gradient') return true
+  return mask.stops.some(stop => (colorIn(styles, stop.color, mode, ink)?.a ?? 0) === 0)
+}
+
 /** The last document order inside a list of rendered nodes (every branch), or -1. */
 function lastOrder(nodes: readonly RenderedNode[], ends: WeakMap<RenderedElement, number>): number {
   let last = -1
@@ -591,7 +608,8 @@ class Inheritance {
           size: ROOT_PX,
           bold: false,
           strokeWidth: 0,
-          stroke: 'current'
+          stroke: 'current',
+          masked: false
         }
       }),
       hidden: false,
@@ -631,6 +649,7 @@ class Inheritance {
     const opacity = own.get('opacity')
     const strokeWidth = own.get('text-stroke-width')
     const strokeColor = own.get('text-stroke-color')
+    const mask = own.get('mask-image')
     const ua = Object.hasOwn(UA_SIZES, element.tag) ? UA_SIZES[element.tag]! : null
     const computed: Computed = {
       modes: modes.map((mode, at): InMode => {
@@ -679,7 +698,8 @@ class Inheritance {
           ? above.strokeWidth
           : isKeyword(strokeWidth, 'initial') ? 0 : toPx(styles, strokeWidth, sizeValue ?? ROOT_PX, mode)
         const stroke = !strokeColor || isKeyword(strokeColor, 'inherit', 'unset') ? above.stroke : strokeIn(styles, strokeColor, mode)
-        return { color: ink, background: behind, fades, image: covered, size: sizeValue, bold, strokeWidth: outline, stroke }
+        const masked = above.masked || (!!mask && !isKeyword(mask, 'none', ...GLOBAL) && hidesSome(styles, mask, mode, ink))
+        return { color: ink, background: behind, fades, image: covered, size: sizeValue, bold, strokeWidth: outline, stroke, masked }
       }),
       hidden: parent.hidden || isKeyword(own.get('display'), 'none'),
       invisible: visibility && !isKeyword(visibility, 'inherit', 'unset') ? isKeyword(visibility, 'hidden', 'collapse') : parent.invisible,
@@ -742,6 +762,8 @@ interface Verdict {
   effects: boolean
   /** Where its texts are first outlined too thinly to read (a transparent fill, an outline under 2px), if anywhere. */
   thin: { width: number, mode: Mode, condition: Condition, variant: Variant } | null
+  /** Where its texts are first under a mask that may hide them, if anywhere. */
+  masked: { mode: Mode, condition: Condition, variant: Variant } | null
 }
 
 /**
@@ -802,7 +824,7 @@ function checkContrast(context: RuleContext, index: StyleIndex, inheritance: Inh
     if (verdicts.has(element)) return verdicts.get(element)!
     let verdict: Verdict | null = null
     if (!inheritance.of(element, 0, NONE).exempt) {
-      verdict = { worst: new Map(), image: false, unresolved: false, effects: false, thin: null }
+      verdict = { worst: new Map(), image: false, unresolved: false, effects: false, thin: null, masked: null }
       const variants: Variant[] = [NONE, ...hovered(element) ? [HOVER] : [], ...checked(element) ? [CHECKED] : [], ...focuses(element)]
       index.conditions.forEach((condition, conditionAt) => {
         // A container query that can't hold here is the base, already read; at the page's top only the base is.
@@ -812,6 +834,10 @@ function checkContrast(context: RuleContext, index: StyleIndex, inheritance: Inh
           const computed = inheritance.of(element, conditionAt, variant)
           // A variant that changes nothing here was read with the base.
           if ((variant !== NONE && computed === base) || computed.hidden || computed.invisible) continue
+          if (!verdict!.masked) {
+            const at = computed.modes.findIndex(style => style.masked)
+            if (at >= 0) verdict!.masked = { mode: modes[at]!, condition, variant }
+          }
           if (computed.effects) {
             verdict!.effects = true
             continue
@@ -887,6 +913,17 @@ function checkContrast(context: RuleContext, index: StyleIndex, inheritance: Inh
         ...(thin.condition.breakpoint ? { breakpoint: thin.condition.breakpoint } : {}),
         ...(thin.condition.container ? { container: thin.condition.container } : {}),
         ...(thin.variant.state ? { state: thin.variant.state } : {})
+      })
+    }
+    const masked = verdict.masked
+    if (masked && !hiddenAround(holder.kind === 'text' ? holder.parent : holder)) {
+      const inMode = modes.length > 1 ? ` in ${masked.mode} mode` : ''
+      const state = masked.variant.state === 'hover' ? ' on hover' : masked.variant.state === 'checked' ? ' when checked' : masked.variant.state === 'focus-visible' ? ' on keyboard focus' : ''
+      reporter.add('text-masked', holder, `${what} is under a mask whose gradient turns transparent${inMode}${masked.condition.where}${state}, which may hide it: check by hand that it shows, or, when it is decoration, hide it from screen readers (aria-hidden)`, {
+        mode: masked.mode,
+        ...(masked.condition.breakpoint ? { breakpoint: masked.condition.breakpoint } : {}),
+        ...(masked.condition.container ? { container: masked.condition.container } : {}),
+        ...(masked.variant.state ? { state: masked.variant.state } : {})
       })
     }
     if (verdict.image && !verdict.worst.size) {

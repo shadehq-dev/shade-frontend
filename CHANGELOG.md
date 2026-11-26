@@ -8,6 +8,11 @@ SHADE versions it works with. The adapters (`next`, `nuxt`, `sveltekit`) keep ch
 Not released yet.
 
 - Works with SHADE `^0.1.0`.
+- A mask (26 November 2026, experimental until a second use adopts it): `@shadestack/styles` allows `mask-image`
+  (`none`, or a linear or radial gradient, as `background-image` takes them, with no image), and `mask-size`,
+  `mask-position` and `mask-repeat` (the values of their `background-*` twins), in a group of their own, `mask`. They
+  are written as the standard properties, without a prefix. `@shadestack/a11y` warns on visible text under a mask whose
+  gradient turns fully transparent in some mode (`text-masked`), and says nothing on text hidden from screen readers.
 - 3D transforms (25 November 2026, experimental until a second use adopts them): `@shadestack/styles` allows
   `perspective` (none, or a length from 0 to 10000, or a size variable) and `perspective-origin` (a position) for a
   parent, `transform-style` (`flat`, `preserve-3d`) and `backface-visibility` (`visible`, `hidden`); `rotate` also takes

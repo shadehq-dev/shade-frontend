@@ -595,3 +595,40 @@ describe('outlined text', () => {
     expect(thin(checkPage({ page: page(decoration(txt(entry('title'), 'bound')), headline), styles })).map(([, id]) => id)).toContain('bound')
   })
 })
+
+describe('text under a mask', () => {
+  const plain = style('plain', [{ declarations: { 'background-color': hex('#ffffff'), 'color': hex('#000000') } }])
+  /** A mask of a linear gradient through these colours. */
+  const masking = (id: string, ...colors: (ReturnType<typeof hex> | ReturnType<typeof ref>)[]) => style(id, [{ declarations: { 'mask-image': { kind: 'gradient', angle: 180, stops: colors.map(color => ({ color })) } } }])
+  const page = (...children: TreeNode[]) => inMain(el('div', {}, children, { classes: ['plain'] }))
+  const masked = (report: ReturnType<typeof checkPage>) => issuesOf(report, 'text-masked').map(issue => [issue.severity, issue.nodeId])
+
+  it('warns on visible text under a gradient that turns transparent, on it or around it', () => {
+    const styles = site([plain, masking('fade', hex('#000'), hex('#0000')), masking('solid', hex('#000'), hex('#000000cc'))])
+    const report = checkPage({ page: page(
+      el('h1', {}, [txt('Fades out', 'own')], { classes: ['fade'] }),
+      el('div', {}, [p('Inside a fade', [], 'inside')], { classes: ['fade'] }),
+      p('Under a mask that never turns transparent', ['solid'], 'solid')
+    ), styles })
+    expect(masked(report)).toEqual([['warning', 'own'], ['warning', 'inside']])
+    expect(issuesOf(report, 'text-masked')[0]!.message).toContain('mask')
+    expect(failing(report)).toEqual([])
+  })
+
+  it('warns where a stop turns transparent in one mode only', () => {
+    const styles = site([plain, masking('dark-only', hex('#000'), ref('fading'))], { variables: [{ id: 'colors', modes: ['light', 'dark'], variables: [{ name: 'fading', type: 'color', values: { light: hex('#000'), dark: hex('#0000') } }] }] })
+    const report = checkPage({ page: page(p('Dark only', ['dark-only'], 'dark-only')), styles })
+    expect(masked(report).map(([, id]) => id)).toEqual(['dark-only'])
+    expect(issuesOf(report, 'text-masked')[0]).toMatchObject({ mode: 'dark' })
+  })
+
+  it('says nothing on decoration hidden from screen readers, or without a mask', () => {
+    const styles = site([plain, masking('fade', hex('#000'), hex('#0000')), style('none', [{ declarations: { 'mask-image': keyword('none') } }])])
+    const report = checkPage({ page: page(
+      el('div', { 'aria-hidden': 'true' }, [el('span', {}, [txt('Lit words', 'decoration')], { classes: ['fade'] })]),
+      p('No mask', ['none'], 'none'),
+      el('h1', {}, [txt('Headline')])
+    ), styles })
+    expect(masked(report)).toEqual([])
+  })
+})
