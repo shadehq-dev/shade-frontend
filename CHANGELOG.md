@@ -8,6 +8,10 @@ SHADE versions it works with. The adapters (`next`, `nuxt`, `sveltekit`) keep ch
 Not released yet.
 
 - Works with SHADE `^0.1.0`.
+- Live updates, stores and kept state for any frontend (26 November 2026): `@shadestack/client/live` (`listenForChanges`,
+  `openSocket`, `socketAddress`, moved from `@shadestack/render`, which imports them from there), `@shadestack/client/store`
+  (`createStore`: the `subscribe` and `getSnapshot` contract) and `@shadestack/client/kept` (the `shade.kept.<name>` keys and
+  the `shade:kept` event the islands use). `@shadestack/render` now depends on `@shadestack/client`.
 - A value can set a style (26 November 2026): in `@shadestack/tree` a client island's text state may have fixed
   `options` (`StateOption`, 2 to `MAX_STATE_OPTIONS`) and a number a `range` (`StateRange`), never `kept`, its first
   value and a literal `setState` inside them. `@shadestack/styles` takes a rule for such a state, `island: { state,
