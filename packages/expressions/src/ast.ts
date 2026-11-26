@@ -113,7 +113,7 @@ const join = (path: string, key: string | number) => path ? `${path}.${key}` : S
  */
 export function readExpression(input: unknown): ReadExpressionResult {
   const issues: ExpressionIssue[] = []
-  const issue = (code: IssueCode, path: string, message: string) => {
+  const issue: Report = (code, path, message) => {
     issues.push({ code, path, message })
   }
   const stack: { value: unknown, path: string, depth: number }[] = [{ value: input, path: '', depth: 0 }]
@@ -122,100 +122,128 @@ export function readExpression(input: unknown): ReadExpressionResult {
     const { value, path, depth } = stack.pop()!
     if (++count > LIMITS.nodes) return { ok: false, issues: [{ code: 'too-large', path: '', message: `An expression may have at most ${LIMITS.nodes} parts` }] }
     if (depth > LIMITS.depth) return { ok: false, issues: [{ code: 'too-large', path, message: `An expression may be nested at most ${LIMITS.depth} levels deep` }] }
-    if (!isPlainObject(value)) {
-      issue('structure', path, 'An expression part is an object with a type')
-      continue
-    }
-    const type = value.type
-    if (typeof type !== 'string' || !Object.hasOwn(KEYS, type)) {
-      issue('structure', join(path, 'type'), `Unknown expression part ${JSON.stringify(type)?.slice(0, 40)}`)
-      continue
-    }
-    const allowed = KEYS[type as ExpressionNodeType]
-    const keys = Object.keys(value)
-    const extra = keys.find(key => !allowed.includes(key))
-    const missing = allowed.find(key => !Object.hasOwn(value, key))
-    if (extra !== undefined || Object.hasOwn(value, '__proto__')) {
-      issue('structure', join(path, extra ?? '__proto__'), `A ${type} has no ${extra ?? '__proto__'}`)
-      continue
-    }
-    if (missing !== undefined) {
-      issue('structure', join(path, missing), `A ${type} needs its ${missing}`)
-      continue
-    }
-    const push = (key: string) => stack.push({ value: value[key], path: join(path, key), depth: depth + 1 })
-    const readKeys = (list: unknown, needOne: boolean) => {
-      if (!Array.isArray(list) || list.length > LIMITS.keys || (needOne && !list.length)) {
-        issue(list && Array.isArray(list) && list.length > LIMITS.keys ? 'too-large' : 'structure', join(path, 'keys'), `Read ${needOne ? '1' : '0'} to ${LIMITS.keys} fields`)
-        return
-      }
-      list.forEach((key, index) => {
-        const problem = nameProblem(key, 'field')
-        if (problem) issue('structure', join(join(path, 'keys'), index), problem)
-      })
-    }
-    switch (type as ExpressionNodeType) {
-      case 'literal': {
-        const literal = value.value
-        if (typeof literal === 'string') {
-          if (literal.length > LIMITS.text) issue('too-large', join(path, 'value'), `A text in an expression has at most ${LIMITS.text} characters`)
-        } else if (typeof literal === 'number') {
-          if (!Number.isFinite(literal)) issue('structure', join(path, 'value'), 'A number must be finite')
-          else if (Object.is(literal, -0)) issue('structure', join(path, 'value'), 'Write 0, not -0')
-        } else if (literal !== null && typeof literal !== 'boolean') {
-          issue('structure', join(path, 'value'), 'A literal is a text, a number, true, false or null')
-        }
-        break
-      }
-      case 'path': {
-        const problem = nameProblem(value.root, 'root')
-        if (problem) issue('structure', join(path, 'root'), problem)
-        readKeys(value.keys, false)
-        break
-      }
-      case 'member': {
-        readKeys(value.keys, true)
-        const object = value.object
-        const objectType = isPlainObject(object) ? object.type : undefined
-        if (objectType === 'path' || objectType === 'member' || objectType === 'literal') {
-          issue('structure', join(path, 'object'), 'Fields of a name are read with a path; a member reads from a call, a ternary or an operator')
-        }
-        push('object')
-        break
-      }
-      case 'unary': {
-        if (!(UNARY_OPERATORS as readonly unknown[]).includes(value.operator)) issue('structure', join(path, 'operator'), `Unknown operator ${String(value.operator).slice(0, 8)}`)
-        const operand = value.operand
-        if (value.operator === '-' && isPlainObject(operand) && operand.type === 'literal' && typeof operand.value === 'number') {
-          issue('structure', join(path, 'operand'), 'A negative number is a literal of its own')
-        }
-        push('operand')
-        break
-      }
-      case 'binary':
-        if (!(BINARY_OPERATORS as readonly unknown[]).includes(value.operator)) issue('structure', join(path, 'operator'), `Unknown operator ${String(value.operator).slice(0, 8)}`)
-        push('right')
-        push('left')
-        break
-      case 'conditional':
-        push('else')
-        push('then')
-        push('test')
-        break
-      case 'call': {
-        const problem = nameProblem(value.name, 'function')
-        if (problem) issue('structure', join(path, 'name'), problem)
-        const args = value.args
-        if (!Array.isArray(args) || args.length > LIMITS.args) {
-          issue(Array.isArray(args) ? 'too-large' : 'structure', join(path, 'args'), `A call takes 0 to ${LIMITS.args} arguments`)
-          break
-        }
-        for (let index = args.length - 1; index >= 0; index--) stack.push({ value: args[index], path: join(join(path, 'args'), index), depth: depth + 1 })
-        break
-      }
-    }
+    const read = readShape(value, path, issue)
+    if (!read) continue
+    // Pushed last first, so they are read in their written order.
+    const parts = READ_PART[read.type](read.node, path, issue)
+    for (let index = parts.length - 1; index >= 0; index--) stack.push({ ...parts[index]!, depth: depth + 1 })
   }
   return issues.length ? { ok: false, issues } : { ok: true, expression: input as Expression }
+}
+
+/** Reports one problem with an expression. */
+type Report = (code: IssueCode, path: string, message: string) => void
+/** A part of a node still to read, with its path. */
+type Part = { value: unknown, path: string }
+
+const part = (node: Record<string, unknown>, path: string, key: string): Part => ({ value: node[key], path: join(path, key) })
+
+/** A node's type when it is a plain object with exactly its type's keys; else null, with the problem reported. */
+function readShape(value: unknown, path: string, issue: Report): { type: ExpressionNodeType, node: Record<string, unknown> } | null {
+  if (!isPlainObject(value)) {
+    issue('structure', path, 'An expression part is an object with a type')
+    return null
+  }
+  const type = value.type
+  if (typeof type !== 'string' || !Object.hasOwn(KEYS, type)) {
+    issue('structure', join(path, 'type'), `Unknown expression part ${JSON.stringify(type)?.slice(0, 40)}`)
+    return null
+  }
+  const allowed = KEYS[type as ExpressionNodeType]
+  const keys = Object.keys(value)
+  const extra = keys.find(key => !allowed.includes(key))
+  const missing = allowed.find(key => !Object.hasOwn(value, key))
+  if (extra !== undefined || Object.hasOwn(value, '__proto__')) {
+    issue('structure', join(path, extra ?? '__proto__'), `A ${type} has no ${extra ?? '__proto__'}`)
+    return null
+  }
+  if (missing !== undefined) {
+    issue('structure', join(path, missing), `A ${type} needs its ${missing}`)
+    return null
+  }
+  return { type: type as ExpressionNodeType, node: value }
+}
+
+/** The fields a path or member reads: a list of 0 (1 with `needOne`) to `LIMITS.keys` field names. */
+function readKeys(list: unknown, needOne: boolean, path: string, issue: Report): void {
+  if (!Array.isArray(list) || list.length > LIMITS.keys || (needOne && !list.length)) {
+    issue(list && Array.isArray(list) && list.length > LIMITS.keys ? 'too-large' : 'structure', join(path, 'keys'), `Read ${needOne ? '1' : '0'} to ${LIMITS.keys} fields`)
+    return
+  }
+  list.forEach((key, index) => {
+    const problem = nameProblem(key, 'field')
+    if (problem) issue('structure', join(join(path, 'keys'), index), problem)
+  })
+}
+
+function readLiteral(node: Record<string, unknown>, path: string, issue: Report): Part[] {
+  const literal = node.value
+  if (typeof literal === 'string') {
+    if (literal.length > LIMITS.text) issue('too-large', join(path, 'value'), `A text in an expression has at most ${LIMITS.text} characters`)
+  } else if (typeof literal === 'number') {
+    if (!Number.isFinite(literal)) issue('structure', join(path, 'value'), 'A number must be finite')
+    else if (Object.is(literal, -0)) issue('structure', join(path, 'value'), 'Write 0, not -0')
+  } else if (literal !== null && typeof literal !== 'boolean') {
+    issue('structure', join(path, 'value'), 'A literal is a text, a number, true, false or null')
+  }
+  return []
+}
+
+function readPath(node: Record<string, unknown>, path: string, issue: Report): Part[] {
+  const problem = nameProblem(node.root, 'root')
+  if (problem) issue('structure', join(path, 'root'), problem)
+  readKeys(node.keys, false, path, issue)
+  return []
+}
+
+function readMember(node: Record<string, unknown>, path: string, issue: Report): Part[] {
+  readKeys(node.keys, true, path, issue)
+  const object = node.object
+  const objectType = isPlainObject(object) ? object.type : undefined
+  if (objectType === 'path' || objectType === 'member' || objectType === 'literal') {
+    issue('structure', join(path, 'object'), 'Fields of a name are read with a path; a member reads from a call, a ternary or an operator')
+  }
+  return [part(node, path, 'object')]
+}
+
+function readUnary(node: Record<string, unknown>, path: string, issue: Report): Part[] {
+  if (!(UNARY_OPERATORS as readonly unknown[]).includes(node.operator)) issue('structure', join(path, 'operator'), `Unknown operator ${String(node.operator).slice(0, 8)}`)
+  const operand = node.operand
+  if (node.operator === '-' && isPlainObject(operand) && operand.type === 'literal' && typeof operand.value === 'number') {
+    issue('structure', join(path, 'operand'), 'A negative number is a literal of its own')
+  }
+  return [part(node, path, 'operand')]
+}
+
+function readBinary(node: Record<string, unknown>, path: string, issue: Report): Part[] {
+  if (!(BINARY_OPERATORS as readonly unknown[]).includes(node.operator)) issue('structure', join(path, 'operator'), `Unknown operator ${String(node.operator).slice(0, 8)}`)
+  return [part(node, path, 'left'), part(node, path, 'right')]
+}
+
+function readConditional(node: Record<string, unknown>, path: string): Part[] {
+  return [part(node, path, 'test'), part(node, path, 'then'), part(node, path, 'else')]
+}
+
+function readCall(node: Record<string, unknown>, path: string, issue: Report): Part[] {
+  const problem = nameProblem(node.name, 'function')
+  if (problem) issue('structure', join(path, 'name'), problem)
+  const args = node.args
+  if (!Array.isArray(args) || args.length > LIMITS.args) {
+    issue(Array.isArray(args) ? 'too-large' : 'structure', join(path, 'args'), `A call takes 0 to ${LIMITS.args} arguments`)
+    return []
+  }
+  return args.map((value: unknown, index) => ({ value, path: join(join(path, 'args'), index) }))
+}
+
+/** How each node type's own keys are read; the parts it returns are read next, in order. */
+const READ_PART: Record<ExpressionNodeType, (node: Record<string, unknown>, path: string, issue: Report) => Part[]> = {
+  literal: readLiteral,
+  path: readPath,
+  member: readMember,
+  unary: readUnary,
+  binary: readBinary,
+  conditional: readConditional,
+  call: readCall
 }
 
 /** Whether `input` is a well-formed expression (`readExpression` without the issues). */
