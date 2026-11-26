@@ -689,3 +689,180 @@ describe('resolvePage: widgets', () => {
     expect(codes([widget('m', 'shade:menu', { label: lit({ en: 'More' }) }, { items: bad })])).toEqual(['property', 'widget'])
   })
 })
+
+// The widgets' refusals and the order their ids are handed out in (`shade:page:N`): the ids decide the markup.
+describe('resolvePage: widget refusals, live properties and ids', () => {
+  const widget = (id: string, component: string, props: Record<string, unknown> = {}, slots: Record<string, TreeNode[]> = {}): TreeNode => ({ id, type: 'component', component, props, slots } as TreeNode)
+  const reasons = (nodes: TreeNode[], input: Partial<RenderInput> = {}) => render(nodes, input).issues.map(issue => issue.reason)
+  /** In an interactive part that changes in the browser: a condition read from the island's state. */
+  const changing = (...children: TreeNode[]): TreeNode => ({ id: 'ci', type: 'island', render: 'client', state: { open: { type: 'boolean', initial: lit(false) }, word: { type: 'text', initial: lit('Word') } }, children: [{ id: 'if', type: 'if', condition: bound('state.open'), then: children }] } as TreeNode)
+  /** In an interactive part, standing still. */
+  const interactive = (...children: TreeNode[]): TreeNode => ({ id: 'ci', type: 'island', render: 'client', state: { word: { type: 'text', initial: lit('Word') } }, children } as TreeNode)
+  /** In a server island rendered per request: its properties can read the visitor, so they are live. */
+  const perRequest = (...children: TreeNode[]) => render([{ id: 'sv', type: 'island', render: 'server', children } as TreeNode], { serverIslands: 'defer' })
+  const visitor = bound('visitor.name')
+  const consent = [{ key: 'videos.youtube', label: 'YouTube', hosts: ['https://www.youtube-nocookie.com'], privacyUrl: 'https://policies.google.com/privacy' }]
+  const embed = (props: Record<string, unknown> = {}) => widget('v', 'shade:embed', { category: lit('videos.youtube'), url: lit({ en: 'https://www.youtube-nocookie.com/embed/abc' }), title: lit({ en: 'Film' }), ...props })
+  const tab = (id: string, label: string, ...content: TreeNode[]) => widget(id, 'shade:tab', { label: lit({ en: label }) }, { content })
+  const item = (id: string) => widget(id, 'shade:menu-item', { label: lit({ en: 'Docs' }), link: lit({ kind: 'url', url: 'https://example.com/docs' }) })
+  const dialog = (id: string, props: Record<string, unknown> = {}, content: TreeNode[] = []) => widget(id, 'shade:dialog', { label: lit({ en: 'Open' }), title: lit({ en: 'T' }), ...props }, { content })
+  /** The ids written in the markup, each once, in the order they first appear. */
+  const ids = (written: string): string[] => [...new Set(written.match(/shade:page:\d+/g) ?? [])]
+
+  it.each([
+    ['a dialog', () => dialog('w'), 'shade:dialog'],
+    ['tabs', () => widget('w', 'shade:tabs', {}, { tabs: [tab('t', 'One')] }), 'shade:tabs'],
+    ['a menu', () => widget('w', 'shade:menu', {}, { items: [item('m')] }), 'shade:menu'],
+    ['a navigation', () => widget('w', 'shade:navigation', {}), 'shade:navigation']
+  ])('refuses %s in a part that changes in the browser, as it needs an id', (_label, make, name) => {
+    expect(reasons([changing(make())])).toEqual([`${name} can't stand in a part that repeats or changes in the browser`])
+    // Standing still in the same island it is allowed.
+    expect(reasons([interactive(make())])).toEqual([])
+  })
+
+  it('refuses a tab or a menu item outside its parent, or in a part that changes in the browser', () => {
+    expect(reasons([item('m')])).toEqual(['shade:menu-item stands only in shade:menu'])
+    expect(reasons([tab('t', 'One')])).toEqual(['shade:tab stands only in shade:tabs'])
+    expect(reasons([interactive(widget('w', 'shade:tabs', {}, { tabs: [{ id: 'if', type: 'if', condition: bound('state.word != \'\''), then: [tab('t', 'One')] } as TreeNode] }))])).toEqual(['shade:tab can\'t stand in a part that repeats or changes in the browser', 'shade:tabs holds only its tabs'])
+    expect(reasons([interactive(widget('w', 'shade:menu', {}, { items: [{ id: 'if', type: 'if', condition: bound('state.word != \'\''), then: [item('m')] } as TreeNode] }))])).toEqual(['shade:menu-item can\'t stand in a part that repeats or changes in the browser', 'shade:menu holds only its items'])
+  })
+
+  it('reports what a tabs or menu holds besides its own parts, and renders only its own', () => {
+    const stray = text('x', 'stray')
+    expect(reasons([widget('w', 'shade:tabs', {}, { tabs: [tab('t', 'One'), stray] })])).toEqual(['shade:tabs holds only its tabs'])
+    expect(reasons([widget('w', 'shade:menu', {}, { items: [item('m'), stray] })])).toEqual(['shade:menu holds only its items'])
+    // A tab among a menu's items is not a menu item: nothing of it is rendered.
+    expect(html([widget('w', 'shade:menu', {}, { items: [tab('t', 'One')] })])).toBe('')
+    // Tabs without a label of their own carry none.
+    const unnamed = html([widget('w', 'shade:tabs', {}, { tabs: [tab('t', 'One')] })])
+    expect(unnamed).toContain('<div role="tablist" class="shade-tabs__list" hidden>')
+    expect(unnamed).not.toContain('aria-label="')
+  })
+
+  it('refuses a menu item whose link cannot be resolved, and writes the one that can', () => {
+    const entry = { kind: 'entry', collection: 'pages', id: '0b8f6a1e-2c4d-4e5f-8a9b-1c2d3e4f5a6b' }
+    const menu = (link: unknown) => [widget('w', 'shade:menu', {}, { items: [widget('m', 'shade:menu-item', { label: lit({ en: 'Docs' }), link: lit(link) })] })]
+    const refused = ['A menu item needs a link that is allowed']
+    // No resolver for pages, a page without an address, a resolver that throws, an address the allow-list refuses.
+    expect(reasons(menu(entry))).toEqual(refused)
+    expect(reasons(menu(entry), { links: () => undefined })).toEqual(refused)
+    expect(reasons(menu(entry), { links: () => {
+      throw new Error('boom')
+    } })).toEqual(refused)
+    expect(reasons(menu(entry), { links: () => 'javascript:alert(1)' })).toEqual(refused)
+    const written = html(menu(entry), { links: () => '/over' })
+    expect(written).toContain('<li><a class="shade-menu__item" href="/over">Docs</a></li>')
+    expect(written).not.toContain('target=')
+  })
+
+  it('hands the ids out in the order the widgets ask for them', () => {
+    // A dialog's, an accordion's and a navigation's own id is taken before its slots are resolved...
+    const accordion = widget('a', 'shade:accordion', { exclusive: lit(true) }, { items: [widget('i', 'shade:disclosure', { summary: lit({ en: 'S' }) })] })
+    const inDialog = html([dialog('d', {}, [accordion])])
+    expect(ids(inDialog)).toEqual(['shade:page:1', 'shade:page:2'])
+    expect(inDialog).toContain('<dialog id="shade:page:1" ')
+    expect(inDialog).toContain('<details class="shade-disclosure" name="shade:page:2">')
+    const inNavigation = html([widget('n', 'shade:navigation', {}, { items: [widget('m', 'shade:menu', {}, { items: [item('m1')] })] })])
+    expect(ids(inNavigation)).toEqual(['shade:page:1', 'shade:page:2'])
+    expect(inNavigation).toContain('<button type="button" id="shade:page:2-button"')
+    // ...but tabs and a menu take theirs after: what stands inside them is numbered first.
+    const tabsAround = html([widget('t', 'shade:tabs', { label: lit({ en: 'Pick' }) }, { tabs: [tab('t1', 'One', dialog('d'))] })])
+    expect(ids(tabsAround)).toEqual(['shade:page:2', 'shade:page:1'])
+    expect(tabsAround).toContain('<dialog id="shade:page:1" ')
+    expect(tabsAround).toContain('<button type="button" role="tab" id="shade:page:2-tab-1"')
+    // Siblings are numbered in page order, an accordion's name before its items.
+    const row = html([
+      dialog('d1'),
+      widget('m', 'shade:menu', {}, { items: [item('m1')] }),
+      widget('a', 'shade:accordion', { exclusive: lit(true) }, { items: [widget('i1', 'shade:disclosure', { summary: lit({ en: 'S' }) })] }),
+      dialog('d2'),
+      widget('n', 'shade:navigation', {})
+    ])
+    expect(ids(row)).toEqual(['shade:page:1', 'shade:page:2', 'shade:page:3', 'shade:page:4', 'shade:page:5'])
+    expect(row).toContain('<dialog id="shade:page:1" ')
+    expect(row).toContain('id="shade:page:2-button"')
+    expect(row).toContain('<details class="shade-disclosure" name="shade:page:3">')
+    expect(row).toContain('<dialog id="shade:page:4" ')
+    // A refused widget takes no id.
+    const skipped = pageHtml(render([changing(dialog('d0')), dialog('d')]))
+    expect(ids(skipped)).toEqual(['shade:page:1'])
+  })
+
+  it('writes a dialog\'s close label from its own text, the site data\'s word or the state, and a heading level it knows', () => {
+    expect(html([dialog('d', { closeLabel: lit({ en: 'Shut' }) })], { words: undefined })).toContain('<button type="button" class="shade-dialog__close">Shut</button>')
+    const unworded = render([dialog('d')], { words: undefined })
+    expect(pageHtml(unworded)).toBe('')
+    expect(unworded.issues.map(issue => issue.reason)).toEqual(['shade:dialog needs the site data\'s words'])
+    expect(html([dialog('d', { level: lit('3') })])).toContain('<h3 id="shade:page:1-title"')
+    // The close label read from the island's state, with no site data's words needed.
+    const live = render([interactive(dialog('d', { closeLabel: bound('state.word') }))], { words: undefined })
+    expect(live.issues).toEqual([])
+    expect(JSON.stringify(live.islands)).toContain('"kind":"live-text"')
+    // A level a binding gives that the widget does not declare is not written as a tag.
+    const odd = render([dialog('d', { level: bound('entry.title') })], { entry })
+    expect(pageHtml(odd)).toContain('<h2 id="shade:page:1-title"')
+    expect(pageHtml(odd)).not.toContain('Sky')
+  })
+
+  it('writes a navigation\'s own words, or the site data\'s, and says when it has neither', () => {
+    const nav = (props: Record<string, unknown> = {}) => widget('n', 'shade:navigation', props, { items: [el('ul', 'ul', {}, [])] })
+    const own = html([nav({ label: lit({ en: 'Site' }), toggleLabel: lit({ en: 'Open' }) })], { words: undefined })
+    expect(own).toContain('aria-label="Site"')
+    expect(own).toContain('>Open</button>')
+    for (const props of [{}, { label: lit({ en: 'Site' }) }, { toggleLabel: lit({ en: 'Open' }) }]) {
+      const unworded = render([nav(props)], { words: undefined })
+      expect(pageHtml(unworded)).toBe('')
+      expect(unworded.issues.map(issue => issue.reason)).toEqual(['shade:navigation needs the site data\'s words'])
+    }
+    // Its name and button are read before the page is: fixed when it renders.
+    expect(reasons([interactive(nav({ label: bound('state.word') }))])).toContain('A navigation\'s properties are fixed when it renders')
+  })
+
+  it('reports a property that is fixed when a widget renders, and says nothing of one that may change', () => {
+    const fixed = (node: TreeNode) => perRequest(node).issues.map(issue => issue.reason)
+    // The icon, the code sample and the navigation say it twice: the general check and their own.
+    expect(fixed(widget('i', 'shade:icon', { name: lit('mail'), label: visitor }))).toEqual(['shade:icon\'s properties are fixed when it renders', 'An icon\'s properties are fixed when it renders'])
+    expect(fixed(widget('c', 'shade:code', { code: lit({ en: 'x' }), language: visitor }))).toEqual(['shade:code\'s properties are fixed when it renders', 'A code sample\'s properties are fixed when it renders'])
+    expect(fixed(widget('s', 'shade:accordion', { exclusive: visitor }))).toEqual(['shade:accordion\'s properties are fixed when it renders'])
+    // Allowed: a disclosure's summary, a dialog's texts, a skip link's label (not whether a disclosure starts open).
+    expect(fixed(widget('d', 'shade:disclosure', { summary: visitor }))).toEqual([])
+    expect(fixed(dialog('d', { label: visitor, title: visitor, closeLabel: visitor }))).toEqual([])
+    expect(fixed(widget('s', 'shade:skip-link', { label: visitor }))).toEqual([])
+    expect(perRequest(widget('d', 'shade:disclosure', { summary: lit({ en: 'S' }), open: visitor })).issues)
+      .toEqual([{ code: 'widget', nodeId: 'd', place: 'props.open', reason: 'Whether a disclosure starts open is fixed when it renders' }])
+  })
+
+  it('writes a skip link\'s label from the visitor when it is live, and checks its target either way', () => {
+    const live = perRequest(widget('s', 'shade:skip-link', { label: visitor, target: lit('content') }))
+    expect(live.issues).toEqual([])
+    const payload = serverIslandPayload(live, (live.nodes[0] as ResolvedServerIsland).key)!
+    expect(JSON.stringify(payload.template)).toContain('"href":"#content"')
+    expect(JSON.stringify(payload.template)).toContain('"kind":"live-text"')
+    expect(perRequest(widget('s', 'shade:skip-link', { label: visitor, target: lit('a b') })).issues.map(issue => issue.place)).toEqual(['props.target'])
+    expect(html([widget('s', 'shade:skip-link', { target: lit('1st') })])).toBe('')
+  })
+
+  it('writes the year without a given clock or time zone, as the current year in UTC', () => {
+    expect(html([widget('y', 'shade:year')])).toBe(`<shade-year>${new Date().getUTCFullYear()}</shade-year>`)
+  })
+
+  it('refuses an embed in an interactive part, and reports live properties of one rendered per request', () => {
+    expect(reasons([interactive(embed())], { consent })).toEqual(['An embed can\'t stand in an interactive part'])
+    expect(render([{ id: 'sv', type: 'island', render: 'server', children: [embed({ title: visitor })] } as TreeNode], { consent, serverIslands: 'defer' }).issues.map(issue => issue.reason)).toContain('An embed\'s properties are fixed when it renders')
+  })
+
+  it('writes an embed behind its consent, and refuses one without a category, address, title or words', () => {
+    const written = html([embed({ ratio: lit('4:3') })], { consent })
+    expect(written).toContain('https://www.youtube-nocookie.com/embed/abc')
+    expect(written).toContain('Film')
+    const problems = (props: Record<string, unknown>, input: Partial<RenderInput> = { consent }) => render([embed(props)], input).issues.map(issue => [issue.place, issue.reason])
+    expect(problems({ category: lit('gone.video') })).toEqual([['props.category', 'There is no consent category "gone.video" of a plugin that is on']])
+    expect(problems({ category: lit('gone.video') }, {})).toEqual([['props.category', 'There is no consent category "gone.video" of a plugin that is on']])
+    expect(problems({ url: lit({ en: 'https://evil.example.org/x' }) })).toEqual([['props.url', 'An embed of videos.youtube loads from one of its hosts: https://www.youtube-nocookie.com']])
+    expect(problems({ title: lit({ en: '' }) })).toEqual([['props.title', 'An embed needs a title: its frame is named by it']])
+    expect(problems({}, { consent, words: undefined })).toEqual([[undefined, 'shade:embed needs the site data\'s words']])
+    expect(pageHtml(render([embed()], { consent, words: undefined }))).toBe('')
+    // A consent category with no privacy statement is written without one.
+    expect(html([embed()], { consent: [{ ...consent[0]!, privacyUrl: undefined }] })).not.toContain('policies.google.com')
+  })
+})
