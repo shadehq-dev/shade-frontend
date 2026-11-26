@@ -1165,56 +1165,86 @@ function outlineShows(styles: StyleSheet, declarations: ReadonlyMap<string, Styl
  * `outline: false` leaves the outline out (for what replaces a removed one).
  */
 function focusShows(styles: StyleSheet, element: RenderedElement, look: FocusLook, mode: Mode, options: { outline: boolean }): boolean {
-  const { base, focused } = look
   const ink = () => look.colors().focused.color
-  const differs = (property: string) => declared(base, property) !== declared(focused, property)
-  // What inherits and composites: the text colour and the background behind it (a gradient counts only for the
-  // colours it shows over what was behind). They can differ only where a colour or background is declared otherwise.
-  if (COLORING.some(differs)) {
-    const colors = look.colors()
-    if (differ(colors.base.color, colors.focused.color)) return true
-    const before = colors.base.background
-    const after = colors.focused.background
-    if (before && after && !sameBackground(before, after)) return true
-    const image = focused.get('background-image')
-    if (differs('background-image') && image && resolved(styles, image, mode)?.kind === 'image') return true
-  }
-  const changed = (property: string) => differs(property) && !isKeyword(focused.get(property), ...GLOBAL)
-  if (options.outline && ['outline-style', 'outline-width', 'outline-color'].some(changed) && outlineShows(styles, focused, mode, ink)) return true
-  if (changed('box-shadow')) {
-    const value = focused.get('box-shadow')
-    const shadow = value ? resolved(styles, value, mode) : null
-    if (shadow?.kind === 'shadow' && shadow.layers.some((layer) => {
-      const color = colorIn(styles, layer.color, mode, isCurrent(styles, layer.color, mode) ? ink() : null)
-      const extent = [layer.x, layer.y, layer.blur, layer.spread].some(length => length !== undefined && length.value !== 0)
-      return !!color && color.a > 0 && extent
-    })) return true
-  }
-  for (const side of SIDES) {
-    if (![`border-${side}-style`, `border-${side}-width`, `border-${side}-color`].some(changed)) continue
-    const style = focused.get(`border-${side}-style`)
-    if (!style || isKeyword(style, 'none', ...GLOBAL)) continue
-    if (widthOf(styles, focused.get(`border-${side}-width`), mode, 3) === 0) continue
-    const colorValue = focused.get(`border-${side}-color`)
-    const color = colorValue && !isKeyword(colorValue, ...GLOBAL) ? colorIn(styles, colorValue, mode, isCurrent(styles, colorValue, mode) ? ink() : null) : ink()
-    if (color && color.a > 0) return true
-  }
-  // An underline that comes or goes (a link has one unless its styles take it away), or one that changes.
+  const differs = (property: string) => declared(look.base, property) !== declared(look.focused, property)
+  const changed = (property: string) => differs(property) && !isKeyword(look.focused.get(property), ...GLOBAL)
+  const focus: FocusChange = { styles, look, mode, ink, differs, changed }
+  return colorShows(focus)
+    || (options.outline && ['outline-style', 'outline-width', 'outline-color'].some(changed) && outlineShows(styles, look.focused, mode, ink))
+    || shadowShows(focus)
+    || SIDES.some(side => borderShows(focus, side))
+    || underlineShows(focus, element)
+}
+
+/**
+ * One element's focus look in one mode, with what the parts of `focusShows` ask of it: the focused text colour
+ * (`ink`), whether a property is declared otherwise on focus (`differs`), and whether to something other than a
+ * global keyword (`changed`).
+ */
+interface FocusChange {
+  styles: StyleSheet
+  look: FocusLook
+  mode: Mode
+  ink: () => Rgba | null
+  differs: (property: string) => boolean
+  changed: (property: string) => boolean
+}
+
+/**
+ * What inherits and composites: the text colour and the background behind it (a gradient counts only for the
+ * colours it shows over what was behind). They can differ only where a colour or background is declared otherwise.
+ */
+function colorShows({ styles, look, mode, differs }: FocusChange): boolean {
+  if (!COLORING.some(differs)) return false
+  const colors = look.colors()
+  if (differ(colors.base.color, colors.focused.color)) return true
+  const before = colors.base.background
+  const after = colors.focused.background
+  if (before && after && !sameBackground(before, after)) return true
+  const image = look.focused.get('background-image')
+  return differs('background-image') && !!image && resolved(styles, image, mode)?.kind === 'image'
+}
+
+/** A shadow that comes or changes, with a layer that has a colour and an extent. */
+function shadowShows({ styles, look, mode, ink, changed }: FocusChange): boolean {
+  if (!changed('box-shadow')) return false
+  const value = look.focused.get('box-shadow')
+  const shadow = value ? resolved(styles, value, mode) : null
+  return shadow?.kind === 'shadow' && shadow.layers.some((layer) => {
+    const color = colorIn(styles, layer.color, mode, isCurrent(styles, layer.color, mode) ? ink() : null)
+    const extent = [layer.x, layer.y, layer.blur, layer.spread].some(length => length !== undefined && length.value !== 0)
+    return !!color && color.a > 0 && extent
+  })
+}
+
+/** A border on `side` that comes or changes, with a style, a width and a colour that show. */
+function borderShows({ styles, look, mode, ink, changed }: FocusChange, side: typeof SIDES[number]): boolean {
+  if (![`border-${side}-style`, `border-${side}-width`, `border-${side}-color`].some(changed)) return false
+  const style = look.focused.get(`border-${side}-style`)
+  if (!style || isKeyword(style, 'none', ...GLOBAL)) return false
+  if (widthOf(styles, look.focused.get(`border-${side}-width`), mode, 3) === 0) return false
+  const colorValue = look.focused.get(`border-${side}-color`)
+  const color = colorValue && !isKeyword(colorValue, ...GLOBAL) ? colorIn(styles, colorValue, mode, isCurrent(styles, colorValue, mode) ? ink() : null) : ink()
+  return !!color && color.a > 0
+}
+
+/** An underline that comes or goes (a link has one unless its styles take it away), or one that changes. */
+function underlineShows({ styles, look, mode, changed }: FocusChange, element: RenderedElement): boolean {
+  const { base, focused } = look
   const line = (declarations: ReadonlyMap<string, StyleValue>) => {
     const value = declarations.get('text-decoration-line')
     return value && !isKeyword(value, ...GLOBAL) ? canonical(value) : element.tag === 'a' ? 'keyword:underline' : 'keyword:none'
   }
   if (line(base) !== line(focused)) return true
-  if (line(focused) !== 'keyword:none' && ['text-decoration-style', 'text-decoration-thickness'].some(changed)) return true
-  if (line(focused) !== 'keyword:none' && changed('text-decoration-color')) {
-    const value = focused.get('text-decoration-color')!
-    const prior = base.get('text-decoration-color')
-    const colors = look.colors()
-    const now = colorIn(styles, value, mode, colors.focused.color)
-    const was = prior && !isKeyword(prior, ...GLOBAL) ? colorIn(styles, prior, mode, colors.base.color) : colors.base.color
-    if (differ(now, was)) return true
-  }
-  return false
+  if (line(focused) === 'keyword:none') return false
+  if (['text-decoration-style', 'text-decoration-thickness'].some(changed)) return true
+  if (!changed('text-decoration-color')) return false
+  const value = focused.get('text-decoration-color')!
+  const prior = base.get('text-decoration-color')
+  const colors = look.colors()
+  const now = colorIn(styles, value, mode, colors.focused.color)
+  const was = prior && !isKeyword(prior, ...GLOBAL) ? colorIn(styles, prior, mode, colors.base.color) : colors.base.color
+  return differ(now, was)
 }
 
 /** Whether the outline is taken away in `mode`: `outline-style: none`, a width of 0 or a transparent colour (not under forced colours). */
