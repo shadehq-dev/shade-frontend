@@ -1,0 +1,40 @@
+{
+  "$comment": "Production dependencies of what the kit ships whose licence is not on the allowed list in scripts/release-gates.mjs, each reviewed by a person: the licence as pnpm lists it, why it is fine, and the day it was reviewed. A review holds only for the licence it names. SHADE's repository keeps the same file for its own dependencies, with the entries for sharp's other platform packages.",
+  "packages": {
+    "@img/sharp-win32-x64": {
+      "licence": "Apache-2.0 AND LGPL-3.0-or-later",
+      "reason": "sharp's prebuilt libvips for Windows x64, an optional platform package sharp loads dynamically as a separate shared library (the LGPL part), reached through @shadestack/core. The kit ships it unmodified and links nothing statically, so the LGPL's relinking terms are met; the rest of the package is Apache-2.0.",
+      "reviewed": "2026-11-26"
+    },
+    "@img/sharp-libvips-darwin-arm64": {
+      "licence": "LGPL-3.0-or-later",
+      "reason": "A prebuilt libvips binary sharp loads dynamically, unmodified (see @img/sharp-win32-x64).",
+      "reviewed": "2026-11-26"
+    },
+    "@img/sharp-libvips-darwin-x64": {
+      "licence": "LGPL-3.0-or-later",
+      "reason": "A prebuilt libvips binary sharp loads dynamically, unmodified (see @img/sharp-win32-x64).",
+      "reviewed": "2026-11-26"
+    },
+    "@img/sharp-libvips-linux-arm64": {
+      "licence": "LGPL-3.0-or-later",
+      "reason": "A prebuilt libvips binary sharp loads dynamically, unmodified (see @img/sharp-win32-x64).",
+      "reviewed": "2026-11-26"
+    },
+    "@img/sharp-libvips-linux-x64": {
+      "licence": "LGPL-3.0-or-later",
+      "reason": "A prebuilt libvips binary sharp loads dynamically, unmodified (see @img/sharp-win32-x64).",
+      "reviewed": "2026-11-26"
+    },
+    "@img/sharp-libvips-linuxmusl-arm64": {
+      "licence": "LGPL-3.0-or-later",
+      "reason": "A prebuilt libvips binary sharp loads dynamically, unmodified (see @img/sharp-win32-x64).",
+      "reviewed": "2026-11-26"
+    },
+    "@img/sharp-libvips-linuxmusl-x64": {
+      "licence": "LGPL-3.0-or-later",
+      "reason": "A prebuilt libvips binary sharp loads dynamically, unmodified (see @img/sharp-win32-x64).",
+      "reviewed": "2026-11-26"
+    }
+  }
+}
