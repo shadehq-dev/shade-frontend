@@ -4,7 +4,8 @@
  * come a fortnight at a time, per day, for the location and service chosen, and update live while the page is open
  * (the plugin's socket `/slots/live`): a time someone else takes goes away. Booking sends SHADE's spam fields (how long
  * the form was open, the hidden `website` field) and the consent text when the business asks for it; the time is held
- * only once the visitor follows the link in the email they get.
+ * only once the visitor follows the link in the email they get. The times that are full are listed apart: choosing one
+ * makes the form join its waitlist instead (`joinWaitlist`), and the first in line is emailed when it comes free.
  */
 import Layout from '../layouts/Layout.astro'
 import { words } from '../lib/shade'
@@ -24,6 +25,10 @@ const details: { name: string, label: string, autocomplete: string, type?: 'emai
       <legend>{words.times}</legend>
       <p class="loading">{words.loading}</p>
       <div class="days"></div>
+      <fieldset class="full" hidden>
+        <legend>{words.fullTimes}</legend>
+        <div class="days"></div>
+      </fieldset>
       <div class="pages"></div>
       <span class="field-problem" id="start-problem"></span>
       <p class="live muted" hidden>{words.live}</p>
@@ -49,7 +54,7 @@ const details: { name: string, label: string, autocomplete: string, type?: 'emai
       <!-- People leave it empty; what a bot fills in is dropped quietly by SHADE's spam check. -->
       <div class="honeypot" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off" /></label></div>
     </fieldset>
-    <button type="submit">{words.bookButton}</button>
+    <button type="submit" class="send">{words.bookButton}</button>
     <p role="status" aria-live="polite"></p>
     <noscript><p>{words.noScript}</p></noscript>
   </form>
@@ -58,13 +63,17 @@ const details: { name: string, label: string, autocomplete: string, type?: 'emai
 <script>
   import { createBooking, type SlotsAnswer } from '@shadestack/appointments-client'
   import { h, pageSettings, say, show } from '../lib/dom'
+  import { fullByDay, isFull } from '../lib/waitlist'
   import { problemText } from '../lib/words'
 
   const { accountUrl, language, words } = pageSettings()
   const booking = createBooking({ baseUrl: accountUrl, locale: language, live: true })
   const form = document.querySelector<HTMLFormElement>('form.booking')!
   const choices = form.querySelector('.choices')!
-  const days = form.querySelector('.days')!
+  const days = form.querySelector('.free > .days')!
+  const full = form.querySelector<HTMLFieldSetElement>('fieldset.full')!
+  const fullDays = full.querySelector('.days')!
+  const send = form.querySelector<HTMLButtonElement>('button.send')!
   const pages = form.querySelector('.pages')!
   const consent = form.querySelector<HTMLLabelElement>('.consent')!
   const status = form.querySelector('[role="status"]')!
@@ -91,19 +100,23 @@ const details: { name: string, label: string, autocomplete: string, type?: 'emai
     consent.querySelector('.consent-text')!.textContent = slots.consentText
   }
 
-  /** The free times of the days shown, a group per day, and the pages before and after. */
+  /**
+   * The free times of the days shown, a group per day, then the full ones the same way (one radio group: a full time is
+   * chosen as a free one is), and the pages before and after.
+   */
   function drawTimes(slots: SlotsAnswer, chosen: string | null) {
     const time = new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit', timeZone: slots.timeZone })
+    const group = (date: string, times: { id: string, start: string }[]) => h('fieldset', {},
+      h('legend', {}, day(date)),
+      h('div', { class: 'times' }, ...times.map(slot => h('label', {},
+        h('input', { type: 'radio', name: 'start', id: `time-${slot.id}`, value: slot.start, checked: slot.start === chosen, onchange: () => booking.choose(slot.start) }),
+        time.format(new Date(slot.start))
+      )))
+    )
     const open = slots.days.filter(each => each.times.length > 0)
-    show(days, ...(open.length === 0
-      ? [h('p', {}, words.noTimes)]
-      : open.map(each => h('fieldset', {},
-          h('legend', {}, day(each.date)),
-          h('div', { class: 'times' }, ...each.times.map(slot => h('label', {},
-            h('input', { type: 'radio', name: 'start', id: `time-${slot.id}`, value: slot.start, checked: slot.start === chosen, onchange: () => booking.choose(slot.start) }),
-            time.format(new Date(slot.start))
-          )))
-        ))))
+    show(days, ...(open.length === 0 ? [h('p', {}, words.noTimes)] : open.map(each => group(each.date, each.times))))
+    full.hidden = slots.full.length === 0
+    show(fullDays, ...fullByDay(slots.full).map(each => group(each.date, each.times)))
     show(pages,
       slots.earlier && h('button', { type: 'button', class: 'quiet', id: 'earlier', onclick: () => booking.earlier().catch(() => {}) }, words.earlier),
       slots.later && h('button', { type: 'button', class: 'quiet', id: 'later', onclick: () => booking.later().catch(() => {}) }, words.later)
@@ -111,6 +124,8 @@ const details: { name: string, label: string, autocomplete: string, type?: 'emai
   }
 
   let drawn: SlotsAnswer | null = null
+  /** What the form sends: a place on the waitlist when the time chosen is full, else a booking. */
+  let waits = false
   booking.store.subscribe(({ status: now, data, error }) => {
     form.querySelector('.loading')!.toggleAttribute('hidden', now !== 'loading')
     form.querySelector('.live')!.toggleAttribute('hidden', data.live !== 'open')
@@ -119,9 +134,17 @@ const details: { name: string, label: string, autocomplete: string, type?: 'emai
       drawn = data.slots
       drawTimes(data.slots, data.chosen)
     }
-    if (now === 'saving') say(status, words.booking)
+    // Sent (or the times read anew): no time is chosen any more, nor shown so.
+    const picked = form.querySelector<HTMLInputElement>('input[name="start"]:checked')
+    if (picked && data.chosen === null) picked.checked = false
+    if (now !== 'saving') {
+      waits = isFull(data.slots?.full, data.chosen)
+      send.textContent = waits ? words.waitButton : words.bookButton
+    }
+    if (now === 'saving') say(status, waits ? words.joining : words.booking)
     else if (now === 'error' && error) say(status, problemText(words, error))
     else if (data.sent === 'booked') say(status, words.booked)
+    else if (data.sent === 'waiting') say(status, words.waiting)
   })
   booking.load().catch(() => {})
 
@@ -151,7 +174,7 @@ const details: { name: string, label: string, autocomplete: string, type?: 'emai
     if (!markFields({})) return
     const values = new FormData(form)
     const text = (name: string) => String(values.get(name) ?? '').trim()
-    booking.book({
+    ;(waits ? booking.joinWaitlist : booking.book)({
       fullName: text('fullName'),
       email: text('email'),
       ...(text('phone') ? { phone: text('phone') } : {}),

@@ -154,6 +154,36 @@ test('a visitor pages through the free times and books one, and is asked to conf
   await expectAccessible(page)
 })
 
+test('a visitor joins the waitlist of a full time, and books a free one as before', async ({ page }) => {
+  await page.clock.install()
+  await page.goto('/book')
+  await page.getByLabel('Vestiging').selectOption({ label: 'Zuid' })
+  // Tomorrow at 10:00 Zuid is taken (Piet's appointment): it is listed apart, to wait for.
+  const full = page.getByRole('group', { name: 'Vol: zet je op de wachtlijst' })
+  await expect(full).toBeVisible()
+  await expectAccessible(page)
+  const waited = full.getByRole('radio', { name: '10:00' }).last()
+  await waited.check()
+  await expect(page.getByRole('button', { name: 'Op de wachtlijst' })).toBeVisible()
+  // A free time chosen again books it, as before.
+  await page.getByRole('radio').first().check()
+  await expect(page.getByRole('button', { name: 'Boek' })).toBeVisible()
+  await waited.check()
+
+  await page.getByLabel('Naam').fill('Bo de Wit')
+  await page.getByLabel('E-mail').fill('bo@example.test')
+  await page.getByLabel('Ik ga akkoord dat mijn gegevens voor deze afspraak worden gebruikt.').check()
+  await page.clock.fastForward(3100)
+  const sent = page.waitForRequest(request => request.method() === 'POST' && request.url().endsWith('/api/v1/account/appointments/waitlist'))
+  await page.getByRole('button', { name: 'Op de wachtlijst' }).click()
+  await sent
+  await expect(page.getByRole('status')).toHaveText('Je staat op de wachtlijst. Komt deze tijd vrij, dan mailen we je een link om hem te boeken.')
+  // In line, not booked: no time is chosen any more, and the button books again.
+  await expect(waited).not.toBeChecked()
+  await expect(page.getByRole('button', { name: 'Boek' })).toBeVisible()
+  await expectAccessible(page)
+})
+
 test('signed in, the account page lists the visitor\'s own orders and keeps their reminders choice', async ({ page }) => {
   await signInAs(page, visitor.email)
   const order = page.getByRole('listitem').filter({ hasText: '2026-900001' })

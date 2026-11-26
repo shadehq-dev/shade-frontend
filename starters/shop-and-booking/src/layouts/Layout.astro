@@ -64,6 +64,8 @@ const menu = [
   fieldset { border: 1px solid var(--line); border-radius: 0.75rem; padding: 1rem; margin: 0; }
   legend { font-weight: 600; padding: 0 0.25rem; }
   label { display: grid; gap: 0.25rem; }
+  /* Above the grids: a hidden part (the consent box, the full times) stays hidden. */
+  [hidden] { display: none; }
   label:has(> input[type='checkbox']), label:has(> input[type='radio']) { display: flex; gap: 0.5rem; align-items: start; }
   input, select, textarea { font: inherit; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 0.5rem; background: #fff; color: inherit; }
   input[type='checkbox'], input[type='radio'] { margin-top: 0.3rem; }
