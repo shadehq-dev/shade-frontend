@@ -478,103 +478,96 @@ function checkValue(check: Checker, value: unknown, spec: ValueSpec, path: strin
   checkSingle(check, value, spec, path, globals)
 }
 
-const KINDS: readonly string[] = ['keyword', 'length', 'number', 'angle', 'time', 'color', 'var', 'fluid', 'calc', 'font', 'shadow', 'image', 'gradient', 'radial-gradient', 'tracks', 'placement', 'ratio', 'string', 'areas', 'area', 'filter', 'clip']
+/** Checks a value of one kind against a property's spec; `globals` as in `checkValue`. */
+type SingleCheck = (check: Checker, value: Json, spec: ValueSpec, path: string, globals: boolean) => void
+
+function refuseKind(check: Checker, value: Json, path: string): void {
+  check.add('value', path, `This property doesn't take a ${String(value.kind)} value`)
+}
+
+/** A kind a property takes only when `allows` says so: refused otherwise, checked by `then` when it does. */
+function takes(allows: (spec: ValueSpec) => unknown, then: SingleCheck): SingleCheck {
+  return (check, value, spec, path, globals) => {
+    if (!allows(spec)) return refuseKind(check, value, path)
+    then(check, value, spec, path, globals)
+  }
+}
+
+function checkKeyword(check: Checker, value: Json, spec: ValueSpec, path: string, globals: boolean): void {
+  if (!check.shape(value, path, ['kind', 'value'], ['value'])) return
+  const allowed = [...(spec.keywords ?? []), ...(globals ? GLOBAL_KEYWORDS : [])]
+  if (!includes(allowed, value.value)) {
+    check.add('keyword', path, allowed.length ? `Not a keyword this property takes (${allowed.join(', ')})` : 'This property takes no keywords')
+  }
+}
+
+function checkNumberValue(check: Checker, value: Json, spec: ValueSpec, path: string): void {
+  if (!check.shape(value, path, ['kind', 'value'], ['value'])) return
+  checkNumber(check, value.value, `${path}.value`, spec.number!.min ?? -MAX_NUMBER, spec.number!.max ?? MAX_NUMBER, spec.number!.integer)
+}
+
+function checkAngle(check: Checker, value: Json, path: string): void {
+  if (!check.shape(value, path, ['kind', 'value', 'unit'], ['value', 'unit'])) return
+  if (!includes(ANGLE_UNITS, value.unit)) check.add('unit', `${path}.unit`, `An angle in ${ANGLE_UNITS.join(' or ')}`)
+  checkNumber(check, value.value, `${path}.value`, -3600, 3600)
+}
+
+function checkTime(check: Checker, value: Json, path: string): void {
+  if (!check.shape(value, path, ['kind', 'value', 'unit'], ['value', 'unit'])) return
+  if (!includes(TIME_UNITS, value.unit)) check.add('unit', `${path}.unit`, `A time in ${TIME_UNITS.join(' or ')}`)
+  checkNumber(check, value.value, `${path}.value`, 0, value.unit === 's' ? 60 : 60_000)
+}
+
+function checkArea(check: Checker, value: Json, path: string): void {
+  if (!check.shape(value, path, ['kind', 'name'], ['name'])) return
+  checkAreaName(check, value.name, `${path}.name`)
+}
+
+function checkRatio(check: Checker, value: Json, path: string): void {
+  if (!check.shape(value, path, ['kind', 'width', 'height'], ['width', 'height'])) return
+  checkNumber(check, value.width, `${path}.width`, 0.01, 10_000)
+  checkNumber(check, value.height, `${path}.height`, 0.01, 10_000)
+}
+
+function checkString(check: Checker, value: Json, path: string): void {
+  if (!check.shape(value, path, ['kind', 'value'], ['value'])) return
+  if (typeof value.value !== 'string' || value.value.length > LIMITS.contentLength || hasControl(value.value)) {
+    check.add('value', `${path}.value`, `Text of at most ${LIMITS.contentLength} characters, without control characters`)
+  }
+}
+
+/** What checks a value of each kind styles know. */
+const SINGLE_CHECKS: ReadonlyMap<string, SingleCheck> = new Map<string, SingleCheck>([
+  ['keyword', checkKeyword],
+  ['length', takes(spec => spec.length, (check, value, spec, path) => checkLength(check, value, path, spec.length!.units, spec.length!.min, spec.length!.max))],
+  ['number', takes(spec => spec.number, (check, value, spec, path) => checkNumberValue(check, value, spec, path))],
+  ['angle', takes(spec => spec.angle, (check, value, _spec, path) => checkAngle(check, value, path))],
+  ['time', takes(spec => spec.time, (check, value, _spec, path) => checkTime(check, value, path))],
+  ['color', takes(spec => spec.color, (check, value, _spec, path) => checkColor(check, value, path))],
+  ['var', takes(spec => spec.vars?.length, (check, value, spec, path) => checkVar(check, value, path, spec.vars!, spec))],
+  ['fluid', takes(spec => spec.fluid, (check, value, spec, path) => checkFluid(check, value, path, spec.length?.min))],
+  ['calc', takes(spec => spec.calc && spec.length, (check, value, spec, path) => checkCalc(check, value, path, spec.length!.units))],
+  ['font', takes(spec => spec.font, (check, value, _spec, path) => checkFont(check, value, path))],
+  ['shadow', takes(spec => spec.shadow || spec.textShadow, (check, value, spec, path) => checkShadow(check, value, path, !spec.shadow))],
+  ['image', takes(spec => spec.image, (check, value, _spec, path) => checkImage(check, value, path))],
+  ['gradient', takes(spec => spec.gradient, (check, value, _spec, path) => checkGradient(check, value, path))],
+  ['radial-gradient', takes(spec => spec.gradient, (check, value, _spec, path) => checkRadialGradient(check, value, path))],
+  ['tracks', takes(spec => spec.tracks, (check, value, _spec, path) => checkTracks(check, value, path))],
+  ['placement', takes(spec => spec.placement, (check, value, _spec, path) => checkPlacement(check, value, path))],
+  ['ratio', takes(spec => spec.ratio, (check, value, _spec, path) => checkRatio(check, value, path))],
+  ['string', takes(spec => spec.string, (check, value, _spec, path) => checkString(check, value, path))],
+  ['areas', takes(spec => spec.areas, (check, value, _spec, path) => checkAreas(check, value, path))],
+  ['area', takes(spec => spec.area, (check, value, _spec, path) => checkArea(check, value, path))],
+  ['filter', takes(spec => spec.filter, (check, value, _spec, path) => checkFilter(check, value, path))],
+  ['clip', takes(spec => spec.clip, (check, value, _spec, path) => checkClip(check, value, path))]
+])
 
 function checkSingle(check: Checker, value: unknown, spec: ValueSpec, path: string, globals: boolean): void {
-  if (!isRecord(value) || !includes(KINDS, value.kind)) {
+  const kindCheck = isRecord(value) && typeof value.kind === 'string' ? SINGLE_CHECKS.get(value.kind) : undefined
+  if (!isRecord(value) || !kindCheck) {
     return check.add('value', path, 'Expected a typed value: a keyword, length, number, colour, variable or another kind styles know')
   }
-  const refuse = () => check.add('value', path, `This property doesn't take a ${value.kind} value`)
-  switch (value.kind) {
-    case 'keyword': {
-      if (!check.shape(value, path, ['kind', 'value'], ['value'])) return
-      const allowed = [...(spec.keywords ?? []), ...(globals ? GLOBAL_KEYWORDS : [])]
-      if (!includes(allowed, value.value)) {
-        check.add('keyword', path, allowed.length ? `Not a keyword this property takes (${allowed.join(', ')})` : 'This property takes no keywords')
-      }
-      return
-    }
-    case 'length':
-      if (!spec.length) return refuse()
-      return checkLength(check, value, path, spec.length.units, spec.length.min, spec.length.max)
-    case 'number': {
-      if (!spec.number) return refuse()
-      if (!check.shape(value, path, ['kind', 'value'], ['value'])) return
-      checkNumber(check, value.value, `${path}.value`, spec.number.min ?? -MAX_NUMBER, spec.number.max ?? MAX_NUMBER, spec.number.integer)
-      return
-    }
-    case 'angle':
-      if (!spec.angle) return refuse()
-      if (!check.shape(value, path, ['kind', 'value', 'unit'], ['value', 'unit'])) return
-      if (!includes(ANGLE_UNITS, value.unit)) check.add('unit', `${path}.unit`, `An angle in ${ANGLE_UNITS.join(' or ')}`)
-      checkNumber(check, value.value, `${path}.value`, -3600, 3600)
-      return
-    case 'time':
-      if (!spec.time) return refuse()
-      if (!check.shape(value, path, ['kind', 'value', 'unit'], ['value', 'unit'])) return
-      if (!includes(TIME_UNITS, value.unit)) check.add('unit', `${path}.unit`, `A time in ${TIME_UNITS.join(' or ')}`)
-      checkNumber(check, value.value, `${path}.value`, 0, value.unit === 's' ? 60 : 60_000)
-      return
-    case 'color':
-      if (!spec.color) return refuse()
-      return checkColor(check, value, path)
-    case 'var':
-      if (!spec.vars?.length) return refuse()
-      return checkVar(check, value, path, spec.vars, spec)
-    case 'fluid':
-      if (!spec.fluid) return refuse()
-      return checkFluid(check, value, path, spec.length?.min)
-    case 'calc':
-      if (!spec.calc || !spec.length) return refuse()
-      return checkCalc(check, value, path, spec.length.units)
-    case 'font':
-      if (!spec.font) return refuse()
-      return checkFont(check, value, path)
-    case 'shadow':
-      if (!spec.shadow && !spec.textShadow) return refuse()
-      return checkShadow(check, value, path, !spec.shadow)
-    case 'image':
-      if (!spec.image) return refuse()
-      return checkImage(check, value, path)
-    case 'gradient':
-      if (!spec.gradient) return refuse()
-      return checkGradient(check, value, path)
-    case 'radial-gradient':
-      if (!spec.gradient) return refuse()
-      return checkRadialGradient(check, value, path)
-    case 'tracks':
-      if (!spec.tracks) return refuse()
-      return checkTracks(check, value, path)
-    case 'placement':
-      if (!spec.placement) return refuse()
-      return checkPlacement(check, value, path)
-    case 'areas':
-      if (!spec.areas) return refuse()
-      return checkAreas(check, value, path)
-    case 'area':
-      if (!spec.area) return refuse()
-      if (!check.shape(value, path, ['kind', 'name'], ['name'])) return
-      checkAreaName(check, value.name, `${path}.name`)
-      return
-    case 'filter':
-      if (!spec.filter) return refuse()
-      return checkFilter(check, value, path)
-    case 'clip':
-      if (!spec.clip) return refuse()
-      return checkClip(check, value, path)
-    case 'ratio':
-      if (!spec.ratio) return refuse()
-      if (!check.shape(value, path, ['kind', 'width', 'height'], ['width', 'height'])) return
-      checkNumber(check, value.width, `${path}.width`, 0.01, 10_000)
-      checkNumber(check, value.height, `${path}.height`, 0.01, 10_000)
-      return
-    case 'string':
-      if (!spec.string) return refuse()
-      if (!check.shape(value, path, ['kind', 'value'], ['value'])) return
-      if (typeof value.value !== 'string' || value.value.length > LIMITS.contentLength || hasControl(value.value)) {
-        check.add('value', `${path}.value`, `Text of at most ${LIMITS.contentLength} characters, without control characters`)
-      }
-  }
+  kindCheck(check, value, spec, path, globals)
 }
 
 function checkNumber(check: Checker, value: unknown, path: string, min: number, max: number, integer = false): void {
