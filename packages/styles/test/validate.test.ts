@@ -459,3 +459,81 @@ describe('validateStyles: grid areas, filters, clip shapes and text shadows', ()
     expect(result.ok && result.css).toContain('grid-template-areas:"header header" ". main"')
   })
 })
+
+describe('validateStyles: each kind of value against a property that does not take it', () => {
+  /** The issues one declaration on the probe class is refused with, as code, path (below the declaration) and message. */
+  function issuesOf(property: string, value: unknown, rule: Record<string, unknown> = {}) {
+    const result = validateStyles(withDeclarations({ [property]: value }, rule))
+    if (result.ok) return []
+    return result.issues.map(issue => [issue.code, issue.path.replace(/^.*declarations\./, ''), issue.message])
+  }
+
+  const kinds = ['length', 'number', 'angle', 'time', 'color', 'var', 'fluid', 'calc', 'font', 'shadow', 'image', 'gradient', 'radial-gradient', 'tracks', 'placement', 'areas', 'area', 'filter', 'clip', 'ratio', 'string']
+
+  it.each(kinds)('refuses a %s value where the property takes keywords only', (kind) => {
+    expect(issuesOf('display', { kind })).toEqual([['value', 'display', `This property doesn't take a ${kind} value`]])
+  })
+
+  it('refuses a calc where the property takes no lengths, and a text shadow kind where there is no shadow', () => {
+    expect(issuesOf('opacity', { kind: 'calc' })).toEqual([['value', 'opacity', `This property doesn't take a calc value`]])
+    expect(issuesOf('opacity', { kind: 'shadow', layers: [] })).toEqual([['value', 'opacity', `This property doesn't take a shadow value`]])
+  })
+
+  it('refuses a value of a kind styles do not know', () => {
+    const message = 'Expected a typed value: a keyword, length, number, colour, variable or another kind styles know'
+    expect(issuesOf('display', { kind: 'blink' })).toEqual([['value', 'display', message]])
+    expect(issuesOf('display', 'block')).toEqual([['value', 'display', 'Expected a typed value ({ kind: … })']])
+  })
+
+  it.each([
+    ['display', { kind: 'keyword' }],
+    ['opacity', { kind: 'number' }],
+    ['rotate', { kind: 'angle', value: 10 }],
+    ['transition-duration', { kind: 'time', value: 1 }],
+    ['grid-area', { kind: 'area' }],
+    ['aspect-ratio', { kind: 'ratio', width: 16 }],
+    ['content', { kind: 'string' }]
+  ] as const)('refuses a %s value that lacks a field', (property, value) => {
+    const rule = property === 'content' ? { pseudo: 'after' } : {}
+    expect(issuesOf(property, value, rule)).toEqual([['structure', expect.stringContaining(property), expect.any(String)]])
+  })
+
+  it('checks the unit and the range of an angle', () => {
+    expect(issuesOf('rotate', { kind: 'angle', value: 10, unit: 'px' })).toEqual([['unit', 'rotate.unit', 'An angle in deg or turn']])
+    expect(issuesOf('rotate', { kind: 'angle', value: 4000, unit: 'deg' })).toEqual([['range', 'rotate.value', 'A number from -3600 to 3600']])
+    expect(issuesOf('rotate', { kind: 'angle', value: 'x', unit: 'deg' })).toEqual([['value', 'rotate.value', 'Expected a number']])
+    expect(issuesOf('rotate', { kind: 'angle', value: -3600, unit: 'deg' })).toEqual([])
+  })
+
+  it('checks the unit of a time, and its range in that unit', () => {
+    expect(issuesOf('transition-duration', { kind: 'time', value: 1, unit: 'px' })).toEqual([['unit', 'transition-duration.unit', 'A time in ms or s']])
+    expect(issuesOf('transition-duration', { kind: 'time', value: 61, unit: 's' })).toEqual([['range', 'transition-duration.value', 'A number from 0 to 60']])
+    expect(issuesOf('transition-duration', { kind: 'time', value: 60_001, unit: 'ms' })).toEqual([['range', 'transition-duration.value', 'A number from 0 to 60000']])
+    expect(issuesOf('transition-duration', { kind: 'time', value: 60, unit: 's' })).toEqual([])
+    expect(issuesOf('transition-duration', { kind: 'time', value: 60_000, unit: 'ms' })).toEqual([])
+  })
+
+  it('checks a number against its range and whether it must be whole', () => {
+    expect(issuesOf('opacity', { kind: 'number', value: 2 })).toEqual([['range', 'opacity.value', 'A number from 0 to 1']])
+    expect(issuesOf('z-index', { kind: 'number', value: 1.5 })).toEqual([['range', 'z-index.value', 'A whole number']])
+    expect(issuesOf('opacity', { kind: 'number', value: 'x' })).toEqual([['value', 'opacity.value', 'Expected a number']])
+  })
+
+  it('checks the width and height of a ratio, and the text of a string', () => {
+    expect(issuesOf('aspect-ratio', { kind: 'ratio', width: 0, height: 20_000 })).toEqual([
+      ['range', 'aspect-ratio.width', 'A number from 0.01 to 10000'],
+      ['range', 'aspect-ratio.height', 'A number from 0.01 to 10000']
+    ])
+    expect(issuesOf('content', { kind: 'string', value: 'a\nb' }, { pseudo: 'after' })).toEqual([['value', 'content.value', expect.stringContaining('without control characters')]])
+    expect(issuesOf('content', { kind: 'string', value: 3 }, { pseudo: 'after' })).toEqual([['value', 'content.value', expect.any(String)]])
+  })
+
+  it('names the keywords a property takes, and says when it takes none', () => {
+    expect(issuesOf('display', { kind: 'keyword', value: 'flexy' })).toEqual([['keyword', 'display', expect.stringMatching(/^Not a keyword this property takes \(block, .*inherit/)]])
+    // A font variable's value is not a global keyword's place, and fonts have no keywords at all.
+    const styles = siteStyles()
+    styles.variables[1]!.variables.push({ name: 'font-odd', type: 'font', values: { light: { kind: 'keyword', value: 'none' } } })
+    const result = validateStyles(styles)
+    expect(result.ok ? [] : result.issues.map(issue => issue.message)).toEqual(['This property takes no keywords'])
+  })
+})
