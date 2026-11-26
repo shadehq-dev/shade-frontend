@@ -1255,13 +1255,24 @@ const outlineRemoved = (styles: StyleSheet, declarations: ReadonlyMap<string, St
 const MAX_HOVER_INSIDE = 8
 
 function checkFocus(context: RuleContext, index: StyleIndex, inheritance: Inheritance): void {
-  const { page, reporter } = context
-  const { styles, modes } = index
+  const hoverInside = hoversInside(context.page.elements, index)
+  for (const element of context.page.elements) {
+    if (!isFocusable(element)) continue
+    const inside = hoverInside.get(element) ?? []
+    if (!index.rulesOf(element).length && !inside.length) continue
+    const focus: FocusCheck = { context, index, element, what: focusName(element), look: focusLook(index, inheritance, element) }
+    checkMissingFocus(focus, inside)
+    checkRemovedOutline(focus)
+  }
+}
 
-  // Elements with a hover style inside a focusable one (a card link whose title changes colour): the focusable one
-  // must show focus, as the styles can't style its child on its focus.
+/**
+ * Elements with a hover style inside a focusable one (a card link whose title changes colour), by that focusable
+ * one: it must show focus, as the styles can't style its child on its focus.
+ */
+function hoversInside(elements: readonly RenderedElement[], index: StyleIndex): Map<RenderedElement, RenderedElement[]> {
   const hoverInside = new Map<RenderedElement, RenderedElement[]>()
-  for (const element of page.elements) {
+  for (const element of elements) {
     if (element.synthetic || isFocusable(element) || !index.hovers(element, null)) continue
     const control = ancestors(element).find(isFocusable)
     if (!control) continue
@@ -1269,45 +1280,61 @@ function checkFocus(context: RuleContext, index: StyleIndex, inheritance: Inheri
     if (list.length < MAX_HOVER_INSIDE) list.push(element)
     hoverInside.set(control, list)
   }
+  return hoverInside
+}
 
-  for (const element of page.elements) {
-    if (!isFocusable(element)) continue
-    const inside = hoverInside.get(element) ?? []
-    if (!index.rulesOf(element).length && !inside.length) continue
-    const what = element.tag === 'input' ? `<input type="${literal(element, 'type') ?? 'text'}">` : show(element.tag)
-    const focus = focusOn(element)
-    const look = (condition: number, modeAt: number): FocusLook => {
-      let colors: { base: InMode, focused: InMode } | undefined
-      return {
-        base: index.declarations(element, condition, []),
-        focused: index.declarations(element, condition, FOCUS),
-        colors: () => colors ??= { base: inheritance.of(element, condition, NONE).modes[modeAt]!, focused: inheritance.of(element, condition, focus).modes[modeAt]! }
-      }
-    }
+/** One focusable element being checked: `what` names it in messages, `look` gives its focus look per condition and mode. */
+interface FocusCheck {
+  context: RuleContext
+  index: StyleIndex
+  element: RenderedElement
+  what: string
+  look: (condition: number, modeAt: number) => FocusLook
+}
 
-    // A hover style (its own, or of something inside) needs a focus style that shows, wherever the hover style holds.
-    const missing = index.find(element, (condition, modeAt, mode) =>
-      (index.hovers(element, condition) || inside.some(child => index.hovers(child, condition)))
-      && !focusShows(styles, element, look(condition, modeAt), mode, { outline: true }))
-    if (missing) {
-      const { condition, mode } = missing
-      const where = `${modes.length > 1 ? ` in ${mode} mode` : ''}${condition.where}`
-      const message = index.hovers(element, null)
-        ? `This ${what} changes on hover but shows nothing on keyboard focus${where}: give its class a focus-visible style that shows (an outline, a shadow, or a colour that differs) so keyboard users see where they are`
-        : `Something inside this ${what} changes on hover, but the ${what} shows nothing on keyboard focus${where}: give the ${what}'s class a focus-visible style that shows (an outline, a shadow, or a colour that differs)`
-      reporter.add('focus-style', element, message, { mode, ...(condition.breakpoint ? { breakpoint: condition.breakpoint } : condition.container ? { container: condition.container } : {}) })
-    }
+/** How messages name a focusable element: `<input type="…">` or its tag. */
+const focusName = (element: RenderedElement): string => element.tag === 'input' ? `<input type="${literal(element, 'type') ?? 'text'}">` : show(element.tag)
 
-    // No style takes the focus outline away without something else showing focus.
-    const removed = index.find(element, (condition, modeAt, mode) => {
-      const current = look(condition, modeAt)
-      return outlineRemoved(styles, current.focused, mode, () => current.colors().focused.color, index.conditions[condition]!.forced === true) && !focusShows(styles, element, current, mode, { outline: false })
-    })
-    if (removed) {
-      const { condition, mode } = removed
-      reporter.add('focus-removed', element, `The styles take away this ${what}'s focus outline${modes.length > 1 ? ` in ${mode} mode` : ''}${condition.where} (outline none, 0 or transparent) and show nothing else on focus: keep the outline, or give it a focus-visible style that shows focus another way`, { mode, ...(condition.breakpoint ? { breakpoint: condition.breakpoint } : condition.container ? { container: condition.container } : {}) })
+/** An element's focus look under one condition in one mode; its colours are computed once, when first asked for. */
+function focusLook(index: StyleIndex, inheritance: Inheritance, element: RenderedElement): (condition: number, modeAt: number) => FocusLook {
+  const focus = focusOn(element)
+  return (condition, modeAt) => {
+    let colors: { base: InMode, focused: InMode } | undefined
+    return {
+      base: index.declarations(element, condition, []),
+      focused: index.declarations(element, condition, FOCUS),
+      colors: () => colors ??= { base: inheritance.of(element, condition, NONE).modes[modeAt]!, focused: inheritance.of(element, condition, focus).modes[modeAt]! }
     }
   }
+}
+
+/** Where a focus issue holds, as its details: the breakpoint, or else the container query, if any. */
+const focusPlace = (condition: Condition): { breakpoint: string } | { container: string } | Record<string, never> =>
+  condition.breakpoint ? { breakpoint: condition.breakpoint } : condition.container ? { container: condition.container } : {}
+
+/** A hover style (its own, or of something `inside`) needs a focus style that shows, wherever the hover style holds. */
+function checkMissingFocus({ context, index, element, what, look }: FocusCheck, inside: readonly RenderedElement[]): void {
+  const missing = index.find(element, (condition, modeAt, mode) =>
+    (index.hovers(element, condition) || inside.some(child => index.hovers(child, condition)))
+    && !focusShows(index.styles, element, look(condition, modeAt), mode, { outline: true }))
+  if (!missing) return
+  const { condition, mode } = missing
+  const where = `${modeWords(index.modes, mode)}${condition.where}`
+  const message = index.hovers(element, null)
+    ? `This ${what} changes on hover but shows nothing on keyboard focus${where}: give its class a focus-visible style that shows (an outline, a shadow, or a colour that differs) so keyboard users see where they are`
+    : `Something inside this ${what} changes on hover, but the ${what} shows nothing on keyboard focus${where}: give the ${what}'s class a focus-visible style that shows (an outline, a shadow, or a colour that differs)`
+  context.reporter.add('focus-style', element, message, { mode, ...focusPlace(condition) })
+}
+
+/** No style takes the focus outline away without something else showing focus. */
+function checkRemovedOutline({ context, index, element, what, look }: FocusCheck): void {
+  const removed = index.find(element, (condition, modeAt, mode) => {
+    const current = look(condition, modeAt)
+    return outlineRemoved(index.styles, current.focused, mode, () => current.colors().focused.color, index.conditions[condition]!.forced === true) && !focusShows(index.styles, element, current, mode, { outline: false })
+  })
+  if (!removed) return
+  const { condition, mode } = removed
+  context.reporter.add('focus-removed', element, `The styles take away this ${what}'s focus outline${modeWords(index.modes, mode)}${condition.where} (outline none, 0 or transparent) and show nothing else on focus: keep the outline, or give it a focus-visible style that shows focus another way`, { mode, ...focusPlace(condition) })
 }
 
 export function checkStyles(context: RuleContext, styles: StyleSheet, colors: { text?: ColorInput | undefined, background?: ColorInput | undefined } | undefined): void {
