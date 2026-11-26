@@ -225,6 +225,59 @@ describe('3D transforms', () => {
   })
 })
 
+describe('the mask', () => {
+  const fade = { kind: 'gradient', angle: 180, stops: [{ color: hex('#000') }, { color: hex('#0000'), at: 100 }] } as const
+  const glow = { kind: 'radial-gradient', shape: 'circle', size: 'closest-side', position: { x: 30, y: 40 }, stops: [{ color: ref('brand') }, { color: hex('#0000'), at: 100 }] } as const
+
+  it('is written as the standard properties, a linear or a radial gradient with its size, place and repeat', () => {
+    const result = compileStyles(withDeclarations({
+      'mask-image': fade,
+      'mask-size': { kind: 'list', items: [{ kind: 'length', value: 100, unit: '%' }, px(200)] },
+      'mask-position': { kind: 'list', items: [keyword('center'), keyword('top')] },
+      'mask-repeat': keyword('no-repeat')
+    }))
+    expect(result.ok && result.css).toContain('{mask-image:linear-gradient(180deg,#000,#0000 100%);mask-size:100% 200px;mask-position:center top;mask-repeat:no-repeat}')
+    expect(result.ok && result.css).not.toContain('-webkit-mask')
+    const radial = compileStyles(withDeclarations({ 'mask-image': glow }))
+    expect(radial.ok && radial.css).toContain('{mask-image:radial-gradient(circle closest-side at 30% 40%,var(--brand),#0000 100%)}')
+  })
+
+  it('takes none or a gradient whose colours are colours or colour variables, never an image or a url', () => {
+    for (const ok of [keyword('none'), fade, glow, { ...fade, repeating: true }] as StyleValue[]) expect(validateStyles(withDeclarations({ 'mask-image': ok })).ok, JSON.stringify(ok)).toBe(true)
+    for (const no of [
+      { kind: 'image', path: '/images/mask.svg' },
+      { kind: 'image', mediaId: '0b0e4f6a-1c2d-4e5f-8a9b-0c1d2e3f4a5b' },
+      { kind: 'image', url: 'data:image/svg+xml,<svg/>' },
+      keyword('url(data:image/svg+xml,x)'),
+      { kind: 'string', value: 'url(/a.svg)' },
+      { kind: 'gradient', angle: 90, stops: [{ color: ref('space-m') }, { color: hex('#000') }] },
+      { kind: 'list', items: [fade, fade] }
+    ] as StyleValue[]) expect(validateStyles(withDeclarations({ 'mask-image': no })).ok, JSON.stringify(no)).toBe(false)
+  })
+
+  it('takes the values its background twins take for size, place and repeat', () => {
+    for (const [mask, background] of [['mask-size', 'background-size'], ['mask-position', 'background-position'], ['mask-repeat', 'background-repeat']] as const) {
+      const { group: _mask, experimental: _experimental, ...own } = PROPERTIES[mask]!
+      const { group: _background, ...twin } = PROPERTIES[background]!
+      expect(own, mask).toEqual(twin)
+    }
+    expect(validateStyles(withDeclarations({ 'mask-size': { kind: 'list', items: [keyword('cover'), px(32)] } })).ok).toBe(false)
+    expect(validateStyles(withDeclarations({ 'mask-position': { kind: 'list', items: [keyword('top'), px(10)] } })).ok).toBe(false)
+  })
+
+  it('is its own group, after the effects, not inherited, and experimental', () => {
+    const names = Object.keys(PROPERTIES)
+    const masks = names.filter(name => PROPERTIES[name]!.group === 'mask')
+    expect(masks).toEqual(['mask-image', 'mask-size', 'mask-position', 'mask-repeat'])
+    expect(names.indexOf('mask-image')).toBe(names.indexOf('clip-path') + 1)
+    for (const name of masks) {
+      expect(PROPERTIES[name], name).toMatchObject({ experimental: true })
+      expect(PROPERTIES[name]!.css, name).toBeUndefined()
+      expect(INHERITED.has(name), name).toBe(false)
+    }
+  })
+})
+
 describe('values as CSS', () => {
   const css = (value: StyleValue, property = 'width') => valueCss(value, property, context)
 

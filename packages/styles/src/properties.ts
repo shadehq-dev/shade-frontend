@@ -78,7 +78,7 @@ export interface PropertySpec extends ValueSpec {
   experimental?: boolean
 }
 
-export type PropertyGroup = 'layout' | 'flex' | 'grid' | 'columns' | 'size' | 'spacing' | 'position' | 'scroll' | 'typography' | 'background' | 'border' | 'effects' | 'forms'
+export type PropertyGroup = 'layout' | 'flex' | 'grid' | 'columns' | 'size' | 'spacing' | 'position' | 'scroll' | 'typography' | 'background' | 'border' | 'effects' | 'mask' | 'forms'
 
 const LENGTH = ABSOLUTE_UNITS
 const LENGTH_PERCENT = [...ABSOLUTE_UNITS, '%'] as const
@@ -107,6 +107,10 @@ const size = (group: PropertyGroup, keywords: readonly string[] = [], min?: numb
 })
 const colorProperty = (group: PropertyGroup, keywords: readonly string[] = ['transparent', 'currentcolor']): PropertySpec => ({ group, keywords, color: true, vars: COLOR_VARS })
 const keywords = (group: PropertyGroup, list: readonly string[]): PropertySpec => ({ group, keywords: list })
+/** A background's or a mask's image size: a width and a height (`32px 32px`, a tile of a gradient, which has no size of its own), or one keyword. */
+const layerSize = (group: PropertyGroup): PropertySpec => ({ group, keywords: ['auto', 'cover', 'contain'], length: { units: LENGTH_PERCENT, min: 0 }, calc: true, list: { max: 2, separator: ' ', alone: ['cover', 'contain'] } })
+const layerPosition = (group: PropertyGroup): PropertySpec => ({ group, keywords: POSITION_KEYWORDS, length: { units: LENGTH_PERCENT }, calc: true, list: { max: 2, separator: ' ' }, position: true })
+const layerRepeat = (group: PropertyGroup): PropertySpec => keywords(group, ['repeat', 'no-repeat', 'repeat-x', 'repeat-y', 'space', 'round'])
 
 const SIDES = ['top', 'right', 'bottom', 'left'] as const
 const CORNERS = ['top-left', 'top-right', 'bottom-right', 'bottom-left'] as const
@@ -201,10 +205,9 @@ export const PROPERTIES: Readonly<Record<string, PropertySpec>> = Object.freeze(
   // Background
   'background-color': colorProperty('background'),
   'background-image': { group: 'background', keywords: ['none'], image: true, gradient: true },
-  // A width and a height (`32px 32px`, a tile of a gradient, which has no size of its own), or one keyword.
-  'background-size': { group: 'background', keywords: ['auto', 'cover', 'contain'], length: { units: LENGTH_PERCENT, min: 0 }, calc: true, list: { max: 2, separator: ' ', alone: ['cover', 'contain'] } },
-  'background-position': { group: 'background', keywords: POSITION_KEYWORDS, length: { units: LENGTH_PERCENT }, calc: true, list: { max: 2, separator: ' ' }, position: true },
-  'background-repeat': keywords('background', ['repeat', 'no-repeat', 'repeat-x', 'repeat-y', 'space', 'round']),
+  'background-size': layerSize('background'),
+  'background-position': layerPosition('background'),
+  'background-repeat': layerRepeat('background'),
   // Border
   ...each(SIDES, side => [`border-${side}-width`, { group: 'border', keywords: ['thin', 'medium', 'thick'], length: { units: LENGTH, min: 0, max: 1000 }, vars: SIZE_VARS }]),
   ...each(SIDES, side => [`border-${side}-style`, keywords('border', BORDER_STYLES)]),
@@ -234,6 +237,12 @@ export const PROPERTIES: Readonly<Record<string, PropertySpec>> = Object.freeze(
   'backdrop-filter': { group: 'effects', keywords: ['none'], filter: true },
   'mix-blend-mode': keywords('effects', BLEND_MODES),
   'clip-path': { group: 'effects', keywords: ['none'], clip: true },
+  // Mask (experimental): a gradient whose transparent parts hide the element, sized, placed and repeated as a
+  // background's image is. Written as the standard properties, which every current browser takes.
+  'mask-image': { group: 'mask', keywords: ['none'], gradient: true, experimental: true },
+  'mask-size': { ...layerSize('mask'), experimental: true },
+  'mask-position': { ...layerPosition('mask'), experimental: true },
+  'mask-repeat': { ...layerRepeat('mask'), experimental: true },
   'transition-property': { group: 'effects', keywords: ['none', 'all', 'opacity', 'color', 'background-color', 'border-color', 'box-shadow', 'translate', 'scale', 'rotate', 'outline-color'], list: { max: 6, separator: ',' } },
   'transition-duration': { group: 'effects', time: true },
   'transition-timing-function': keywords('effects', ['ease', 'ease-in', 'ease-out', 'ease-in-out', 'linear']),

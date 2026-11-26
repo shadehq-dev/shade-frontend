@@ -43,7 +43,7 @@ describe('the report', () => {
       'aria-hidden-focus', 'control-keyboard', 'duplicate-id', 'id-reference', 'contrast', 'text-outline-thin', 'focus-removed'
     ])
     // Stricter than WCAG: shown, never blocking.
-    for (const rule of ['heading-one', 'heading-order', 'nav-label', 'main-one', 'nesting', 'summary-first', 'legend-first', 'caption-first', 'contrast-unresolved', 'contrast-unknown', 'focus-style'] as const) {
+    for (const rule of ['heading-one', 'heading-order', 'nav-label', 'main-one', 'nesting', 'summary-first', 'legend-first', 'caption-first', 'contrast-unresolved', 'contrast-unknown', 'text-masked', 'focus-style'] as const) {
       expect(RULES[rule].severity, rule).toBe('warning')
     }
     // Two h1s, a skipped level and two unlabelled navs publish, with warnings.
