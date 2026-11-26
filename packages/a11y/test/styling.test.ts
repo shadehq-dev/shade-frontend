@@ -645,6 +645,79 @@ describe('text under a mask', () => {
   })
 })
 
+describe('what the contrast reports say, by state, breakpoint and container', () => {
+  const plain = style('plain', [{ declarations: { 'background-color': hex('#ffffff'), 'color': hex('#000000') } }])
+  const hairline = { 'color': keyword('transparent'), 'text-stroke-width': px(1), 'text-stroke-color': hex('#111111') } satisfies Declarations
+  const fade = { 'mask-image': { kind: 'gradient', angle: 180, stops: [{ color: hex('#000') }, { color: hex('#0000') }] } } satisfies Declarations
+  const grid = { id: 'grid', name: 'Grid', container: 'inline-size', rules: [] } satisfies StyleClass
+  const containers = { containers: [{ id: 'narrow', container: 'grid', maxWidth: 400 }] }
+  const page = (...children: TreeNode[]) => inMain(el('div', {}, children, { classes: ['plain'] }))
+  /** Where each kind of finding is first made, and the words and fields that say so. */
+  const places: { name: string, rules: (declarations: Declarations) => StyleClass['rules'], holder: (id: string) => TreeNode, extra?: Partial<StyleSheet>, words: string, fields: Record<string, string> }[] = [
+    { name: 'its own styles', rules: declarations => [{ declarations }], holder: id => p('Words', ['x'], id), words: ' in light mode', fields: {} },
+    { name: 'hover', rules: declarations => [{ declarations: {} }, { state: 'hover', declarations }], holder: id => p('Words', ['x'], id), words: ' in light mode on hover', fields: { state: 'hover' } },
+    { name: 'keyboard focus', rules: declarations => [{ declarations: {} }, { state: 'focus-visible', declarations: { ...declarations, 'outline-style': keyword('solid') } }], holder: id => el('p', {}, [el('a', { href: '/x' }, [txt('Words', id)], { classes: ['x'] })]), words: ' in light mode on keyboard focus', fields: { state: 'focus-visible' } },
+    { name: 'checked', rules: declarations => [{ declarations: {} }, { state: 'checked', declarations }], holder: id => el('label', {}, [el('input', { type: 'radio', name: 'a' }, []), el('span', {}, [txt('Words', id)])], { classes: ['x'] }), words: ' in light mode when checked', fields: { state: 'checked' } },
+    { name: 'a breakpoint', rules: declarations => [{ declarations: {} }, { breakpoint: 'mobile', declarations }], holder: id => p('Words', ['x'], id), words: ' in light mode at the Mobile breakpoint', fields: { breakpoint: 'mobile' } },
+    { name: 'a container query', rules: declarations => [{ declarations: {} }, { container: 'narrow', declarations }], holder: id => el('div', {}, [p('Words', ['x'], id)], { classes: ['grid'] }), extra: containers, words: ' in light mode under the container query narrow', fields: { container: 'narrow' } }
+  ]
+
+  it.each(places)('says where an outline is too thin: $name', ({ rules, holder, extra, words, fields }) => {
+    const report = checkPage({ page: page(holder('words')), styles: site([plain, grid, style('x', rules(hairline))], extra) })
+    expect(issuesOf(report, 'text-outline-thin').map(({ nodeId, message, mode, breakpoint, container, state }) => ({ nodeId, message, mode, breakpoint, container, state }))).toEqual([{
+      nodeId: 'words',
+      message: `The text "Words" has a transparent fill and an outline of 1px${words}, too thin to read: give it an outline of at least 2px or a fill, or, when it is decoration, hide it from screen readers (aria-hidden) and show its words in a text elsewhere on the page`,
+      mode: 'light',
+      breakpoint: undefined,
+      container: undefined,
+      state: undefined,
+      ...fields
+    }])
+  })
+
+  it.each(places)('says where a mask may hide a text: $name', ({ rules, holder, extra, words, fields }) => {
+    const report = checkPage({ page: page(holder('words')), styles: site([plain, grid, style('x', rules(fade))], extra) })
+    expect(issuesOf(report, 'text-masked').map(({ nodeId, message, mode, breakpoint, container, state }) => ({ nodeId, message, mode, breakpoint, container, state }))).toEqual([{
+      nodeId: 'words',
+      message: `The text "Words" is under a mask whose gradient turns transparent${words}, which may hide it: check by hand that it shows, or, when it is decoration, hide it from screen readers (aria-hidden)`,
+      mode: 'light',
+      breakpoint: undefined,
+      container: undefined,
+      state: undefined,
+      ...fields
+    }])
+  })
+
+  it('names no mode where the styles have one', () => {
+    const oneMode: Partial<StyleSheet> = { variables: [{ id: 'colors', modes: ['light'], variables: [] }] }
+    const report = checkPage({ page: page(p('Words', ['x'], 'thin'), p('Faded', ['y'], 'faded')), styles: site([plain, style('x', [{ declarations: hairline }]), style('y', [{ declarations: fade }])], oneMode) })
+    expect(issuesOf(report, 'text-outline-thin')[0]!.message).toContain('outline of 1px, too thin')
+    expect(issuesOf(report, 'text-masked')[0]!.message).toContain('turns transparent, which may hide it')
+  })
+
+  it('names an input by its type and its text, or by its type alone', () => {
+    const pale = style('pale', [{ declarations: { color: hex('#eeeeee') } }])
+    const report = checkPage({ page: page(el('form', {}, [
+      el('label', {}, [txt('Search'), el('input', { name: 'q', value: entry('query') }, undefined, { id: 'bound', classes: ['pale'] })]),
+      el('label', {}, [txt('Blank'), el('input', { name: 'b', value: '  ' }, undefined, { id: 'blank', classes: ['pale'] })]),
+      el('input', { type: 'button' }, undefined, { id: 'no-value', classes: ['pale'] }),
+      el('label', {}, [txt('Outlined'), el('input', { type: 'search', name: 's', value: 'Ada' }, undefined, { id: 'outlined', classes: ['x'] })]),
+      el('input', { type: 'submit' }, undefined, { id: 'faded', classes: ['y'] })
+    ])), styles: site([plain, pale, style('x', [{ declarations: hairline }]), style('y', [{ declarations: fade }])]) })
+    expect(issuesOf(report, 'contrast').map(issue => [issue.nodeId, issue.message.slice(0, issue.message.indexOf(' has '))])).toEqual([
+      ['bound', 'The text of this <input type="text">'],
+      ['bound', 'The text of this <input type="text">']
+    ])
+    expect(issuesOf(report, 'text-outline-thin').map(issue => [issue.nodeId, issue.message.slice(0, issue.message.indexOf(' has '))])).toEqual([['outlined', 'The text "Ada" of this <input type="search">']])
+    expect(issuesOf(report, 'text-masked').map(issue => [issue.nodeId, issue.message.slice(0, issue.message.indexOf(' is under '))])).toEqual([['faded', 'The text "Submit" of this <input type="submit">']])
+  })
+
+  it('names a text it can\'t read by its kind', () => {
+    const report = checkPage({ page: page(el('p', {}, [txt(entry('title'), 'bound')], { classes: ['pale'] })), styles: site([plain, style('pale', [{ declarations: { color: hex('#eeeeee') } }])]) })
+    expect(issuesOf(report, 'contrast').map(issue => issue.message.slice(0, issue.message.indexOf(' has ')))).toEqual(['This text', 'This text'])
+  })
+})
+
 describe('visitors\' settings and feature tests', () => {
   const grey = hex('#dddddd')
 
