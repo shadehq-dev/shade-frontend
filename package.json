@@ -20,6 +20,7 @@
     "test:starters": "node scripts/locked.mjs node scripts/starters.mjs",
     "test:e2e": "pnpm --filter @shadestack/frontend-e2e e2e",
     "release:packages": "node scripts/release-packages.mjs",
+    "release:gates": "node scripts/release-gates.mjs",
     "security:scan": "node scripts/security-scan.mjs"
   },
   "devDependencies": {

@@ -72,6 +72,19 @@ describe('the release script\'s helpers kept in SHADE', () => {
   })
 })
 
+describe('the release gates\' runner and licence rules kept in SHADE', () => {
+  // The gates themselves and the report's title differ on purpose; the runner, the licence rules and the list of
+  // allowed licences are the same.
+  const SHARED = ['root', 'readJson', 'LICENCE_REVIEW', 'ALLOWED_LICENCES', 'escape', 'licenceAllowed', 'judgeLicences', 'installRoot', 'passed',
+    'verdict', 'notRun', 'exited', 'node', 'chooseGates', 'runGates']
+
+  it('are written the same in both scripts', ({ skip }) => {
+    const shade = checkout('../shade')
+    if (!shade) return skip('SHADE is not checked out next to the frontend kit')
+    expect(differences(resolve(root, 'scripts/release-gates.mjs'), resolve(shade, 'scripts/release-gates.mjs'), SHARED)).toEqual([])
+  })
+})
+
 describe('the scripts kept byte for byte in SHADE', () => {
   const FILES = ['e2e-lock.mjs', 'e2e-lock.d.mts', 'import-extensions.mjs', 'locked.mjs', 'locked.d.mts', 'test-workers.mjs', 'test-workers.d.mts', 'pnpm.mjs', 'pnpm.d.mts']
 
