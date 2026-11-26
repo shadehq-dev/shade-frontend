@@ -64,7 +64,7 @@ describe('the schema versions', () => {
   })
 })
 
-describe('the migration from version 1 to 2 (decision 0014)', () => {
+describe('the migration from version 1 to 2 (decision 0015)', () => {
   it('parses every { expr } placeholder into the AST, in every place a version 1 tree has one', () => {
     const result = migrateTree(structuredClone(v1))
     expect(result).toMatchObject({ ok: true, from: 1, applied: [MIGRATIONS[0]] })

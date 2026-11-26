@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { commandsOf, E2E_SPECS, FRAMEWORKS, lineOf, matrix, minimumReleaseAge, nextMajorVersion, olderMajorVersions, type RegistryDocument } from '../../scripts/framework-matrix.mjs'
 
 /*
- * The framework matrix (decision 0009 point 7; `pnpm test:frameworks`): which version a line installs and what it runs.
+ * The framework matrix (decision 0012 point 7; `pnpm test:frameworks`): which version a line installs and what it runs.
  * Installing another framework version is for CI only; here the registry is a document given to it.
  */
 

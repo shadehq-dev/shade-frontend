@@ -1,4 +1,4 @@
-// The framework adapters against their framework's current major and its next one (decision 0009 point 7):
+// The framework adapters against their framework's current major and its next one (decision 0012 point 7):
 //
 //   pnpm test:frameworks list                                   → the lines to run, as JSON (CI's matrix)
 //   pnpm test:frameworks <next|nuxt|sveltekit> [current|next|<version>] [--e2e]

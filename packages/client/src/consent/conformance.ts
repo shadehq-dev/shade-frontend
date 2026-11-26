@@ -2,7 +2,7 @@ import type { PublishedConsentCategory, PublishedSiteWords } from '@shadestack/c
 import { consentBannerHtml, consentSettingsLinkHtml, CONSENT_ROOT_CLASS } from './banner.ts'
 
 /*
- * The consent banner's conformance fixture (decision 0018 point 6): the categories and words every framework's
+ * The consent banner's conformance fixture (decision 0017 point 6): the categories and words every framework's
  * `ConsentBanner` and `ConsentSettingsLink` are rendered with in their tests, and the HTML each must give, compared
  * after `normalizeHtml` (`@shadestack/render/conformance`). Two categories, one with every field and characters that
  * must be escaped, so a wrapper that writes the markup in another way fails.

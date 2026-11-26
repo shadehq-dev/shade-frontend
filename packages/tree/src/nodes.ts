@@ -7,7 +7,7 @@ import { isVoid } from './html.ts'
 import { EntryLink, ImageLiteral, SourceLiteral, Translated, valueOf, type JsonValue, type Value } from './values.ts'
 
 /*
- * The node tree (decision 0014): a page, a layout part or a component's own tree is a list of nodes, each with an id
+ * The node tree (decision 0015): a page, a layout part or a component's own tree is a list of nodes, each with an id
  * unique in its tree. Eight node types; the first seven match what a developer writes in code one to one:
  *
  * | Node        | Is                                               | In code                           |
@@ -33,7 +33,7 @@ import { EntryLink, ImageLiteral, SourceLiteral, Translated, valueOf, type JsonV
 /**
  * The tree format's version. Each change to the format raises it and comes with a migration (`migrations.ts`).
  * - 1: the first format, with expressions as `{ expr }` placeholders;
- * - 2: expressions are `@shadestack/expressions`' AST (decision 0014); elements inside client islands answer events with
+ * - 2: expressions are `@shadestack/expressions`' AST (decision 0015); elements inside client islands answer events with
  *   actions (`events`); a list state may say what its items are (`items`).
  */
 export const SCHEMA_VERSION = 2
@@ -51,7 +51,7 @@ export type AttributeLiteral = string | number | boolean | ImageLiteral | EntryL
  * What an editor without the right to change them may not change on a node (editor plan rule 4 and C6). Stored with
  * the node so a lock moves, copies and versions with it. Only the shape is checked here (`validateTree` also checks
  * that each locked field exists on the node's type); who may set, lift or ignore a lock, and the check against the
- * stored version when a tree is saved, are `rights.ts`'s (C6, decision 0022).
+ * stored version when a tree is saved, are `rights.ts`'s (C6, decision website:0003).
  * - `structure`: the node stays where it is, with its child lists as they are: it can't be moved, removed or
  *   duplicated, and nothing is added to, moved in or removed from its lists (a locked section of a page);
  * - `properties`: its own fields, by the dotted names `diffTrees` reports changes with: `tag`, `attributes.href` (or
@@ -123,7 +123,7 @@ export interface IfNode {
  * each item's nodes when the list changes. `empty` shows when there are no items.
  *
  * `source` is either a data source with its parameters, written in the tree (`{ kind: 'literal', value: { source:
- * 'collection:posts', parameters } }`: the renderer fetches its items on the server, decision 0005), or a binding
+ * 'collection:posts', parameters } }`: the renderer fetches its items on the server, decision 0008), or a binding
  * whose expression gives a list (`entry.products`) or a source (`props.feed`, a component's `source` property: its
  * items, fetched the same way). Either way an item is one of the source's or the list's items.
  */
@@ -195,7 +195,7 @@ export interface RouteRef {
 
 /**
  * A part of the page that is not static:
- * - `server`: rendered on the server for each visitor, with their session (personal content, decision 0017); the rest
+ * - `server`: rendered on the server for each visitor, with their session (personal content, decision 0016); the rest
  *   of the page stays static, and a placeholder shows meanwhile. Only inside a server island may bindings read
  *   `visitor`;
  * - `client`: rendered with the page and hydrated in the browser, holding `state`, which only bindings inside it may

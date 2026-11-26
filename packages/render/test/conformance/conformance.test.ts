@@ -7,12 +7,12 @@ import { deferredIslands } from '../../src/defer.ts'
 import { toHtml } from '../../src/html.ts'
 import { openServerIsland, sealServerIslands } from '../../src/seal.ts'
 
-/** The suite's code component `badge` (decision 0021), as the core writes it. */
+/** The suite's code component `badge` (decision website:0002), as the core writes it. */
 const code: HtmlOptions['code'] = (node, html) => node.name === 'badge'
   ? `<div${attributesHtml({ 'class': 'badge', 'data-tone': String(node.props.tone ?? '') })}><strong>${escapeText(String(node.props.label ?? ''))}</strong>${html(node.slots.children ?? [])}</div>`
   : ''
 
-describe('the conformance suite: the core (decision 0017)', () => {
+describe('the conformance suite: the core (decision 0016)', () => {
   for (const fixture of FIXTURES) {
     it(`${fixture.name}: ${fixture.checks}`, () => {
       expect(pageHtml(fixtureResult(fixture), { code })).toBe(fixture.html)
@@ -40,7 +40,7 @@ describe('the conformance suite: the core (decision 0017)', () => {
   })
 })
 
-describe('the conformance suite: deferred server islands, the core (decision 0017)', () => {
+describe('the conformance suite: deferred server islands, the core (decision 0016)', () => {
   for (const fixture of DEFERRED_FIXTURES) {
     it(`${fixture.name}: ${fixture.checks}`, async () => {
       const result = await sealServerIslands(resolvePage(fixture.input), CONFORMANCE_ISLAND_SECRET)

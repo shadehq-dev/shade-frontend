@@ -108,7 +108,7 @@ export function mergeInteractions(...given: unknown[]): unknown {
 export interface PageRenderOptions {
   /** A tree to render instead of the page's own: the editor's unsaved one on the canvas. */
   tree?: unknown
-  /** Marks every element with its node and local style key, for the editor's canvas (decision 0021). */
+  /** Marks every element with its node and local style key, for the editor's canvas (decision website:0002). */
   edit?: boolean
   /**
    * For a page built ahead of time: its per-visitor parts (server islands) are left to render per request, for
@@ -153,7 +153,7 @@ export function renderInputFor(page: PublishedPage, data: { site: PublishedSiteD
     interactionNodes: nodesWithInteractions(page.interactions),
     entry: page.entry as Record<string, PlainValue>,
     site: { name: settings.siteName, url: settings.siteUrl },
-    // The consent categories of the plugins that are on: an embed (`shade:embed`) names one (decision 0018 point 6).
+    // The consent categories of the plugins that are on: an embed (`shade:embed`) names one (decision 0017 point 6).
     consent: data.site.consent,
     // The words SHADE's widgets say of their own, in the page's language (batch ES2b).
     words: data.site.words,

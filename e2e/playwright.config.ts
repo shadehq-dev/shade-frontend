@@ -2,8 +2,8 @@ import { defineConfig, devices } from '@playwright/test'
 
 /**
  * The kit's browser tests: the four renderers' pages, their hydration, islands, previews and interactions in a real
- * browser (decision 0017). No SHADE instance and no server: each spec serves its page from the test (`page.route`).
- * The specs that need SHADE's test instance are in SHADE's `e2e/`, run from the SHADE workspace (decision 0020 point
+ * browser (decision 0016). No SHADE instance and no server: each spec serves its page from the test (`page.route`).
+ * The specs that need SHADE's test instance are in SHADE's `e2e/`, run from the SHADE workspace (decision 0005 point
  * 5.6), except the use-case starters' own: `starters/`, with `starters.config.ts` (`pnpm test:e2e:starters`). Run from
  * the root: `pnpm test:e2e [<spec>]`.
  */

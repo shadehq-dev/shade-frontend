@@ -208,7 +208,7 @@ function embedSource(call: WidgetCall): { key: string, url: string, origin: stri
 
 function resolveEmbed(call: WidgetCall): TemplateNode[] {
   const { r, values, nodeMarks, noWords } = call
-  // An outside frame behind the visitor's consent (decision 0018 point 6): its category's, from one of its hosts,
+  // An outside frame behind the visitor's consent (decision 0017 point 6): its category's, from one of its hosts,
   // fixed when it renders; never in a client island, whose view the browser renders.
   if (refusedInClient(call, 'An embed can\'t stand in an interactive part')) return []
   reportLiveProps(call, 'An embed\'s properties are fixed when it renders')

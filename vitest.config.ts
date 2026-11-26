@@ -3,7 +3,7 @@ import { testWorkers } from './scripts/test-workers.mjs'
 
 // Tests live in a `test/` folder per package root, mirroring the source path (engineering-principles.md): a package's
 // in `packages/<name>/test/`, the repository's own scripts' in `test/scripts/`. None needs a database, Redis or Docker
-// (decision 0020 point 5.6).
+// (decision 0016 point 12.6).
 const INCLUDE = ['packages/*/test/**/*.test.ts', 'packages/*/test/**/*.test.tsx', 'test/**/*.test.ts']
 // The SvelteKit package's tests need Svelte's compiler, the Astro components' tests Astro's: their own projects below.
 const EXCLUDE = ['packages/sveltekit/**', 'packages/astro/test/blocks/**', 'packages/astro/test/tree/**', 'packages/astro/test/site/Image.test.ts', 'packages/astro/test/site/consent.test.ts', '**/node_modules/**', '**/.data/**']

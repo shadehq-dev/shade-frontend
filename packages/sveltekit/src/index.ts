@@ -3,8 +3,8 @@ import { cacheHeaders, type RenderResult } from '@shadestack/render'
 import { keep } from './no-store.ts'
 
 /**
- * `@shadestack/sveltekit`: SHADE for a SvelteKit site (decision 0017).
- * - `ShadeTree`: a page of the new website editor, resolved by `@shadestack/render`'s `resolvePage` (decision 0017), with
+ * `@shadestack/sveltekit`: SHADE for a SvelteKit site (decision 0016).
+ * - `ShadeTree`: a page of the new website editor, resolved by `@shadestack/render`'s `resolvePage` (decision 0016), with
  *   its client islands hydrated by Svelte; `ShadeHead` writes its `headData` in `<svelte:head>`;
  *   `shadeNoStore(result, setHeaders)` in the `load` function for a page that is the visitor's own.
  * - `shadeFromEnv(env)` (pass `$env/dynamic/private`) and `findPage()` for a catch-all route (`[...slug]`).
@@ -13,7 +13,7 @@ import { keep } from './no-store.ts'
  * - The preview route: `readPreview` in its `load`, and `shadePreviewHandle(env)` (`@shadestack/sveltekit/preview`, on
  *   the server only) in `src/hooks.server.ts` for its headers and policy. SvelteKit has no revalidation of its own: SHADE's build hook rebuilds a prerendered site (the host's
  *   deploy hook).
- * - `ConsentBanner` and `ConsentSettingsLink`: the consent banner (decision 0018 point 6) and the footer's link to it;
+ * - `ConsentBanner` and `ConsentSettingsLink`: the consent banner (decision 0017 point 6) and the footer's link to it;
  *   import `@shadestack/client/consent.css` once.
  * - The read client's own API (`createShadeClient`, `ShadeApiError` and the types of what it answers). The rest of
  *   `@shadestack/client` (`createSiteClient`, `slugOfSegments`, the theme as CSS and the rest) comes from `@shadestack/client`

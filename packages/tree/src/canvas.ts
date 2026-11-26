@@ -2,7 +2,7 @@ import * as z from 'zod'
 import { NodeId } from './names.ts'
 
 /*
- * The canvas protocol (decision 0021): `postMessage` between the website editor in the admin and the frontend's edit
+ * The canvas protocol (decision website:0002): `postMessage` between the website editor in the admin and the frontend's edit
  * route in its iframe. The admin owns the tree: it sends the whole draft once (`tree`), then each change as tree operations
  * (`patch`) on the revision the canvas has; the canvas applies them to its copy, has the frontend's server render it
  * in edit mode, and swaps in what changed. Nodes are addressed by id, with the component instances around them when

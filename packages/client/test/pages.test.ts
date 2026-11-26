@@ -37,7 +37,7 @@ describe('findPage', () => {
 describe('createSiteClient', () => {
   const fetchOk = (body: unknown) => vi.fn(async () => new Response(JSON.stringify(body), { status: 200 }))
 
-  it('reads the pages, redirects, layout, preview and canvas under the website plugin prefix (decision 0013)', async () => {
+  it('reads the pages, redirects, layout, preview and canvas under the website plugin prefix (decision 0012)', async () => {
     const fetch = fetchOk([])
     const client = createSiteClient({ baseUrl: 'https://admin.test/', token: 't', fetch })
     await client.pages()

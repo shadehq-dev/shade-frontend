@@ -5,10 +5,10 @@ import { connectIsland, createIsland, type ResolvedClientIsland } from '@shadest
 import { reactProps, renderNode } from './nodes.tsx'
 
 /*
- * A client island (decision 0017) as a React client component: the island's state in `useSyncExternalStore`, its view
+ * A client island (decision 0016) as a React client component: the island's state in `useSyncExternalStore`, its view
  * rendered by React, its events caught on its wrapper and run by `@shadestack/render`'s islands' runtime, so a click
  * does exactly what it does with the other frameworks. Plugin routes are called with `callAccountRoute` (decision
- * 0011), a chunk of its own loaded on the first call. It loads only the islands' runtime (`@shadestack/render/island`), never the resolver or the tree's schemas.
+ * 0009), a chunk of its own loaded on the first call. It loads only the islands' runtime (`@shadestack/render/island`), never the resolver or the tree's schemas.
  *
  * The island is made from its data, and made again when the data changes (`router.refresh()` after a publish, the
  * next page of the same route): the old one stops listening, the new one starts.
@@ -30,7 +30,7 @@ export function ShadeWidgets(): ReactNode {
 }
 
 /**
- * Fills a static page's deferred server islands (decision 0017) from the site's island route, for the visitor, once
+ * Fills a static page's deferred server islands (decision 0016) from the site's island route, for the visitor, once
  * the page is mounted, and again when the page's sealed payloads change (`islands`, their fingerprint), under the
  * site's base path (`base`, Next's `basePath`). Renders nothing.
  */

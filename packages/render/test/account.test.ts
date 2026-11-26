@@ -3,7 +3,7 @@ import type { AccountStep } from '@shadestack/tree'
 import { accountLink, accountStep, forgetAccountLink, type AccountAnswer } from '../src/account.ts'
 
 /*
- * The account action's client (decision 0006, layout plan step 2): SHADE's own account routes on a fixed list, the
+ * The account action's client (decision 0010, layout plan step 2): SHADE's own account routes on a fixed list, the
  * visitor's cookie, each answer turned into a status, an email link's token read once and taken off the address bar.
  */
 

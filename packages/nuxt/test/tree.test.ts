@@ -22,7 +22,7 @@ vi.mock('@nuxt/kit', () => ({
 vi.mock('@shadestack/interactions/runtime', () => ({ bootPageInteractions: vi.fn(() => () => {}) }))
 vi.mock('#imports', () => ({ defineNuxtPlugin: (plugin: unknown) => plugin, useRuntimeConfig: () => ({ app: { baseURL: '/docs/' } }) }))
 
-/** The conformance suite's code component `badge` (decision 0021) in Vue. */
+/** The conformance suite's code component `badge` (decision website:0002) in Vue. */
 const Badge = defineComponent({
   props: { node: { type: Object as PropType<ResolvedCode>, required: true } },
   setup: (props, { slots }) => () => h('div', { 'class': 'badge', 'data-tone': String(props.node.props.tone ?? '') }, [h('strong', String(props.node.props.label ?? '')), slots.children?.()])
@@ -39,7 +39,7 @@ async function renderPage(result: Pick<RenderResult, 'nodes'> & Partial<Pick<Ren
 }
 
 // The module's island route (`runtime/server/island-route.ts`) is this handler on Nitro's `defineEventHandler`.
-describe('ShadeTree for Vue and Nuxt: the conformance suite, deferred server islands (decision 0017)', () => {
+describe('ShadeTree for Vue and Nuxt: the conformance suite, deferred server islands (decision 0016)', () => {
   for (const fixture of DEFERRED_FIXTURES) {
     it(`${fixture.name}: ${fixture.checks}`, async () => {
       // As the page's server route sends it: through JSON, which the sealed payloads survive.
@@ -51,7 +51,7 @@ describe('ShadeTree for Vue and Nuxt: the conformance suite, deferred server isl
     })
   }
 })
-describe('ShadeTree for Vue and Nuxt: the conformance suite (decision 0017)', () => {
+describe('ShadeTree for Vue and Nuxt: the conformance suite (decision 0016)', () => {
   for (const fixture of FIXTURES) {
     it(`${fixture.name}: ${fixture.checks}`, async () => {
       const { html, warnings } = await renderPage(fixtureResult(fixture))

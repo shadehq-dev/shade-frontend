@@ -353,7 +353,7 @@ describe('resolvePage: components', () => {
   })
 })
 
-describe('resolvePage: code components (decision 0021)', () => {
+describe('resolvePage: code components (decision website:0002)', () => {
   const hero = (extra: Record<string, unknown> = {}): TreeNode => ({ id: 'h', type: 'component', component: 'hero', props: { title: lit('Sky'), count: bound('entry.count') }, ...extra } as TreeNode)
 
   it('gives the frontend the node with its properties now, and its slots\' content resolved', () => {

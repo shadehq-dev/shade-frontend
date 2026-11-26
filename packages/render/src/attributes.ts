@@ -5,7 +5,7 @@ import { isBoundNameAllowed } from '@shadestack/tree/dom-names'
 /*
  * Attribute values as they are written: every value checked against its attribute's spec (`@shadestack/tree`'s
  * `html.ts`) whether it was written in the tree or given by an expression, on the server and in the browser alike.
- * URLs go through the expressions' runtime `url` with the attribute's own schemes (decision 0014: escaping alone never
+ * URLs go through the expressions' runtime `url` with the attribute's own schemes (decision 0015: escaping alone never
  * makes a URL safe); a link field's value or a media library image where a URL goes is resolved to its address first
  * and checked the same way. Media library images are resolved by the caller and their address checked again.
  *
@@ -155,7 +155,7 @@ function languageValue(value: unknown): string {
 }
 
 /**
- * Literal only, unless the spec is `bindable` (a form control's, decision 0014 as amended by E3a): then a binding's
+ * Literal only, unless the spec is `bindable` (a form control's, decision 0015 as amended by E3a): then a binding's
  * text must be key-shaped and never a DOM property's name, so it never shadows the form's own.
  */
 function nameValue(spec: AttributeSpec & { kind: 'name' }, value: unknown, literal: boolean): string {

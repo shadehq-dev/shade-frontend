@@ -415,7 +415,7 @@ describe('validateTree: component instances', () => {
     expect(codes([card({ title: bound('entry.title') })], { expressions: checker, components: lookup })).toEqual([])
   })
 
-  it('takes any JSON in the data property of a registered node type, as a literal only (decision 0014)', () => {
+  it('takes any JSON in the data property of a registered node type, as a literal only (decision 0015)', () => {
     expect(PROPERTY_TYPES).toContain('data')
     const block: ComponentInterface = { props: { items: { type: 'data' }, title: { type: 'data' } }, slots: { children: {} } }
     const blocks: ComponentLookup = name => name === 'faq' ? block : undefined

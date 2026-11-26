@@ -14,7 +14,7 @@ import { ShadeJsonLd, shadeMetadata, shadeNoStore, ShadeTree } from '../src/tree
 vi.mock('next/server', () => ({ connection: vi.fn(async () => {}) }))
 vi.mock('@shadestack/interactions/runtime', () => ({ bootPageInteractions: vi.fn(() => () => {}) }))
 
-/** The conformance suite's code component `badge` (decision 0021) in React. */
+/** The conformance suite's code component `badge` (decision website:0002) in React. */
 function Badge({ node, slots }: { node: ResolvedCode, slots: Record<string, ReactNode> }) {
   return (
     <div className="badge" data-tone={String(node.props.tone ?? '')}>
@@ -24,7 +24,7 @@ function Badge({ node, slots }: { node: ResolvedCode, slots: Record<string, Reac
   )
 }
 
-describe('ShadeTree for Next.js: the conformance suite (decision 0017)', () => {
+describe('ShadeTree for Next.js: the conformance suite (decision 0016)', () => {
   for (const fixture of FIXTURES) {
     it(`${fixture.name}: ${fixture.checks}`, () => {
       const html = renderToStaticMarkup(<ShadeTree result={fixtureResult(fixture)} code={{ badge: Badge }} />)
@@ -33,7 +33,7 @@ describe('ShadeTree for Next.js: the conformance suite (decision 0017)', () => {
   }
 })
 
-describe('ShadeTree for Next.js: the conformance suite, deferred server islands (decision 0017)', () => {
+describe('ShadeTree for Next.js: the conformance suite, deferred server islands (decision 0016)', () => {
   for (const fixture of DEFERRED_FIXTURES) {
     it(`${fixture.name}: ${fixture.checks}`, async () => {
       const result = await deferServerIslands(resolvePage(fixture.input), DEFERRED_ENV)

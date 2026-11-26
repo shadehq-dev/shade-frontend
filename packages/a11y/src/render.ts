@@ -3,7 +3,7 @@ import { DEFAULT_LIMITS, MAX_RENDERED_DEPTH, type ComponentEntry, type InstanceS
 import { quote, type Reporter } from './report.ts'
 
 /*
- * The page as it renders, for the rules to read (decision 0016). The checker reaches where Webflow's audit stops:
+ * The page as it renders, for the rules to read (decision 0015). The checker reaches where Webflow's audit stops:
  * - **inside components**: an instance is replaced by its component's tree, with the instance's slot content where
  *   the component's slots stand (or their fallback), its properties resolved where a binding reads `props.<name>`,
  *   and its classes on the component's top elements;
@@ -63,7 +63,7 @@ export interface RenderedElement extends RenderedBase {
   classes: readonly string[]
   /** Its local styles' keys (decision 0015): its own `[tree id, node id]`, with an instance's on a component's top elements. */
   local: readonly (readonly [string, string])[]
-  /** The events it answers (decision 0014: `click`, `keydown`…), inside a client island. */
+  /** The events it answers (decision 0015: `click`, `keydown`…), inside a client island. */
   events: readonly string[]
   children: RenderedNode[]
 }
@@ -377,7 +377,7 @@ function expandEmbed(state: Expansion, task: Task, node: EmbedNode): void {
 }
 
 /**
- * SHADE's accessible widgets (decision 0017) render their own markup and ARIA, which the renderer's tests hold; what
+ * SHADE's accessible widgets (decision 0016) render their own markup and ARIA, which the renderer's tests hold; what
  * the page puts in their slots is checked here, in their order. An icon is a name when labelled and nothing when not
  * (hidden from screen readers).
  */
@@ -460,7 +460,7 @@ function expandInstance(state: Expansion, task: Task, node: ComponentNode): void
   }
   if (scope.chain.length >= state.maxComponents) throw new TooLarge(`Components are nested more than ${state.maxComponents} deep here: use fewer components inside components`)
   if (entry.tree === null) return // its tree couldn't be read: reported once, where it was read
-  // A code component, variants and all, is its frontend's: the checker can't see into it (decision 0013: the
+  // A code component, variants and all, is its frontend's: the checker can't see into it (decision 0012: the
   // website's blocks, whose variants their renderers draw).
   if (!entry.tree) {
     const opaque: RenderedOpaque = { kind: 'opaque', what: 'code-component', ref, choices, parent, order: count(state) }

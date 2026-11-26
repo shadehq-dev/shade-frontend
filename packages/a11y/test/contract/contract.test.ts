@@ -7,7 +7,7 @@ import { interfaces } from '../testing/helpers.ts'
 import { textIn } from '../../src/text.ts'
 
 /*
- * The renderers' contract (decision 0016, B4): what the checker assumes a renderer renders, pinned as fixtures in
+ * The renderers' contract (decision 0015, B4): what the checker assumes a renderer renders, pinned as fixtures in
  * `@shadestack/render`'s `conformance/renderer-contract.json`. This test renders each case with the checker's own
  * expansion and compares the HTML; render's conformance suite holds every renderer to the same cases (render is only
  * the test's: the checker doesn't depend on it).

@@ -2,7 +2,7 @@ import type { RenderIssue } from './resolve.ts'
 
 /*
  * What a render left out and why (`RenderResult.issues`, review rendering 16), told to whoever runs the site: every
- * renderer's `ShadeTree` reports them on the server. An issue holds no data values (decision 0019), only where it is
+ * renderer's `ShadeTree` reports them on the server. An issue holds no data values (decision 0018), only where it is
  * and why. No imports: the islands' entry exports it with the rest.
  */
 

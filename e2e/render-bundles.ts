@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 /*
- * The four renderers' pages built for a real browser (decision 0017): each framework's own server rendering and its
+ * The four renderers' pages built for a real browser (decision 0016): each framework's own server rendering and its
  * own hydration of the same resolved page, bundled from the packages' sources with esbuild (this folder's own, as in
  * SHADE's API), and React, Vue and Svelte the framework packages' own.
  * Svelte components are compiled with the Svelte package's compiler, for the browser in development mode, so each framework reports

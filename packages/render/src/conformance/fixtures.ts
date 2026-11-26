@@ -7,14 +7,14 @@ import { bound, el, ex, lit, text, tree } from '../test-helpers.ts'
 import contract from './renderer-contract.json' with { type: 'json' }
 
 /*
- * The conformance suite's fixtures (decision 0017): trees with the HTML every renderer must give for them, the core's
+ * The conformance suite's fixtures (decision 0016): trees with the HTML every renderer must give for them, the core's
  * `pageHtml` and the four frameworks' alike (after `normalizeHtml`). It replaces frontend plan step 10's block parity
  * test for the node tree. Each fixture says what it holds to; XSS and URL fixtures are among them, so a renderer that
  * lets a script, an event handler or a script URL through fails here, whatever its own tests say.
  */
 
 /**
- * The suite's code component (decision 0021), which each renderer's test gives in its own framework: `badge` writes
+ * The suite's code component (decision website:0002), which each renderer's test gives in its own framework: `badge` writes
  * `<div class="badge" data-tone="{props.tone}"><strong>{props.label}</strong>{slot children}</div>`. A code
  * component the frontend doesn't have (`gone`) renders nothing.
  */
@@ -303,7 +303,7 @@ export const FIXTURES: readonly Fixture[] = [
   },
   {
     name: 'consent embed',
-    checks: 'An outside frame behind its consent category (decision 0018 point 6): its title, the host it loads from, the provider\'s privacy statement and the two buttons, with the frame\'s address and title in data attributes and its shape as a class; an address outside the category\'s hosts, or a category no plugin has, renders nothing.',
+    checks: 'An outside frame behind its consent category (decision 0017 point 6): its title, the host it loads from, the provider\'s privacy statement and the two buttons, with the frame\'s address and title in data attributes and its shape as a class; an address outside the category\'s hosts, or a category no plugin has, renders nothing.',
     input: page([
       widget('v', 'shade:embed', { category: lit('videos.youtube'), url: lit({ en: 'https://www.youtube-nocookie.com/embed/abc?start=5&a="b"' }), title: lit({ en: 'Our <shop> in 2 minutes' }), ratio: lit('4:3') }),
       widget('x', 'shade:embed', { category: lit('videos.youtube'), url: lit({ en: 'https://evil.example.org/embed/abc' }), title: lit({ en: 'Elsewhere' }) }),
@@ -370,13 +370,13 @@ export const FIXTURES: readonly Fixture[] = [
     }),
     html: `<p>Hi</p><shade-icon>${MAIL}</shade-icon>`
   },
-  // What the accessibility checker assumes a renderer renders (decision 0016, its B4 contract; review rendering 10): each
+  // What the accessibility checker assumes a renderer renders (decision 0015, its B4 contract; review rendering 10): each
   // renderer is held to it here. Not the layout's `main`, which wraps a page in the site's layout, not in a renderer.
   ...contractFixtures()
 ]
 
 /**
- * A static page's deferred server islands (decision 0017), for Next, Nuxt and SvelteKit (Astro's are `server:defer`'s):
+ * A static page's deferred server islands (decision 0016), for Next, Nuxt and SvelteKit (Astro's are `server:defer`'s):
  * resolve `input` (it asks for `serverIslands: 'defer'`), seal it with `sealServerIslands(result,
  * CONFORMANCE_ISLAND_SECRET)` and render it: after `withoutTokens` and `normalizeHtml`, the page is `html` (each
  * placeholder's sealed payload written as `…`). Then the island route, given each placeholder's payload in turn
@@ -430,7 +430,7 @@ function contractFixtures(): Fixture[] {
   // contract, held to it by the checker's tests.
   return (contract.cases as unknown as ContractCase[]).filter(item => !item.main).map(item => ({
     name: `accessibility contract: ${item.name}`,
-    checks: 'What the accessibility checker assumes a renderer renders of components, slots and their classes (decision 0016).',
+    checks: 'What the accessibility checker assumes a renderer renders of components, slots and their classes (decision 0015).',
     input: page(item.page, {
       components: Object.fromEntries(Object.entries(item.components).map(([name, nodes]) => [name, {
         tree: tree(...nodes),

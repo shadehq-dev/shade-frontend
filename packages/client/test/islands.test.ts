@@ -9,7 +9,7 @@ const fixture = DEFERRED_FIXTURES[0]!
 const sealed = () => deferServerIslands(resolvePage(fixture.input), DEFERRED_ENV)
 const options = { secret: DEFERRED_ENV.SHADE_ISLAND_SECRET, accountApi: { SHADE_API_URL: DEFERRED_ENV.SHADE_API_URL } }
 
-describe('the island route (decision 0017)', () => {
+describe('the island route (decision 0016)', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()

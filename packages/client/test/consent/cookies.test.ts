@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cookiesToExpire, expiringAssignments } from '../../src/consent/cookies.ts'
 
-describe('the cookies withdrawn consent expires (decision 0018 point 6)', () => {
+describe('the cookies withdrawn consent expires (decision 0017 point 6)', () => {
   const page = 'shade_vid=1; vid_a=2; vid_b=3; other=4; session=5'
 
   it('takes the site\'s own declared cookies by exact name or prefix, and never an outside party\'s', () => {

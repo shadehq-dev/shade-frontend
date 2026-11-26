@@ -63,7 +63,7 @@ export const TOP: Place = { content: 'flow', parentTag: null, grandparentTag: nu
 export interface Problem {
   code: 'tag' | 'nesting' | 'interactive' | 'slot' | 'island' | 'component' | 'embed' | 'event'
   message: string
-  /** The message's translation key (decision 0004 point 19), for the admin; absent for a message with a value in it. */
+  /** The message's translation key (decision 0003 point 19), for the admin; absent for a message with a value in it. */
   key?: string
 }
 
@@ -160,7 +160,7 @@ function elementPlacement(place: Place, node: TreeNode & { type: 'element' }): P
   if (place.noInteractive && isInteractive(node)) {
     return { code: 'interactive', message: `${what} is interactive and cannot be inside ${place.noInteractive}: no interactive element inside another` }
   }
-  // Events run in the browser, on a client island's state: nowhere else (decision 0014).
+  // Events run in the browser, on a client island's state: nowhere else (decision 0015).
   if (node.events?.length) {
     if (place.island !== 'client') return { code: 'event', message: `${what} answers events, which run only inside a client island` }
     for (const handler of node.events) {

@@ -8,7 +8,7 @@ import { bound, el, text, tree } from '../../packages/render/src/test-helpers.ts
 import { answerServerIsland, deferServerIslands } from '../../packages/client/src/islands.ts'
 
 /*
- * A static page's deferred server islands in a real browser (decision 0017), for Next, Nuxt and SvelteKit: each
+ * A static page's deferred server islands in a real browser (decision 0016), for Next, Nuxt and SvelteKit: each
  * framework renders the page with its islands as placeholders and hydrates it, and the islands' loader fills each from
  * the site's island route (the real `answerServerIsland`, the account API's session faked by the cookie the browser
  * sends). It must fill them for whoever is signed in, for nobody without the cookie, without a hydration mismatch, and
@@ -66,7 +66,7 @@ async function open(page: Page, framework: Framework, { signedIn, tamper = false
 for (const framework of ['react', 'vue', 'svelte'] as const) {
   const name = { react: 'React (Next)', vue: 'Vue (Nuxt)', svelte: 'Svelte (SvelteKit)' }[framework]
 
-  test.describe(`a static page's deferred server island with ${name} (decision 0017)`, () => {
+  test.describe(`a static page's deferred server island with ${name} (decision 0016)`, () => {
     test.use({ storageState: { cookies: [], origins: [] } })
 
     test('is filled for the visitor who is signed in, from the site\'s own route, without a mismatch', async ({ page }) => {

@@ -1,7 +1,7 @@
 import { nameProblem } from './names.ts'
 
 /*
- * An expression is a small typed tree, stored as plain JSON in the page tree (decision 0014). Never code: nothing in
+ * An expression is a small typed tree, stored as plain JSON in the page tree (decision 0015). Never code: nothing in
  * this package turns text into something JavaScript runs. Seven node types:
  *
  * | Node          | Is                                                | Written            |

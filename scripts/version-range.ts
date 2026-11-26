@@ -3,7 +3,7 @@
  * (`>=1.2.0 <2.0.0`), alternatives (`^1.0.0 || ^2.0.0`) and `*`. A pre-release comes before its release, as in npm.
  * The release script reads the adapters' ranges of kit versions with it, and the framework matrix orders versions. It
  * is the part of SHADE's `shade/kernel/plugins/compat.ts` these scripts need, copied so this repository runs them
- * without SHADE's source (decision 0020 point 5).
+ * without SHADE's source (decision 0016 point 12).
  */
 
 type Version = [number, number, number, string?]

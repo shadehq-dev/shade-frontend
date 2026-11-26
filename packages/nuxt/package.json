@@ -14,7 +14,7 @@
   "versioning": "own",
   "private": true,
   "type": "module",
-  "description": "SHADE for a Nuxt site: the module, the tree renderer and the read client (decision 0017).",
+  "description": "SHADE for a Nuxt site: the module, the tree renderer and the read client (decision 0016).",
   "exports": {
     ".": "./src/index.ts",
     "./module": "./src/module.ts"

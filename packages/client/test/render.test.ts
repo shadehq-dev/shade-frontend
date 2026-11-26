@@ -72,7 +72,7 @@ describe('rendering a published page (review rendering 1)', () => {
     expect(gone.result.issues.filter(issue => issue.code === 'data')).toEqual([])
   })
 
-  it('gives the result resolvePage made, not a copy, so its deferred server islands\' payloads stay readable (decision 0017)', async () => {
+  it('gives the result resolvePage made, not a copy, so its deferred server islands\' payloads stay readable (decision 0016)', async () => {
     const island = { id: 'si', type: 'island', render: 'server', children: [{ id: 'p', type: 'element', tag: 'p', children: [] }] }
     const client = { site: async () => site, data: async () => ({ items: [] }) } as never
     const { result } = await renderPublishedPage({ ...page, tree: { version: 2, nodes: [island] } } as never, { client }, { deferIslands: true })

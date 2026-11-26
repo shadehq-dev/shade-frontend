@@ -1,6 +1,6 @@
 ---
 /**
- * A page of the new website editor (decision 0017): the resolved tree of `resolvePage` (`@shadestack/render`) as Astro
+ * A page of the new website editor (decision 0016): the resolved tree of `resolvePage` (`@shadestack/render`) as Astro
  * elements, with SHADE's widgets' script and the rendering core's stylesheet. Server islands of a page resolved with
  * `serverIslands: 'defer'` (a static page) render per request (`server:defer`, which needs a server adapter), from
  * the payloads this result holds (pass the result itself, not a copy); pass `accountApi` (the site's `SHADE_API_URL`
@@ -15,7 +15,7 @@
  * something first (a menu, a footer), it runs while the page streams, after Astro has sent the headers, and its
  * header is lost.
  *
- * Code components (decision 0021): pass the frontend's Astro components by name as `code`, the same names the page
+ * Code components (decision website:0002): pass the frontend's Astro components by name as `code`, the same names the page
  * gave `resolvePage` as `codeComponents`, and what they need from the page as `context`.
  *
  * Interactions (decision 0015, editor plan C7): pass the page's interactions as published (`PageInteractions`, read

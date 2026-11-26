@@ -1,5 +1,5 @@
 /*
- * The consent banner's styles (decision 0018 point 6), the same for every framework: `@shadestack/client/consent.css`.
+ * The consent banner's styles (decision 0017 point 6), the same for every framework: `@shadestack/client/consent.css`.
  * Restyled by the site's own variables, each falling back to the theme: `--consent-background`, `--consent-text`,
  * `--consent-border`, `--consent-accent` (the buttons' text and border), `--consent-radius`. The three buttons look the
  * same: no choice is pushed.

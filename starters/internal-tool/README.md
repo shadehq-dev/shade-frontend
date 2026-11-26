@@ -43,11 +43,11 @@ export const stock = defineCollection({
 
 ## Who may do what
 
-The data token acts as the team member who made it, within the collections it was given (decision 0050):
+The data token acts as the team member who made it, within the collections it was given (decision 0010):
 
 - It holds what both the token and its member's role allow, now. Take the stock away from the member's role, or make
   them an editor without it, and the tool can no longer save at its next request: it shows SHADE's refusal.
-- A member with a custom role whose entry limit on the stock is "Only their own" (*Roles*, decision 0006) makes a token
+- A member with a custom role whose entry limit on the stock is "Only their own" (*Roles*, decision 0010) makes a token
   that changes only the items they created; the others show the refusal.
 - A data token never reaches a collection with pages, the team, tokens or settings, and every save is in SHADE's
   audit log under the member, through *API*.

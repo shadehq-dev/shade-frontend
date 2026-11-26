@@ -1,5 +1,5 @@
 /**
- * Reports the site's browser errors to SHADE's error log (decision 0019), where they show on the Errors screen as
+ * Reports the site's browser errors to SHADE's error log (decision 0018), where they show on the Errors screen as
  * `site`. Off unless the site turns it on by calling it, once, in the browser:
  *
  * ```ts

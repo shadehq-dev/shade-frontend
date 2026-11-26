@@ -17,7 +17,7 @@ import { nodesById } from './validate.ts'
  *
  * A renderer (B4):
  * 1. calls `pageInteractions(interactions, treeIds, styles)` at publish, with every tree the page can render (decided
- *    when it is published, never per visitor: the JSON is part of the static page, 0017); when it gives null, the
+ *    when it is published, never per visitor: the JSON is part of the static page, 0016); when it gives null, the
  *    page loads no runtime;
  * 2. writes `data-shade-interaction="<tree id>:<node id>"` (`interactionAttribute`) on every node of
  *    `interactionNodes(interactions, treeId)`, as it writes local styles' `data-s`; the tree refuses every
@@ -249,7 +249,7 @@ export function pagePointer(treeId: string, interaction: PointerInteraction, sty
  * What a page needs of a site's validated interactions (`validateInteractions`' copy): the interactions of `treeIds`,
  * or null when there are none, so the page loads no runtime. `treeIds` is every tree the page can render (its own and
  * its components', whatever an If shows), worked out at publish: never the trees one visitor's page showed, which
- * would make the JSON, and the cached page, differ per visitor (0017).
+ * would make the JSON, and the cached page, differ per visitor (0016).
  */
 export function pageInteractions(interactions: SiteInteractions, treeIds: readonly string[], styles: Pick<StyleSheet, 'base' | 'breakpoints'>): PageInteractions | null {
   const out: (PageInteraction | PagePointer)[] = []

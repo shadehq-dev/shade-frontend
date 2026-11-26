@@ -14,7 +14,7 @@ type Handler = (event: { request: Request }) => Promise<Response>
 const { default: handler } = await import('../../../src/runtime/server/island-route.ts') as unknown as { default: Handler }
 const route = (request: Request) => handler({ request })
 
-describe('the module\'s island route (decision 0017)', () => {
+describe('the module\'s island route (decision 0016)', () => {
   afterEach(() => {
     vi.unstubAllEnvs()
     vi.restoreAllMocks()

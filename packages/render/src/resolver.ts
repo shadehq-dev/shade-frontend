@@ -41,7 +41,7 @@ export interface Ctx {
   /** The properties of the instance around that are live. */
   liveProps: ReadonlySet<string>
   /**
-   * The properties the instance around leaves unset, with no default (decision 0016 point 3): one of them given on to an
+   * The properties the instance around leaves unset, with no default (decision 0015 point 37): one of them given on to an
    * inner instance as it is (`props.<name>`) counts as not given there, so the inner component's default applies.
    */
   unsetProps?: ReadonlySet<string> | undefined
@@ -89,7 +89,7 @@ type Resolved = { kind: 'static', value: unknown } | { kind: 'live', value: Live
 type StoredTree = { ok: true, nodes: TreeNode[] } | { ok: false, reason: string }
 
 /**
- * The resolver context (decision 0017): everything one `resolvePage` shares, passed to the functions that resolve
+ * The resolver context (decision 0016): everything one `resolvePage` shares, passed to the functions that resolve
  * the kinds of node (elements, events, widgets, islands, components): its input, what it collects, its budgets and the
  * helpers that read and spend them.
  */

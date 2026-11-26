@@ -2,7 +2,7 @@ import { createElement, Fragment, type ComponentType, type ReactNode } from 'rea
 import { isIconSvg, isVoidTag, isWritableTag, writableAttributes, type AttributeValues, type ResolvedCode, type ResolvedElement, type ResolvedNode } from '@shadestack/render/island'
 
 /*
- * Resolved nodes (`@shadestack/render`, decision 0017) as React elements: shared by the server component (`ShadeTree`)
+ * Resolved nodes (`@shadestack/render`, decision 0016) as React elements: shared by the server component (`ShadeTree`)
  * and the client islands. The core decided and checked everything; this only writes it React's way: attribute names
  * in React's spelling, form controls' first values as `defaultValue` and `defaultChecked` (and the island's live
  * ones controlled: an input's value or checked, a select's selected options), and text as children, which React
@@ -99,7 +99,7 @@ export function reactProps(tag: string, given: AttributeValues, element?: Resolv
 }
 
 /**
- * A code component (decision 0021): the frontend's own React component, given its node (properties) and its slots'
+ * A code component (decision website:0002): the frontend's own React component, given its node (properties) and its slots'
  * content, already rendered.
  */
 export type CodeComponent = ComponentType<{ node: ResolvedCode, slots: Record<string, ReactNode> }>

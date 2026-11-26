@@ -1,13 +1,13 @@
 ---
 /**
- * Resolved nodes of `@shadestack/render` (decision 0017) as Astro elements. Recursive. Text is written as an
+ * Resolved nodes of `@shadestack/render` (decision 0016) as Astro elements. Recursive. Text is written as an
  * expression, which Astro escapes; attributes as the core checked them, never an `on…` one; `set:html` only for an
  * icon's SVG that passes `isIconSvg` (the icon set's own). An element whose tag can't be written, an attribute whose
  * name can't, or an icon that isn't the set's, is left out (`isWritableTag`, `writableAttributes`, `isIconSvg`), as in
  * every renderer. Client islands are custom elements patched in the browser
  * (`ShadeClientIsland`); a server island renders inline when it was resolved with the visitor, or per request with
  * `server:defer` (`ShadeServerIsland`), from the payload the page's result holds for it (never part of its nodes). A
- * code component (decision 0021) is the frontend's own Astro component of that name in `code`, given `node` (its
+ * code component (decision website:0002) is the frontend's own Astro component of that name in `code`, given `node` (its
  * properties and slots' content, which it renders with this component), `code` and `context` (what the page passes
  * along); one `code` lacks renders nothing. In edit mode it stands in its `shade-code` wrapper with its markers.
  */

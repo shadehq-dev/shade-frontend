@@ -1,5 +1,5 @@
 /*
- * The visitor's consent choice, kept in their own browser (localStorage), never sent to SHADE (decision 0018 point 6).
+ * The visitor's consent choice, kept in their own browser (localStorage), never sent to SHADE (decision 0017 point 6).
  * Free of the DOM, so it is tested on its own; `runtime.ts` wires it to the page.
  */
 
@@ -19,7 +19,7 @@ export interface ConsentChoice {
   /** When the visitor chose (ISO). */
   at: string
   /**
-   * The random id every choice of this browser shares (decision 0018 point 6): a receipt sent for a category needing
+   * The random id every choice of this browser shares (decision 0017 point 6): a receipt sent for a category needing
    * proof carries it, and the banner's settings show it, so the visitor can ask for their receipts.
    */
   receiptId?: string

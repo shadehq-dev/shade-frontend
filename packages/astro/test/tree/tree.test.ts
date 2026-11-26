@@ -16,7 +16,7 @@ const container = await AstroContainer.create()
 // Streaming, as Astro renders a server page: the headers go out before the page's components run.
 const streaming = await AstroContainer.create({ streaming: true })
 
-describe('ShadeTree for Astro: the conformance suite (decision 0017)', () => {
+describe('ShadeTree for Astro: the conformance suite (decision 0016)', () => {
   for (const fixture of FIXTURES) {
     it(`${fixture.name}: ${fixture.checks}`, async () => {
       const html = await container.renderToString(ShadeTree, { props: { result: fixtureResult(fixture), code: { badge: Badge } } })

@@ -3,7 +3,7 @@ import { compileStyles, type StyleSheet } from '../../packages/styles/src/index.
 import { hex, keyword, ref } from '../../packages/styles/src/testing.ts'
 
 /*
- * Colour variables as typed properties (decision 0015 point 5) in a real browser: the compiled styles register each
+ * Colour variables as typed properties (decision 0015 point 20) in a real browser: the compiled styles register each
  * colour variable as a `<color>` (its syntax written with hex escapes), so a transition on the variables themselves
  * fades them when the mode switches, and with them what is drawn from them inside a gradient. Checked by pausing the
  * transition halfway and reading the variables and the gradient; without the registrations nothing animates.

@@ -3,7 +3,7 @@ import { parseArgs } from 'node:util'
 import { collectionTypes } from './types.ts'
 
 /*
- * `shade-types` (KA17, decision 0004 point 16): writes a frontend's collection types from an instance. It reads the
+ * `shade-types` (KA17, decision 0003 point 16): writes a frontend's collection types from an instance. It reads the
  * instance's OpenAPI document with a read token, which describes the published data of each collection with a public
  * API the token may read, and writes them as `ShadeCollections` (`collectionTypes`) for `createShadeClient<ShadeCollections>(…)`.
  *

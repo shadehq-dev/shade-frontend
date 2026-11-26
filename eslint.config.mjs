@@ -1,6 +1,6 @@
 // @ts-check
 // Lints the kit, its starters, browser tests and scripts, in SHADE's style (SHADE's eslint.config.mjs, whose kit rules
-// moved here with the kit: decision 0020 point 5).
+// moved here with the kit: decision 0016 point 12).
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -27,13 +27,13 @@ const OUTER_SUBMODULES = outerSubmoduleGlobs()
 /*
  * Sites read content through SHADE's read client over HTTP, never core or the database: of core, the kit uses only its
  * read client and the shapes it reads (`@shadestack/core/sdk`, `/schema`), never the plugin SDK, SHADE's test instance
- * or a Redis client (decision 0020 point 5.4; AGENTS.md).
+ * or a Redis client (decision 0016 point 12.4; AGENTS.md).
  */
 const SITES_READ_OVER_HTTP = {
   'no-restricted-imports': ['error', {
     patterns: [{
       regex: '^(@shadestack/(core(?!/(schema|sdk)$)|plugin-sdk|e2e)($|/.*)|drizzle-orm(/.*)?|postgres|sharp|ioredis(/.*)?|@modelcontextprotocol/.*)$',
-      message: 'Sites read content through the read client over HTTP: of core, only @shadestack/core/sdk and /schema, never the database, the plugin SDK or SHADE\'s test instance (decision 0020 point 5).'
+      message: 'Sites read content through the read client over HTTP: of core, only @shadestack/core/sdk and /schema, never the database, the plugin SDK or SHADE\'s test instance (decision 0016 point 12).'
     }]
   }]
 }

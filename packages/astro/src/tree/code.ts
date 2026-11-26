@@ -1,6 +1,6 @@
 import type { ResolvedCode } from '@shadestack/render'
 
-/** What a code component gets (decision 0021): its node, the code components (for its slots) and the page's context. */
+/** What a code component gets (decision website:0002): its node, the code components (for its slots) and the page's context. */
 export interface CodeComponentProps<Context = unknown> {
   node: ResolvedCode
   code: CodeComponents

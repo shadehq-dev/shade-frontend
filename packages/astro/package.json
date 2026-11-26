@@ -13,7 +13,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "SHADE for an Astro site: the shade() integration, the node tree's renderer and the site parts (decisions 0013, 0017).",
+  "description": "SHADE for an Astro site: the shade() integration, the node tree's renderer and the site parts (decisions 0012, 0016).",
   "exports": {
     "./integration": "./src/integration.ts",
     "./content-security": "./src/integrations/content-security.ts",

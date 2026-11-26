@@ -12,7 +12,7 @@ const category = (key: string, label: string, host: string, privacyUrl: string |
 const youtube = category('videos.youtube', 'YouTube & clips', 'https://www.youtube-nocookie.com', 'https://policies.google.com/privacy')
 const vimeo = category('videos.vimeo', 'Vimeo', 'https://player.vimeo.com', 'https://vimeo.com/privacy')
 
-describe('an embed behind consent, written by hand (decision 0018 point 6)', () => {
+describe('an embed behind consent, written by hand (decision 0017 point 6)', () => {
   it('gives the same markup as the rendering core\'s shade:embed widget (its conformance fixture)', () => {
     const fixture = FIXTURES.find(candidate => candidate.name === 'consent embed')!
     const html = consentEmbedHtml({ category: 'videos.youtube', url: 'https://www.youtube-nocookie.com/embed/abc?start=5&a="b"', title: 'Our <shop> in 2 minutes', ratio: '4:3' }, [youtube], fixture.input.words!.embed)

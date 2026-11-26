@@ -11,7 +11,7 @@ import { FONT_FAMILY, GENERIC_FONTS, type FontValue, type LengthValue, type Styl
  * compares the two against `themeToCssVariables`, so they can't drift apart.
  *
  * The shape is written here rather than imported, so this package depends on nothing; it is the website plugin's
- * `ThemeTokens` (its `shared/theme.ts`), which keeps the theme and checks it with its schema (decision 0013). Core
+ * `ThemeTokens` (its `shared/theme.ts`), which keeps the theme and checks it with its schema (decision 0012). Core
  * keeps no theme: a frontend without the website plugin brings its own styling.
  *
  * Two things don't carry over, and `themeWarnings` says so for a theme: its web fonts (`webFonts`: their `@font-face`

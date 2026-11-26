@@ -6,12 +6,12 @@ import { ShadeClientIsland, ShadeInteractions, ShadeServerIslands, ShadeWidgets 
 import { renderNodes, type CodeComponents } from './nodes.tsx'
 
 /**
- * A page of the new website editor (decision 0017): the resolved tree of `resolvePage` (`@shadestack/render`) as React
+ * A page of the new website editor (decision 0016): the resolved tree of `resolvePage` (`@shadestack/render`) as React
  * elements, in a server component. Client islands hydrate as client components; server islands render inline, with
  * the visitor the page passed to `resolvePage` (resolve on a dynamic route, with the visitor's projection, for pages
  * that have them), or, on a static page, as placeholders filled in the browser from the site's island route
  * (`deferServerIslands`, `serverIslandRoute`). Link `@shadestack/render/render.css` and the site's compiled styles once in the root layout. Code
- * components (decision 0021): pass the frontend's components by name as `code`, the names the page gave `resolvePage`
+ * components (decision website:0002): pass the frontend's components by name as `code`, the names the page gave `resolvePage`
  * as `codeComponents`. A page's interactions (`interactions`, as the content API gives them) run in the browser.
  * A site under a base path passes its `basePath` from `next.config` (default: none), so the loader asks
  * `<basePath>/shade-island`. A page that is the visitor's own (`personal`) that `shadeNoStore` never saw is told once

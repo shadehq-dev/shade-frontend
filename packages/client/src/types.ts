@@ -1,5 +1,5 @@
 /*
- * What `shade-types` writes (KA17, decision 0004 point 16): the published data of each collection an instance's
+ * What `shade-types` writes (KA17, decision 0003 point 16): the published data of each collection an instance's
  * OpenAPI document describes to a read token, as one TypeScript interface keyed by slug, for
  * `createShadeClient<ShadeCollections>(…)`. Only the JSON Schema SHADE's collections produce (Zod's export of
  * `publishedDataSchema`); anything else is refused, never guessed.

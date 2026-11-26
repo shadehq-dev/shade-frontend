@@ -2,7 +2,7 @@ import { DEFER_ATTRIBUTE, SERVER_ISLAND_PARAMETER, SERVER_ISLAND_ROUTE } from '.
 import { ISLAND_TAG } from '../resolved.ts'
 
 /*
- * `@shadestack/render/server-islands`: deferred server islands in the browser (decision 0017), for Next, Nuxt and
+ * `@shadestack/render/server-islands`: deferred server islands in the browser (decision 0016), for Next, Nuxt and
  * SvelteKit, loaded on its own only by a page that has some: each placeholder holding a sealed payload is filled from
  * the site's own route, on the same origin so the visitor's sign-in cookie goes along.
  * The answer is the core's own HTML (`toHtml`, which escapes and checks every name), parsed in a `<template>` so no

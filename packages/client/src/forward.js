@@ -31,7 +31,7 @@
 
 /** @type {readonly ForwardRoute[]} */
 export const FORWARD_ROUTES = [
-  // Every route of the account API (decision 0004): forms, sign-in, accounts, plugins' user and public routes. 10 MB is
+  // Every route of the account API (decision 0003): forms, sign-in, accounts, plugins' user and public routes. 10 MB is
   // above the API's own default limit (1 MB, BODY_LIMIT_BYTES), which stays the one that answers.
   { prefix: '/api/v1/account/', target: 'accountApiUrl', methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'], maxBody: 10 * 1024 * 1024, cacheControl: null },
   // Astro asks for an island with GET, or POST when its props are large.

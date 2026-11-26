@@ -5,7 +5,7 @@ import { CONSENT_FIXTURE_BANNER, CONSENT_FIXTURE_CATEGORIES, CONSENT_FIXTURE_SET
 // The site data's words in German: what a `de.json` in core gives (batch ES2b).
 const words = CONSENT_FIXTURE_WORDS
 
-describe('the consent banner\'s markup (decision 0018 point 6)', () => {
+describe('the consent banner\'s markup (decision 0017 point 6)', () => {
   const html = consentBannerHtml(CONSENT_FIXTURE_CATEGORIES, words)
 
   it('says the words it is given: the conformance fixture every framework is held to is German', () => {
@@ -44,7 +44,7 @@ describe('the consent banner\'s markup (decision 0018 point 6)', () => {
     ], receipts: null })
   })
 
-  it('sends receipts and shows the choice\'s reference only where a category needs proof and the site gave where to (decision 0018 point 6)', () => {
+  it('sends receipts and shows the choice\'s reference only where a category needs proof and the site gave where to (decision 0017 point 6)', () => {
     const options = { configuration: '00000000-0000-4000-8000-0000000000c1', accountApiUrl: 'https://api.example.org/' }
     expect(consentBannerData(CONSENT_FIXTURE_CATEGORIES, options).receipts).toEqual({ url: 'https://api.example.org/api/v1/account/consent-receipt', configuration: options.configuration })
     expect(consentBannerHtml(CONSENT_FIXTURE_CATEGORIES, words, options)).toContain('<p class="shade-consent__receipt" data-consent-receipt hidden>Kennung Ihrer Wahl: <code></code></p>')

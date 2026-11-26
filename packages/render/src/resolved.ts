@@ -3,14 +3,14 @@ import type { AccountStep, AttributeSpec, EventKey, EventName, RouteMethod } fro
 import type { RichTextMode } from './richtext.ts'
 
 /*
- * What the rendering core gives the renderers (decision 0017): a **resolved tree** of plain elements and texts, in
+ * What the rendering core gives the renderers (decision 0016): a **resolved tree** of plain elements and texts, in
  * which every binding, condition, loop, component, slot and variant is already decided on the server, every attribute
  * value is checked and written as a string, and texts are texts (each framework escapes them where it shows them; the
  * core's `toHtml` does the same). Raw HTML never appears: an embed is sanitised into elements too, so no renderer ever
  * sets HTML from a string.
  *
  * Islands are the only parts that are not decided once:
- * - a **server island** is rendered per request with the visitor (decision 0017): resolved with the visitor at once
+ * - a **server island** is rendered per request with the visitor (decision 0016): resolved with the visitor at once
  *   (`children`), or left as a placeholder with a **payload** to render later (`renderServerIsland`);
  * - a **client island** carries a **template** and its first state: what the browser needs to render it again when
  *   its state changes, and nothing else (`ClientIslandData`).
@@ -41,7 +41,7 @@ export interface ResolvedText {
 }
 
 /**
- * A server island (decision 0017). `children` are its content resolved for this request's visitor; null when it is a
+ * A server island (decision 0016). `children` are its content resolved for this request's visitor; null when it is a
  * placeholder, rendered later from its payload (Astro's `server:defer`). The payload holds content meant for some
  * visitors only (a condition on the visitor keeps both branches until the visitor is known), so it is never part of
  * the nodes: `serverIslandPayload(result, key)` reads it from the result it was resolved in, and no serialisation of a
@@ -65,7 +65,7 @@ export interface ResolvedClientIsland {
 }
 
 /**
- * A code component (decision 0021): a component the frontend registered in its own code (`codeComponents`), rendered by
+ * A code component (decision website:0002): a component the frontend registered in its own code (`codeComponents`), rendered by
  * the frontend's component of that name with the node's properties and its slots' content, resolved like the rest
  * (each framework package renders them with its own nodes component). Its properties are the node's values as plain
  * data; typed properties come with the component library (editor plan C5). Only outside islands: the frontend renders
@@ -156,7 +156,7 @@ export type TemplateAction
     | { action: 'playInteraction', interaction: string, tree: string }
     /** `status`: the text state that says `copied` or `failed`. */
     | { action: 'copyText', text: TemplateValue, status?: string }
-    /** A step of SHADE's own account routes (decision 0006): `status` says how it went, `account` keeps who is signed in. */
+    /** A step of SHADE's own account routes (decision 0010): `status` says how it went, `account` keeps who is signed in. */
     | { action: 'account', step: AccountStep, status: string, account?: string, form?: string }
     | { action: 'listenSocket', plugin: string, path: string, socket: string, params: Record<string, TemplateValue>, then: TemplateAction[] }
     | { action: 'sendSocket', socket: string, type: string, data: Record<string, TemplateValue> }

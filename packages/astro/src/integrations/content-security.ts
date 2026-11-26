@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url'
 export interface ContentSecurityOptions {
   /** Where the browser calls SHADE (forms, analytics, accounts, shop): SHADE_ACCOUNT_URL or SHADE_API_URL. */
   accountApiUrl: string
-  /** Where SHADE serves media: images of live data blocks (decision 0017) come from there. */
+  /** Where SHADE serves media: images of live data blocks (decision 0016) come from there. */
   mediaBaseUrl?: string
   /** The island route's own address, when it isn't the site's (`SHADE_ISLAND_URL`, plan FK1): the pages fetch from it. */
   islandUrl?: string | undefined

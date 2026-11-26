@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { siteE2eConfig } from '@shadestack/e2e/plugin-config'
 
 /*
- * The use-case starters' browser tests that need SHADE's test instance (decision 0020 point 5.6): run in the SHADE
+ * The use-case starters' browser tests that need SHADE's test instance (decision 0016 point 12.6): run in the SHADE
  * workspace, where `@shadestack/e2e` starts the instance from the SHADE pinned there, builds the starter against it and
  * serves it (`astro preview`), as the site's tests do. Run from the root: `pnpm test:e2e:starters` (after
  * `pnpm --dir shade build` in the workspace, as for SHADE's own browser tests).

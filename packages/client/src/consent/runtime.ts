@@ -5,7 +5,7 @@ import { CONSENT_STORAGE_KEY, makeChoice, readChoice, receiptBody, withdrawnKeys
 import { randomUuid } from './uuid.ts'
 
 /*
- * The consent banner in the browser (decision 0018 point 6), one module for every framework: each wrapper renders the
+ * The consent banner in the browser (decision 0017 point 6), one module for every framework: each wrapper renders the
  * banner's HTML (`consentBannerHtml`) and calls `startConsent()` once the page is in the browser.
  * - Opens the banner while no choice holds for the page's categories (and their versions); the choice stays in the
  *   visitor's browser (`store.ts`), never sent anywhere.

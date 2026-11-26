@@ -2,7 +2,7 @@ import { consentBannerHtml, CONSENT_ROOT_CLASS, startConsent, type ConsentWords,
 import { defineComponent, h, onMounted, type PropType } from 'vue'
 
 /*
- * The consent banner (decision 0018 point 6) for a Nuxt site: the markup of `@shadestack/client/consent`, the same in
+ * The consent banner (decision 0017 point 6) for a Nuxt site: the markup of `@shadestack/client/consent`, the same in
  * every framework (its conformance fixture holds this to it), with its runtime started once mounted. The module
  * registers `<ShadeConsentBanner>` and `<ShadeConsentSettingsLink>` and adds the banner's stylesheet.
  */

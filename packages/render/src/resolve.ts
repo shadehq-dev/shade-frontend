@@ -14,13 +14,13 @@ import { sanitizeEmbed } from './sanitize.ts'
 import { evaluateTemplate, type TemplateIssue } from './template.ts'
 
 /*
- * The rendering core (decision 0017, editor plan B4): a stored tree, its components, the page's data and language in;
+ * The rendering core (decision 0016, editor plan B4): a stored tree, its components, the page's data and language in;
  * a resolved tree out (resolved.ts). Everything is decided here, on the server:
  * - **bindings** are evaluated with `@shadestack/expressions`' interpreter on one runtime per render; every URL place
  *   goes through the runtime's `url` with its own schemes, every attribute value through its spec (attributes.ts);
  * - **If/Else** keeps the branch that holds and drops the other (editor plan rule 2: removed, not hidden);
  * - **Each** repeats its children per item, of a list or a data source's items (fetched by the caller, decision
- *   0005), with the item and index in scope, and its `empty` branch without items;
+ *   0008), with the item and index in scope, and its `empty` branch without items;
  * - **component instances** render their component's tree with their properties (literal, bound, or the component's
  *   defaults), their slots' content (in the scope it was written in) and their variant's classes;
  * - **islands**: a server island with the visitor the caller passes (its allow-listed projection), or as a
@@ -32,7 +32,7 @@ import { evaluateTemplate, type TemplateIssue } from './template.ts'
  * The stored tree is read again (migrated and its shape checked), and what the tree's save gate checked is checked
  * again where it matters for safety: tags and attributes from the allow-lists, never `on…`, URLs, embeds, events only
  * in client islands, the visitor only in server islands, state only in client islands. A failure shows nothing in
- * its place and is reported in `issues`, without the data's values (decision 0019).
+ * its place and is reported in `issues`, without the data's values (decision 0018).
  */
 
 /**
@@ -67,17 +67,17 @@ export interface RenderInput {
   /** The components instances name, by name (the website plugin's library; `shade:` widgets are built in). */
   components?: Readonly<Record<string, LibraryComponent>>
   /**
-   * The names of the frontend's code components (decision 0021): an instance naming one resolves to a `code` node,
+   * The names of the frontend's code components (decision website:0002): an instance naming one resolves to a `code` node,
    * which the framework package renders with the frontend's component of that name. A name the library has too is
    * refused, so the same tree never renders differently on two frontends.
    */
   codeComponents?: readonly string[]
-  /** The page's own entry (an item template's item, decision 0013). */
+  /** The page's own entry (an item template's item, decision 0012). */
   entry?: Record<string, PlainValue> | null
   /** The site's public settings. */
   site?: Record<string, PlainValue>
   /**
-   * The consent categories of the plugins that are on (the site data's `consent`, decision 0018 point 6): an embed
+   * The consent categories of the plugins that are on (the site data's `consent`, decision 0017 point 6): an embed
    * (`shade:embed`) names one, and loads only from its hosts, behind its notice. Without them no embed renders.
    */
   consent?: readonly EmbedConsentCategory[]
@@ -94,7 +94,7 @@ export interface RenderInput {
    */
   visitor?: Record<string, PlainValue> | null
   /**
-   * How server islands render (decision 0017):
+   * How server islands render (decision 0016):
    * - `render` (default): now, with `visitor`;
    * - `defer`: as placeholders with a payload, rendered per request by `renderServerIsland` (Astro's `server:defer`).
    *   The payload holds what only some visitors may see (both branches of a condition on the visitor), so it is never
@@ -103,9 +103,9 @@ export interface RenderInput {
    * Edit mode always renders, for nobody.
    */
   serverIslands?: 'render' | 'defer'
-  /** The items of a data source written in the tree or a component's `source` property (decision 0005); undefined for one that is gone. */
+  /** The items of a data source written in the tree or a component's `source` property (decision 0008); undefined for one that is gone. */
   sources?: (source: SourceLiteral) => readonly PlainValue[] | undefined
-  /** The page's language and the site's default, for texts per language (decision 0005). */
+  /** The page's language and the site's default, for texts per language (decision 0008). */
   locale: string
   defaultLocale?: string
   /** The site's time zone, for dates. Default UTC. */
@@ -147,7 +147,7 @@ export type RenderIssueCode
   = | 'structure' | 'tag' | 'attribute' | 'expression' | 'component' | 'recursion' | 'property' | 'slot' | 'island'
     | 'state' | 'event' | 'embed' | 'widget' | 'too-large' | 'too-deep' | 'data'
 
-/** One thing that was not rendered, and where: never the data's values (decision 0019). */
+/** One thing that was not rendered, and where: never the data's values (decision 0018). */
 export interface RenderIssue {
   code: RenderIssueCode
   nodeId?: string
@@ -378,7 +378,7 @@ function resolveEach(r: Resolver, node: TreeNode & { type: 'each' }, ctx: Ctx): 
       report(ctx, node.id, { code: 'expression', place: 'source', error: 'type', reason: 'A loop goes over a list or a data source' })
       return []
     }
-    // A source that is gone gives no items: the empty branch shows (decision 0014).
+    // A source that is gone gives no items: the empty branch shows (decision 0015).
     items = input.sources?.(literal.data) ?? []
   }
   if (!Array.isArray(items)) {
@@ -453,7 +453,7 @@ export interface ServerIslandInput {
 }
 
 /**
- * A deferred server island's content for this request's visitor (decision 0017): its payload's template evaluated with
+ * A deferred server island's content for this request's visitor (decision 0016): its payload's template evaluated with
  * the visitor. Issues are reported as `resolvePage`'s are. Past the render limits: no nodes and a `too-large` issue.
  */
 export function renderServerIsland(payload: ServerIslandPayload, input: ServerIslandInput): { nodes: ResolvedNode[], issues: RenderIssue[] } {

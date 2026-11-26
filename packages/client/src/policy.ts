@@ -1,5 +1,5 @@
 /*
- * The directives of the Content-Security-Policy SHADE gives a site's pages (decision 0017 point 6), plain, with no
+ * The directives of the Content-Security-Policy SHADE gives a site's pages (decision 0016 point 6), plain, with no
  * imports: the preview helpers use it on any runtime, `content-security.ts` (Node's hashes) gives it to Astro.
  */
 
@@ -9,7 +9,7 @@ export const headOf = (html: string) => /<head(?:\s[^>]*)?>([\s\S]*?)<\/head\s*>
 export interface PolicyOptions {
   /** Where the browser calls SHADE (forms, analytics, accounts, shop): SHADE_ACCOUNT_URL or SHADE_API_URL. */
   accountApiUrl: string
-  /** Where SHADE serves media: images of live data blocks (decision 0017) come from there. */
+  /** Where SHADE serves media: images of live data blocks (decision 0016) come from there. */
   mediaBaseUrl?: string | undefined
   /** The page's own inline scripts: hashes, or its framework's nonce. */
   scripts: readonly string[]

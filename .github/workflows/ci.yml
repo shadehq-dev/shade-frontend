@@ -1,6 +1,6 @@
 name: CI
 
-# Lint, typecheck and unit tests (decision 0020 point 1, held to it by the SHADE workspace's `pnpm ci:check`). A pull
+# Lint, typecheck and unit tests (decision 0005 point 1, held to it by the SHADE workspace's `pnpm ci:check`). A pull
 # request runs only its packages' tests and their dependents' (`pnpm test:affected`); the browser tests, the framework
 # lines and the starters are in full.yml. Off while the repository is private. Until `@shadestack/core` is on npm this
 # repository installs only inside the SHADE workspace (AGENTS.md), so its jobs can run once SHADE's first release is out.
@@ -63,7 +63,7 @@ jobs:
 
   security:
     name: Secrets in this repository's history
-    # Decision 0019: gitleaks over every commit, the image pinned by digest as scripts/security-scan.mjs pins it.
+    # Decision 0018: gitleaks over every commit, the image pinned by digest as scripts/security-scan.mjs pins it.
     if: ${{ !github.event.repository.private && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     timeout-minutes: 10

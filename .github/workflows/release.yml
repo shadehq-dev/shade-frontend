@@ -1,6 +1,6 @@
 name: Release
 
-# Decision 0020 point 1: pushing a tag `v<version>` runs the full suites, then publishes the kit's packages to npm under
+# Decision 0005 point 1: pushing a tag `v<version>` runs the full suites, then publishes the kit's packages to npm under
 # @shadestack from this run, with npm provenance. Nothing is published by hand. By hand the workflow is a dry run. No
 # image: the kit is packages only. The adapters, with version lines of their own, are published with `--adapter`.
 #

@@ -8,8 +8,8 @@ import { EMPTY_SET, readStored, type Ctx, type Frame, type Resolver } from './re
 import { isWidgetName } from './widgets.ts'
 
 /**
- * An instance's classes (its variant's, then its own) on the top elements of its component's own nodes (decision 0016
- * point 3): after each element's own classes; through If and Each; on a slot's fallback (the component's own content)
+ * An instance's classes (its variant's, then its own) on the top elements of its component's own nodes (decision 0015
+ * point 37): after each element's own classes; through If and Each; on a slot's fallback (the component's own content)
  * but never on what an instance puts in the slot (the outer tree's); on an island's top elements, not its wrapper; and
  * on an instance at the top as its own, so an inner instance's classes come before an outer one's.
  */
@@ -95,7 +95,7 @@ export function resolveProps(r: Resolver, node: ComponentNode, ui: ComponentInte
 }
 
 /**
- * A code component (decision 0021): its properties now (a binding evaluated, never live), its slots' content
+ * A code component (decision website:0002): its properties now (a binding evaluated, never live), its slots' content
  * resolved here. Only outside islands and live parts, since the frontend renders it on the server.
  */
 function resolveCode(r: Resolver, node: ComponentNode, ctx: Ctx): TemplateNode[] {
@@ -179,7 +179,7 @@ export function resolveComponent(r: Resolver, node: ComponentNode, ctx: Ctx): Te
     path: [...ctx.path, node.id],
     place: ctx.place
   }
-  // The instance's classes on its component's top elements, before resolving (decision 0016 point 3): its slots'
+  // The instance's classes on its component's top elements, before resolving (decision 0015 point 37): its slots'
   // content is the outer tree's and goes without them.
   const resolved = resolveNodes(top.length ? withTopClasses(stored.nodes, top) : stored.nodes, inner)
   if (capture === undefined) return resolved

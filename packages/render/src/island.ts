@@ -14,8 +14,8 @@ import { randomUuid } from './uuid.ts'
 export { listenForChanges }
 
 /*
- * The client islands' runtime (decision 0017), shared by the four renderers: an island's state, what it shows for that
- * state (`view`), and its events' actions (decision 0014). The frameworks hold the state their own way (React's
+ * The client islands' runtime (decision 0016), shared by the four renderers: an island's state, what it shows for that
+ * state (`view`), and its events' actions (decision 0015). The frameworks hold the state their own way (React's
  * `useSyncExternalStore`, Vue's refs, Svelte's runes; Astro patches the DOM itself) and render the view's nodes with
  * their own components; events are caught once on the island's wrapper (`listenIsland`) and run here, so every
  * framework runs exactly the same actions:
@@ -23,7 +23,7 @@ export { listenForChanges }
  * - `navigate` goes only to a URL that passes the links' scheme allow-list, checked here before going;
  * - `submitForm` submits a form of the island, by its id;
  * - `searchSite` searches the site's index (`search`, by default `searchPagefind`), its results in state;
- * - `callRoute` calls a plugin's public or account route through the caller's `callRoute` (`callAccountRoute`, decision 0011),
+ * - `callRoute` calls a plugin's public or account route through the caller's `callRoute` (`callAccountRoute`, decision 0014),
  *   with `challenge` after fetching and solving the plugin's proof of work (`solveChallenge`),
  *   keeps its answer in an answer state and says how it went in a text state; a repeating one with `realtime` also listens
  *   to the route's realtime updates (`listen`) and calls again as soon as one comes;
@@ -33,9 +33,9 @@ export { listenForChanges }
  *   state, who is signed in in an account state; a step with a form sends only its own fields. Its code is a chunk of
  *   its own (`loadAccount`), loaded only on a page whose islands have an account part.
 
- * - `listenSocket` and `sendSocket` listen to and send on a plugin's socket (decision 0011 point 21.6; `./socket`);
+ * - `listenSocket` and `sendSocket` listen to and send on a plugin's socket (decision 0014 point 15.6; `./socket`);
  *
- * An action that fails stops the ones after it and is reported with its code, never the values (decision 0019).
+ * An action that fails stops the ones after it and is reported with its code, never the values (decision 0018).
  *
  * A state marked `kept` starts, once the island is in the page, from what the visitor's browser kept under its name
  * (`shade.kept.<name>` in local storage, or in session storage for `kept: 'session'`, which ends when the browser
@@ -59,7 +59,7 @@ export interface IslandOptions {
   /** Waits before a repeating route call (`repeat`). Default: `setTimeout`. */
   schedule?: (run: () => void, ms: number) => void
   /**
-   * Listens to a realtime route's updates at its address (`repeat.realtime`, decision 0010 point 24) and calls `changed` for
+   * Listens to a realtime route's updates at its address (`repeat.realtime`, decision 0014 point 11) and calls `changed` for
    * each, and when the connection comes back after it dropped; gives what stops listening. Default:
    * `listenForChanges`, the browser's `EventSource`.
    */
@@ -98,7 +98,7 @@ export interface IslandError {
 
 /**
  * The default for `onError`: in the browser, an error with the island's key and what failed (never the values),
- * thrown outside the island so the page goes on, and so `reportErrors` (`@shadestack/client`, decision 0019) sends it
+ * thrown outside the island so the page goes on, and so `reportErrors` (`@shadestack/client`, decision 0018) sends it
  * to the error log when the site has turned that on. On a server (no `window`: a framework rendering the island's
  * first view) nothing is thrown: an error thrown there would be an uncaught exception that stops the server. The
  * server's first view is reported by `resolvePage` instead, as issues of the island.
@@ -177,7 +177,7 @@ function routeAddress(plugin: string, route: string, query: Readonly<Record<stri
   return `${accountApiBase()}/api/v1/account/${plugin}${route}${search.size ? `?${search}` : ''}`
 }
 
-/** The maintenance refusal (decision 0002 point 16): 503 with the key `api.errors.maintenance`. */
+/** The maintenance refusal (decision 0004 point 14): 503 with the key `api.errors.maintenance`. */
 const MAINTENANCE_KEY = 'api.errors.maintenance'
 
 /**
@@ -308,7 +308,7 @@ export function islandStateTokens(types: Readonly<Record<string, StateType>>, st
 }
 
 /**
- * Writes what styles read of an island on its wrapper, now and after each change (decision 0017): its fixed sets'
+ * Writes what styles read of an island on its wrapper, now and after each change (decision 0016): its fixed sets'
  * values as `data-shade-state` and each number with a range as `--shade-value-<name>`, kept to the range: at once
  * when it starts, then at most once a frame (`@shadestack/styles/write`), or at once where there are no frames (a
  * test). Before it runs, a style that reads a number has its rest. Returns what stops it.

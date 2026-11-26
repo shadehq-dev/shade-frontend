@@ -2,7 +2,7 @@ import { ShadeApiError } from '@shadestack/core/sdk'
 import type { ApiErrorBody } from '@shadestack/core/schema'
 
 /*
- * Calling a plugin's public and account routes from the visitor's browser (decision 0011): `/api/v1/account/<plugin>/<path>`,
+ * Calling a plugin's public and account routes from the visitor's browser (decision 0009): `/api/v1/account/<plugin>/<path>`,
  * with the visitor's session cookie. The frontend reaches them on its own domain (the proxy sends
  * `/api/v1/account/*` to SHADE), so the cookie stays first-party; a `baseUrl` is for an API on another origin.
  */

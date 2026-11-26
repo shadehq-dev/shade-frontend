@@ -12,7 +12,7 @@ import Badge from './testing/fixtures/Badge.svelte'
 
 vi.mock('@shadestack/interactions/runtime', () => ({ bootPageInteractions: vi.fn(() => () => {}) }))
 
-describe('ShadeTree for SvelteKit: the conformance suite (decision 0017)', () => {
+describe('ShadeTree for SvelteKit: the conformance suite (decision 0016)', () => {
   for (const fixture of FIXTURES) {
     it(`${fixture.name}: ${fixture.checks}`, () => {
       const html = render(ShadeTree, { props: { result: fixtureResult(fixture), code: { badge: Badge } } }).body
@@ -21,7 +21,7 @@ describe('ShadeTree for SvelteKit: the conformance suite (decision 0017)', () =>
   }
 })
 
-describe('ShadeTree for SvelteKit: the conformance suite, deferred server islands (decision 0017)', () => {
+describe('ShadeTree for SvelteKit: the conformance suite, deferred server islands (decision 0016)', () => {
   for (const fixture of DEFERRED_FIXTURES) {
     it(`${fixture.name}: ${fixture.checks}`, async () => {
       // As a `load` function's data reaches the page: serialised, which the sealed payloads survive.

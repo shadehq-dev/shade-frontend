@@ -9,7 +9,7 @@ import { validateTree, type ValidateTreeOptions } from '../src/validate.ts'
 import { VALUE_TYPES } from '../src/values.ts'
 
 /*
- * Bindings checked by the real type checker (`createExpressionChecker`, decision 0014): what each place in the tree
+ * Bindings checked by the real type checker (`createExpressionChecker`, decision 0015): what each place in the tree
  * expects, the types of every name in scope, and issues that point into the expression.
  */
 

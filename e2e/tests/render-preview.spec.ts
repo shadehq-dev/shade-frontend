@@ -10,7 +10,7 @@ import { previewPageHeaders } from '../../packages/nuxt/src/preview-policy.ts'
 import { shadePreviewHandle } from '../../packages/sveltekit/src/preview.ts'
 
 /*
- * The preview route of Next, Nuxt and SvelteKit in a real browser (decision 0017): each framework renders the draft
+ * The preview route of Next, Nuxt and SvelteKit in a real browser (decision 0016): each framework renders the draft
  * and hydrates it, with the headers and Content-Security-Policy its adapter gives the preview (Next's proxy with its
  * nonce, the Nuxt module's policy from what Nuxt wrote, the SvelteKit handle with SvelteKit's own nonce). The page's
  * own scripts and styles run (the head's, the framework's), its island works, and a script or style in the page's
@@ -91,7 +91,7 @@ async function open(page: Page, framework: Framework): Promise<Record<string, st
 for (const framework of ['react', 'vue', 'svelte'] as const) {
   const name = { react: 'Next', vue: 'Nuxt', svelte: 'SvelteKit' }[framework]
 
-  test.describe(`the preview route in ${name} (decision 0017)`, () => {
+  test.describe(`the preview route in ${name} (decision 0016)`, () => {
     test.use({ storageState: { cookies: [], origins: [] } })
     test.beforeAll(async () => {
       test.setTimeout(120_000)

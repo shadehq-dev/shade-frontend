@@ -3,7 +3,7 @@ import { openSocket, socketAddress, type SocketEvents, type SocketLink, type Soc
 export { socketAddress, type SocketEvents, type SocketLink }
 
 /*
- * The islands' sockets in the browser (decision 0011 point 21.6): what an island holds of a plugin's socket
+ * The islands' sockets in the browser (decision 0014 point 15.6): what an island holds of a plugin's socket
  * (`@shadestack/client/live` opens it, with the visitor's cookies, by `listenSocket`). A chunk of its own, loaded only on
  * a page whose islands listen to a socket (`island.ts`, `loadSocket`).
  */
@@ -14,7 +14,7 @@ export interface Listening {
   close: () => void
 }
 
-/** The most a message sent on a socket may be: the server's limit (decision 0011 point 21.3). */
+/** The most a message sent on a socket may be: the server's limit (decision 0014 point 15.3). */
 const MESSAGE_BYTES = 64 * 1024
 
 /**
