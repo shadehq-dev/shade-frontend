@@ -142,82 +142,106 @@ function parentProblem(place: Place, tag: string, spec: TagSpec, what: string): 
 
 const onlyComponents = (place: Place): Problem => ({ code: 'component', message: `This slot only takes the components ${place.allow!.join(', ')}` })
 
+function textPlacement(place: Place): Problem | null {
+  if (place.allow) return onlyComponents(place)
+  if (place.content === 'none' || typeof place.content === 'object') return { code: 'nesting', message: 'Text cannot stand here', key: 'tree.errors.textNotHere' }
+  return null
+}
+
+function elementPlacement(place: Place, node: TreeNode & { type: 'element' }): Problem | null {
+  const spec = tagSpec(node.tag)
+  if (!spec) return { code: 'tag', message: `${show(node.tag)} is not an allowed tag` }
+  if (place.allow) return onlyComponents(place)
+  const what = show(node.tag)
+  const nesting = contentProblem(place.content, node.tag, spec.phrasing, what) ?? parentProblem(place, node.tag, spec, what)
+  if (nesting) return { code: 'nesting', message: nesting }
+  const by = place.forbidden.get(node.tag)
+  if (by) return { code: 'nesting', message: by === node.tag ? `${what} cannot be inside another ${what}` : `${what} cannot be inside ${show(by)}` }
+  if (place.noInteractive && isInteractive(node)) {
+    return { code: 'interactive', message: `${what} is interactive and cannot be inside ${place.noInteractive}: no interactive element inside another` }
+  }
+  // Events run in the browser, on a client island's state: nowhere else (decision 0014).
+  if (node.events?.length) {
+    if (place.island !== 'client') return { code: 'event', message: `${what} answers events, which run only inside a client island` }
+    for (const handler of node.events) {
+      const problem = eventTagProblem(node.tag, handler.on)
+      if (problem) return { code: 'event', message: problem }
+    }
+  }
+  return null
+}
+
+/** What a component renders and holds, checked against the ancestors that forbid it. */
+function componentAncestorProblem(place: Place, facts: ComponentFacts, what: string): Problem | null {
+  for (const tag of facts.tags) {
+    const by = place.forbidden.get(tag)
+    if (by) return { code: 'nesting', message: `${what} renders ${show(tag)}, which cannot be inside ${show(by)}` }
+  }
+  if (facts.embeds && place.forbidden.has('form')) {
+    return { code: 'nesting', message: `${what} holds an embed, which may hold a form and cannot be inside ${show(place.forbidden.get('form')!)}` }
+  }
+  if (place.noInteractive && facts.interactive) {
+    return { code: 'interactive', message: `${what} is interactive and cannot be inside ${place.noInteractive}: no interactive element inside another` }
+  }
+  if (place.island && facts.islands) return { code: 'island', message: `${what} holds an island, and an island cannot be inside another island` }
+  return null
+}
+
+function componentPlacement(place: Place, node: TreeNode & { type: 'component' }, rules: TreeRules): Problem | null {
+  if (place.allow && !place.allow.includes(node.component)) return onlyComponents(place)
+  const facts = componentFacts(node, rules)
+  if (rules.components && !facts.found) return { code: 'component', message: `There is no component "${node.component}"` }
+  const what = `Component "${node.component}"`
+  const renders = facts.tag ? `${what} renders ${show(facts.tag)}, which` : what
+  const nesting = contentProblem(place.content, facts.tag, facts.phrasing, what)
+    ?? (facts.tag && facts.spec ? parentProblem(place, facts.tag, facts.spec, renders) : null)
+  if (nesting) return { code: 'nesting', message: nesting }
+  return componentAncestorProblem(place, facts, what)
+}
+
+function slotPlacement(place: Place, rules: TreeRules): Problem | null {
+  if (rules.kind !== 'component') return { code: 'slot', message: 'A slot can only stand in a component\'s own tree', key: 'tree.errors.slotOutsideComponent' }
+  if (place.content === 'none') return { code: 'nesting', message: 'A slot cannot stand here: its parent holds nothing', key: 'tree.errors.slotNotHere' }
+  return null
+}
+
+function islandPlacement(place: Place): Problem | null {
+  if (place.island) return { code: 'island', message: 'An island cannot be inside another island', key: 'tree.errors.islandInIsland' }
+  // An island renders a wrapper element around its content: it can't stand where only some tags or only text may.
+  if (place.content === 'none' || place.content === 'text' || typeof place.content === 'object') {
+    return { code: 'nesting', message: 'An island cannot stand here: its parent only holds certain elements or text (such as a list, a table row or a select)', key: 'tree.errors.islandNotHere' }
+  }
+  return null
+}
+
+function embedPlacement(place: Place): Problem | null {
+  if (place.allow) return onlyComponents(place)
+  if (place.content !== 'flow') return { code: 'nesting', message: 'An embed can only stand where blocks may (not in a paragraph, a heading, a list or a table row)', key: 'tree.errors.embedNotHere' }
+  if (place.noInteractive) return { code: 'interactive', message: `An embed may hold interactive content and cannot be inside ${place.noInteractive}` }
+  if (place.forbidden.has('form')) return { code: 'nesting', message: `An embed cannot be inside ${show(place.forbidden.get('form')!)}` }
+  return null
+}
+
+function logicPlacement(place: Place): Problem | null {
+  if (place.content === 'none') return { code: 'nesting', message: 'A condition or loop cannot stand here: its parent holds nothing', key: 'tree.errors.logicNotHere' }
+  return null
+}
+
 /**
  * Why `node` may not stand at `place`, or null when it may. Checks the node itself (its tag, what it is), not its
  * children: walk them with `placeInside`.
  */
 export function placementProblem(place: Place, node: TreeNode, rules: TreeRules = {}): Problem | null {
   switch (node.type) {
-    case 'text': {
-      if (place.allow) return onlyComponents(place)
-      if (place.content === 'none' || typeof place.content === 'object') return { code: 'nesting', message: 'Text cannot stand here', key: 'tree.errors.textNotHere' }
-      return null
-    }
-    case 'element': {
-      const spec = tagSpec(node.tag)
-      if (!spec) return { code: 'tag', message: `${show(node.tag)} is not an allowed tag` }
-      if (place.allow) return onlyComponents(place)
-      const what = show(node.tag)
-      const nesting = contentProblem(place.content, node.tag, spec.phrasing, what) ?? parentProblem(place, node.tag, spec, what)
-      if (nesting) return { code: 'nesting', message: nesting }
-      const by = place.forbidden.get(node.tag)
-      if (by) return { code: 'nesting', message: by === node.tag ? `${what} cannot be inside another ${what}` : `${what} cannot be inside ${show(by)}` }
-      if (place.noInteractive && isInteractive(node)) {
-        return { code: 'interactive', message: `${what} is interactive and cannot be inside ${place.noInteractive}: no interactive element inside another` }
-      }
-      // Events run in the browser, on a client island's state: nowhere else (decision 0014).
-      if (node.events?.length) {
-        if (place.island !== 'client') return { code: 'event', message: `${what} answers events, which run only inside a client island` }
-        for (const handler of node.events) {
-          const problem = eventTagProblem(node.tag, handler.on)
-          if (problem) return { code: 'event', message: problem }
-        }
-      }
-      return null
-    }
-    case 'component': {
-      if (place.allow && !place.allow.includes(node.component)) return onlyComponents(place)
-      const facts = componentFacts(node, rules)
-      if (rules.components && !facts.found) return { code: 'component', message: `There is no component "${node.component}"` }
-      const what = `Component "${node.component}"`
-      const renders = facts.tag ? `${what} renders ${show(facts.tag)}, which` : what
-      const nesting = contentProblem(place.content, facts.tag, facts.phrasing, what)
-        ?? (facts.tag && facts.spec ? parentProblem(place, facts.tag, facts.spec, renders) : null)
-      if (nesting) return { code: 'nesting', message: nesting }
-      for (const tag of facts.tags) {
-        const by = place.forbidden.get(tag)
-        if (by) return { code: 'nesting', message: `${what} renders ${show(tag)}, which cannot be inside ${show(by)}` }
-      }
-      if (facts.embeds && place.forbidden.has('form')) {
-        return { code: 'nesting', message: `${what} holds an embed, which may hold a form and cannot be inside ${show(place.forbidden.get('form')!)}` }
-      }
-      if (place.noInteractive && facts.interactive) {
-        return { code: 'interactive', message: `${what} is interactive and cannot be inside ${place.noInteractive}: no interactive element inside another` }
-      }
-      if (place.island && facts.islands) return { code: 'island', message: `${what} holds an island, and an island cannot be inside another island` }
-      return null
-    }
-    case 'slot':
-      if (rules.kind !== 'component') return { code: 'slot', message: 'A slot can only stand in a component\'s own tree', key: 'tree.errors.slotOutsideComponent' }
-      if (place.content === 'none') return { code: 'nesting', message: 'A slot cannot stand here: its parent holds nothing', key: 'tree.errors.slotNotHere' }
-      return null
-    case 'island':
-      if (place.island) return { code: 'island', message: 'An island cannot be inside another island', key: 'tree.errors.islandInIsland' }
-      // An island renders a wrapper element around its content: it can't stand where only some tags or only text may.
-      if (place.content === 'none' || place.content === 'text' || typeof place.content === 'object') {
-        return { code: 'nesting', message: 'An island cannot stand here: its parent only holds certain elements or text (such as a list, a table row or a select)', key: 'tree.errors.islandNotHere' }
-      }
-      return null
-    case 'embed':
-      if (place.allow) return onlyComponents(place)
-      if (place.content !== 'flow') return { code: 'nesting', message: 'An embed can only stand where blocks may (not in a paragraph, a heading, a list or a table row)', key: 'tree.errors.embedNotHere' }
-      if (place.noInteractive) return { code: 'interactive', message: `An embed may hold interactive content and cannot be inside ${place.noInteractive}` }
-      if (place.forbidden.has('form')) return { code: 'nesting', message: `An embed cannot be inside ${show(place.forbidden.get('form')!)}` }
-      return null
+    case 'text': return textPlacement(place)
+    case 'element': return elementPlacement(place, node)
+    case 'component': return componentPlacement(place, node, rules)
+    case 'slot': return slotPlacement(place, rules)
+    case 'island': return islandPlacement(place)
+    case 'embed': return embedPlacement(place)
     case 'if':
     case 'each':
-      if (place.content === 'none') return { code: 'nesting', message: 'A condition or loop cannot stand here: its parent holds nothing', key: 'tree.errors.logicNotHere' }
-      return null
+      return logicPlacement(place)
   }
 }
 
