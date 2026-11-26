@@ -1,14 +1,16 @@
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { gzipSync } from 'node:zlib'
+import { minifySync, transformWithOxc } from 'vite'
 import { describe, expect, it } from 'vitest'
 
 /*
  * What a page's browser bundle carries for SHADE's client islands and widgets (decision 0017). Client islands are
  * interpreted in the browser, so their runtime ships there; the resolver, the embed sanitiser, the tree's schemas
  * (and zod), the type checker and the compilers must not. This follows every import a browser loads from the
- * islands' entries and the four renderers' island components (a bundler can only drop less), and holds them to a
- * budget of source.
+ * islands' entries and the four renderers' island components, and holds them to a budget of what a visitor
+ * downloads: their browser code with types and JSX stripped, minified and gzipped.
  */
 
 const PACKAGES = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
@@ -50,17 +52,18 @@ function importsOf(source: string): string[] {
 const OWN_CHUNKS = new Set(['@shadestack/interactions/runtime', '@shadestack/render/server-islands', '@shadestack/client/account', '@shadestack/client/challenge', './account', './socket.ts'])
 
 /** Every module a browser loads from `entries`, and the packages outside SHADE they import. */
-function graph(entries: readonly string[]): { files: Map<string, number>, external: Set<string> } {
-  const files = new Map<string, number>()
+function graph(entries: readonly string[]): { files: Map<string, string>, external: Set<string> } {
+  const files = new Map<string, string>()
   const external = new Set<string>()
   const stack = entries.map(entry => resolve(PACKAGES, entry))
   while (stack.length) {
     const path = stack.pop()!
     if (files.has(path)) continue
     const source = readFileSync(path, 'utf8')
-    files.set(path, source.length)
     // A `.svelte` or `.astro` component: what its scripts import (an Astro component's frontmatter runs on the server).
     const scripts = path.endsWith('.svelte') ? [...source.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map(match => match[1]!) : path.endsWith('.astro') ? [...source.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(match => match[1]!) : [source]
+    // What the browser runs of this file: a component's scripts, otherwise the source.
+    files.set(path, scripts.join('\n'))
     for (const specifier of scripts.flatMap(importsOf)) {
       if (specifier.endsWith('.css')) continue
       if (specifier.startsWith('.')) stack.push(file(resolve(dirname(path), specifier)))
@@ -79,21 +82,24 @@ const NEVER_IN_THE_BROWSER = [
 ]
 
 /**
- * The most source (in characters, before minifying) the islands and widgets may bring to a browser. Raised from 200 k
- * for the account action's client (layout plan step 2, 31 October 2026), which every page with an account part needs,
- * from 210 k for the mode switch and the copy action, and from 215 k for the deferred islands' base path (7 November 2026);
- * back to 210 k, room for what comes next, once the route calls' client and the account action became chunks of their own;
- * to 215 k for the islands' stop and the one-send-at-a-time guard (11 November 2026);
- * to 216 k for the island's second look at its data when the parser hadn't reached it, and to 217 k with the tabs'
- * and menu's upgrade from their no-script markup (K5; 13 November 2026);
- * to 219.5 k for the islands' socket state and the listenSocket and sendSocket actions, which every framework's entry
- * carries (C13, merged in phase C wave 1, 17 November 2026: Nuxt's 218,427 bytes the largest, about 1 k of room);
- * to 223 k for the DOM names a bound control name is checked against (E3a, 18 November 2026: the forms plugin's Form
- * starter names its controls by field key; `sendForm`'s removal gave some back; Nuxt's 221,759 bytes the largest);
- * to 224 k for what HT1 and WS-AI added to every entry (19 November 2026: Nuxt's 223,468 and Next's 223,235 bytes were
- * over 223 k by 468 and 235; nothing in the added code was obviously avoidable, so about 500 bytes of room).
+ * What a visitor downloads for an entry, in bytes minified and gzipped. Comments and well-named parts cost nothing here,
+ * so the code can stay readable. Each file is stripped of types and JSX and minified on its own, with no tree shaking, so
+ * this can only overestimate what a bundler ships. On 26 November 2026 Next's entry, the largest, was about 26.4 KB (Nuxt's
+ * about 26.2 KB), which leaves about 3.6 KB of room. Raising the budget needs a reason.
  */
-const BUDGET = 224_000
+const BUDGET = 30_000
+
+/** The size a visitor downloads of `files`: each stripped of types and JSX, minified, joined and gzipped at level 9. */
+async function downloadSize(files: Map<string, string>): Promise<number> {
+  const parts: string[] = []
+  for (const [path, code] of files) {
+    // A component's scripts are TypeScript; `.tsx` keeps its JSX for the transform.
+    const filename = /\.tsx?$/.test(path) ? path : `${path}.ts`
+    const { code: js } = await transformWithOxc(code, filename)
+    parts.push(minifySync(filename.replace(/\.tsx$/, '.js'), js).code)
+  }
+  return gzipSync(parts.join('\n'), { level: 9 }).length
+}
 
 describe('the client islands\' browser bundle (decision 0017)', () => {
   const entries = {
@@ -115,14 +121,14 @@ describe('the client islands\' browser bundle (decision 0017)', () => {
   }
 
   for (const [name, from] of Object.entries(entries)) {
-    it(`${name}: no resolver, sanitiser, schemas or compilers, within ${BUDGET / 1000} k of source`, () => {
+    it(`${name}: no resolver, sanitiser, schemas or compilers, within ${BUDGET / 1000} KB gzipped`, async () => {
       const { files, external } = graph(from)
       const paths = [...files.keys()].map(path => path.replaceAll('\\', '/'))
       for (const never of NEVER_IN_THE_BROWSER) expect(paths.filter(path => path.includes(`/${never}`)), never).toEqual([])
       // SvelteKit's own `$app/paths` (the base path) is the app's, not a package's.
       expect([...external].filter(name => !['react', 'vue', 'svelte', '$app/paths'].includes(name) && !name.startsWith('next/'))).toEqual([])
       expect(external.has('zod')).toBe(false)
-      const size = [...files.values()].reduce((sum, length) => sum + length, 0)
+      const size = await downloadSize(files)
       expect(size).toBeLessThan(BUDGET)
     })
   }
