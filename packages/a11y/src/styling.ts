@@ -898,7 +898,7 @@ function wordsIn(text: RenderedText, language: Language): Set<string> | null {
 }
 
 function checkContrast(context: RuleContext, index: StyleIndex, inheritance: Inheritance, focusable: (element: RenderedElement) => Variant | null): void {
-  const { page, reporter } = context
+  const { page } = context
   const { modes } = index
   // Whether an element or one around it has a hover rule, and the focus variants of the focusable elements around it.
   const hoverAround = new WeakMap<RenderedElement, boolean>()
@@ -953,24 +953,7 @@ function checkContrast(context: RuleContext, index: StyleIndex, inheritance: Inh
             verdict!.effects = true
             continue
           }
-          modes.forEach((mode, modeAt) => {
-            const style = computed.modes[modeAt]!
-            if (!verdict!.thin && thinOutline(style)) verdict!.thin = { width: style.strokeWidth!, mode, condition, variant }
-            const pairs = shownPairs(style)
-            if (!pairs) {
-              verdict!.unresolved = true
-              return
-            }
-            if (!pairs.length) return
-            if (style.image) verdict!.image = true
-            const large = style.size !== null && isLargeText(style.size, style.bold)
-            const required = large ? WCAG_MINIMUMS.AA.largeText : WCAG_MINIMUMS.AA.text
-            let ratio = Infinity
-            for (const pair of pairs) ratio = Math.min(ratio, contrastRatio(pair.text, pair.background))
-            if (ratio >= required) return
-            const known = verdict!.worst.get(mode)
-            if (!known || ratio / required < known.ratio / known.required) verdict!.worst.set(mode, { ratio, required, condition, variant, large, image: style.image })
-          })
+          modes.forEach((mode, modeAt) => readModeStyle(verdict!, computed.modes[modeAt]!, mode, condition, variant))
         }
       })
     }
@@ -992,55 +975,112 @@ function checkContrast(context: RuleContext, index: StyleIndex, inheritance: Inh
     if (shown === null) continue
     const verdict = verdictOf(holder.kind === 'text' ? holder.parent : holder)
     if (!verdict) continue
-    const what = holder.kind === 'element'
-      ? `The text${shown?.trim() ? ` ${quote(shown)}` : ''} of this <input type="${literal(holder, 'type') ?? 'text'}">`
-      : shown?.trim() ? `The text ${quote(shown)}` : 'This text'
-    for (const [mode, found] of verdict.worst) {
-      const ratio = Math.floor(found.ratio * 100) / 100
-      const inMode = modes.length > 1 ? ` in ${mode} mode` : ''
-      const state = found.variant.state === 'hover' ? ' on hover' : found.variant.state === 'checked' ? ' when checked' : found.variant.state === 'focus-visible' ? ' on keyboard focus' : ''
-      const below = found.image ? ' (the colour below its background image, which shows while the image loads or when it doesn\'t)' : ''
-      reporter.add('contrast', holder, `${what} has a contrast of ${ratio}:1 with its background${below}${inMode}${found.condition.where}${state}, below the ${found.required}:1 ${found.large ? 'large text' : 'text'} needs: make the text or its background darker or lighter`, {
-        mode,
-        ratio,
-        required: found.required,
-        ...(found.condition.breakpoint ? { breakpoint: found.condition.breakpoint } : {}),
-        ...(found.condition.container ? { container: found.condition.container } : {}),
-        ...(found.variant.state ? { state: found.variant.state } : {})
-      })
-    }
-    if (verdict.unresolved) {
-      reporter.add('contrast-unresolved', holder, `${what} has a colour or background the checker can't resolve in every mode (a variable that comes to no colour, an opacity that comes to no number, or too many see-through gradients over one another), so its contrast can't be computed: give it colours the styles resolve`)
-    }
-    if (verdict.effects) {
-      reporter.add('contrast-unresolved', holder, `${what} is under a filter, backdrop filter or blend mode, which change how its colours show, so its contrast can't be computed: check it by hand in every mode`)
-    }
-    const thin = verdict.thin
-    if (thin && (holder.kind === 'element' || !decorative(holder, context, hiddenAround))) {
-      const inMode = modes.length > 1 ? ` in ${thin.mode} mode` : ''
-      const state = thin.variant.state === 'hover' ? ' on hover' : thin.variant.state === 'checked' ? ' when checked' : thin.variant.state === 'focus-visible' ? ' on keyboard focus' : ''
-      reporter.add('text-outline-thin', holder, `${what} has a transparent fill and an outline of ${thin.width}px${inMode}${thin.condition.where}${state}, too thin to read: give it an outline of at least ${THIN_OUTLINE}px or a fill, or, when it is decoration, hide it from screen readers (aria-hidden) and show its words in a text elsewhere on the page`, {
-        mode: thin.mode,
-        ...(thin.condition.breakpoint ? { breakpoint: thin.condition.breakpoint } : {}),
-        ...(thin.condition.container ? { container: thin.condition.container } : {}),
-        ...(thin.variant.state ? { state: thin.variant.state } : {})
-      })
-    }
-    const masked = verdict.masked
-    if (masked && !hiddenAround(holder.kind === 'text' ? holder.parent : holder)) {
-      const inMode = modes.length > 1 ? ` in ${masked.mode} mode` : ''
-      const state = masked.variant.state === 'hover' ? ' on hover' : masked.variant.state === 'checked' ? ' when checked' : masked.variant.state === 'focus-visible' ? ' on keyboard focus' : ''
-      reporter.add('text-masked', holder, `${what} is under a mask whose gradient turns transparent${inMode}${masked.condition.where}${state}, which may hide it: check by hand that it shows, or, when it is decoration, hide it from screen readers (aria-hidden)`, {
-        mode: masked.mode,
-        ...(masked.condition.breakpoint ? { breakpoint: masked.condition.breakpoint } : {}),
-        ...(masked.condition.container ? { container: masked.condition.container } : {}),
-        ...(masked.variant.state ? { state: masked.variant.state } : {})
-      })
-    }
-    if (verdict.image && !verdict.worst.size) {
-      reporter.add('contrast-unknown', holder, `${what} stands on a background image: its colour below the image passes, but check the text over the image by hand in every mode, or give the text a background colour of its own`)
-    }
+    reportVerdict({ context, modes, holder, what: holderName(holder, shown), hiddenAround }, verdict)
   }
+}
+
+/**
+ * Adds what a text's style in one mode, condition and variant shows to its verdict: the first outline too thin to
+ * read, colours that can't be resolved, a background image, and the contrast when it is the worst found in that mode.
+ */
+function readModeStyle(verdict: Verdict, style: InMode, mode: Mode, condition: Condition, variant: Variant): void {
+  if (!verdict.thin && thinOutline(style)) verdict.thin = { width: style.strokeWidth!, mode, condition, variant }
+  const pairs = shownPairs(style)
+  if (!pairs) {
+    verdict.unresolved = true
+    return
+  }
+  if (!pairs.length) return
+  if (style.image) verdict.image = true
+  const large = style.size !== null && isLargeText(style.size, style.bold)
+  const required = large ? WCAG_MINIMUMS.AA.largeText : WCAG_MINIMUMS.AA.text
+  let ratio = Infinity
+  for (const pair of pairs) ratio = Math.min(ratio, contrastRatio(pair.text, pair.background))
+  if (ratio >= required) return
+  const known = verdict.worst.get(mode)
+  if (!known || ratio / required < known.ratio / known.required) verdict.worst.set(mode, { ratio, required, condition, variant, large, image: style.image })
+}
+
+/** One text's or input's findings to report: the page's context, the sheet's modes, and how the holder is named. */
+interface VerdictReport {
+  context: RuleContext
+  modes: readonly Mode[]
+  holder: RenderedText | RenderedElement
+  /** `The text "Read more"`, `The text of this <input type="search">`. */
+  what: string
+  hiddenAround: (element: RenderedElement | null) => boolean
+}
+
+/** How a finding names what it is about: the text it shows when known, and an input's type. */
+function holderName(holder: RenderedText | RenderedElement, shown: string | undefined): string {
+  if (holder.kind === 'element') return `The text${shown?.trim() ? ` ${quote(shown)}` : ''} of this <input type="${literal(holder, 'type') ?? 'text'}">`
+  return shown?.trim() ? `The text ${quote(shown)}` : 'This text'
+}
+
+/** ` in dark mode`, where the styles have more than one mode. */
+const modeWords = (modes: readonly Mode[], mode: Mode): string => modes.length > 1 ? ` in ${mode} mode` : ''
+
+/** ` on hover`, ` when checked` or ` on keyboard focus`: the state a finding is made in, or nothing for none. */
+function stateWords(variant: Variant): string {
+  switch (variant.state) {
+    case 'hover': return ' on hover'
+    case 'checked': return ' when checked'
+    case 'focus-visible': return ' on keyboard focus'
+    default: return ''
+  }
+}
+
+/** The breakpoint, container query and state a finding is made under, as the issue's details. */
+function placeDetails(condition: Condition, variant: Variant): { breakpoint?: string, container?: string, state?: NonNullable<Variant['state']> } {
+  return {
+    ...(condition.breakpoint ? { breakpoint: condition.breakpoint } : {}),
+    ...(condition.container ? { container: condition.container } : {}),
+    ...(variant.state ? { state: variant.state } : {})
+  }
+}
+
+/** Reports what the contrast check found for one holder, in a fixed order: contrast per mode, then what it can't tell. */
+function reportVerdict(report: VerdictReport, verdict: Verdict): void {
+  const { context: { reporter }, holder, what } = report
+  for (const [mode, found] of verdict.worst) reportContrast(report, mode, found)
+  if (verdict.unresolved) {
+    reporter.add('contrast-unresolved', holder, `${what} has a colour or background the checker can't resolve in every mode (a variable that comes to no colour, an opacity that comes to no number, or too many see-through gradients over one another), so its contrast can't be computed: give it colours the styles resolve`)
+  }
+  if (verdict.effects) {
+    reporter.add('contrast-unresolved', holder, `${what} is under a filter, backdrop filter or blend mode, which change how its colours show, so its contrast can't be computed: check it by hand in every mode`)
+  }
+  const thin = verdict.thin
+  if (thin && (holder.kind === 'element' || !decorative(holder, report.context, report.hiddenAround))) reportThin(report, thin)
+  const masked = verdict.masked
+  if (masked && !report.hiddenAround(holder.kind === 'text' ? holder.parent : holder)) reportMasked(report, masked)
+  if (verdict.image && !verdict.worst.size) {
+    reporter.add('contrast-unknown', holder, `${what} stands on a background image: its colour below the image passes, but check the text over the image by hand in every mode, or give the text a background colour of its own`)
+  }
+}
+
+function reportContrast({ context: { reporter }, modes, holder, what }: VerdictReport, mode: Mode, found: Worst): void {
+  const ratio = Math.floor(found.ratio * 100) / 100
+  const below = found.image ? ' (the colour below its background image, which shows while the image loads or when it doesn\'t)' : ''
+  reporter.add('contrast', holder, `${what} has a contrast of ${ratio}:1 with its background${below}${modeWords(modes, mode)}${found.condition.where}${stateWords(found.variant)}, below the ${found.required}:1 ${found.large ? 'large text' : 'text'} needs: make the text or its background darker or lighter`, {
+    mode,
+    ratio,
+    required: found.required,
+    ...placeDetails(found.condition, found.variant)
+  })
+}
+
+function reportThin({ context: { reporter }, modes, holder, what }: VerdictReport, thin: NonNullable<Verdict['thin']>): void {
+  reporter.add('text-outline-thin', holder, `${what} has a transparent fill and an outline of ${thin.width}px${modeWords(modes, thin.mode)}${thin.condition.where}${stateWords(thin.variant)}, too thin to read: give it an outline of at least ${THIN_OUTLINE}px or a fill, or, when it is decoration, hide it from screen readers (aria-hidden) and show its words in a text elsewhere on the page`, {
+    mode: thin.mode,
+    ...placeDetails(thin.condition, thin.variant)
+  })
+}
+
+function reportMasked({ context: { reporter }, modes, holder, what }: VerdictReport, masked: NonNullable<Verdict['masked']>): void {
+  reporter.add('text-masked', holder, `${what} is under a mask whose gradient turns transparent${modeWords(modes, masked.mode)}${masked.condition.where}${stateWords(masked.variant)}, which may hide it: check by hand that it shows, or, when it is decoration, hide it from screen readers (aria-hidden)`, {
+    mode: masked.mode,
+    ...placeDetails(masked.condition, masked.variant)
+  })
 }
 
 /** Whether two colours look different: a channel changes by at least `MIN_CHANGE` of 255, or the opacity by a tenth. */
