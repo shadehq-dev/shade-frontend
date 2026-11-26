@@ -4,9 +4,10 @@ import { expect, test, type Page } from '../test.ts'
 
 /*
  * The interactions runtime (decision 0015, `@shadestack/interactions/runtime`) in a real browser: the Web Animations
- * API, the keyboard, hover and focus, an intersection observer and `prefers-reduced-motion`. The unit tests run it
- * on a fake DOM; this runs the same files, transpiled as they are (the runtime imports only the page format, which
- * imports nothing), on a page served from a made-up
+ * API, the keyboard, hover and focus, an intersection observer, the pointer followed over a box with a gradient's
+ * centre reading it, a touch screen and `prefers-reduced-motion`. The unit tests run it on a fake DOM; this runs the
+ * same files, transpiled as they are (the runtime imports only the page format and the styles' property writer, which
+ * import nothing), on a page served from a made-up
  * origin, so it needs nothing of SHADE's server. The page's JSON is written by the package's own
  * `serializePageInteractions`, so the real serialiser meets a real parser and the real runtime.
  */
@@ -15,8 +16,12 @@ const ORIGIN = 'https://interactions.test'
 const transpile = (file: string) => ts.transpileModule(readFileSync(new URL(`../../packages/interactions/src/${file}`, import.meta.url), 'utf8'), {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext }
 }).outputText
-const runtime = transpile('runtime.ts')
+// The writer's package name is the one bare import: served at its own path.
+const runtime = transpile('runtime.ts').replace('\'@shadestack/styles/write\'', '\'/write.js\'')
 const pageFormat = transpile('page-format.ts')
+const writer = ts.transpileModule(readFileSync(new URL('../../packages/styles/src/write.ts', import.meta.url), 'utf8'), {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext }
+}).outputText
 // Imported by a computed path: the package's types need the DOM, which this project's TypeScript leaves out.
 const pageModule = new URL('../../packages/interactions/src/page.ts', import.meta.url).href
 const { serializePageInteractions } = await import(pageModule) as { serializePageInteractions: (page: unknown) => string }
@@ -30,7 +35,8 @@ const interactions = {
     { tree: 'page-1', id: 'boxClick', trigger: { on: 'click', node: 'box', toggle: false }, targets: ['panel'], steps: [step(['panel'], [{ opacity: 0 }])], reducedMotion: 'opacity' },
     { tree: 'page-1', id: 'lift', trigger: { on: 'hover', node: 'card' }, targets: ['card'], steps: [step(['card'], [{ translate: [0, 'px', 0, 'px'] }, { translate: [0, 'px', -4, 'px'] }], 150)], reducedMotion: 'opacity' },
     { tree: 'page-1', id: 'reveal', trigger: { on: 'inView', node: 'later', threshold: 0.5, once: true }, targets: ['later'], steps: [step(['later'], [{ opacity: 0 }, { opacity: 1 }])], reducedMotion: 'skip' },
-    { tree: 'page-1', id: 'tall', trigger: { on: 'inView', node: 'tall', threshold: 1, once: true }, targets: ['tall'], steps: [step(['tall'], [{ opacity: 0 }, { opacity: 1 }])], reducedMotion: 'opacity' }
+    { tree: 'page-1', id: 'tall', trigger: { on: 'inView', node: 'tall', threshold: 1, once: true }, targets: ['tall'], steps: [step(['tall'], [{ opacity: 0 }, { opacity: 1 }])], reducedMotion: 'opacity' },
+    { tree: 'page-1', id: 'light', trigger: { on: 'pointer', node: 'hero', leave: 'rest' } }
   ]
 }
 // What validation never lets through, written by the same serialiser: text that would close its script element. The
@@ -40,13 +46,15 @@ const crafted = { ...interactions, interactions: [...interactions.interactions, 
 
 const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Interactions</title>
-<style>body { margin: 0; font: 16px sans-serif } .spacer { height: 2400px }</style></head>
+<style>body { margin: 0; font: 16px sans-serif } .spacer { height: 2400px }
+#hero { width: 400px; height: 200px; background-image: radial-gradient(circle at var(--shade-pointer-x,72%) var(--shade-pointer-y,34%), #fff, #000) }</style></head>
 <body>
 <h1 id="title" data-shade-interaction="page-1:title">Welcome</h1>
 <button type="button" id="menu" data-shade-interaction="page-1:menuButton">Menu</button>
 <div id="panel" data-shade-interaction="page-1:panel">Panel</div>
 <div id="box" data-shade-interaction="page-1:box">Not a button</div>
 <article id="card" data-shade-interaction="page-1:card"><a id="cardLink" href="#read">Read more</a></article>
+<section id="hero" data-shade-interaction="page-1:hero"><a id="heroLink" href="#start">Start</a></section>
 <div class="spacer"></div>
 <section id="later" data-shade-interaction="page-1:later">Later</section>
 <section id="tall" style="height: 3000px" data-shade-interaction="page-1:tall">Taller than the screen</section>
@@ -61,7 +69,11 @@ const parts = keyframe => Object.keys(keyframe).filter(key => !['offset', 'compu
 window.probe = {
   animations: id => document.getElementById(id).getAnimations().map(animation => ({ state: animation.playState, rate: animation.playbackRate, duration: animation.effect.getTiming().duration, parts: animation.effect.getKeyframes().map(parts) })),
   opacity: id => getComputedStyle(document.getElementById(id)).opacity,
-  total: () => document.getAnimations().length
+  total: () => document.getAnimations().length,
+  pointer: id => {
+    const element = document.getElementById(id)
+    return { x: element.style.getPropertyValue('--shade-pointer-x'), y: element.style.getPropertyValue('--shade-pointer-y'), image: getComputedStyle(element).backgroundImage }
+  }
 }
 window.ready = true
 </script>
@@ -72,12 +84,19 @@ interface Probe { state: string, rate: number, duration: number, parts: string[]
 /** Reads the page through its probe; strings, so this file needs no DOM types. */
 const animations = (page: Page, id: string) => page.evaluate<Probe[]>(`probe.animations(${JSON.stringify(id)})`)
 const opacity = (page: Page, id: string) => page.evaluate<string>(`probe.opacity(${JSON.stringify(id)})`)
+const pointer = (page: Page) => page.evaluate<{ x: string, y: string, image: string }>('probe.pointer("hero")')
+/** The page's point a share across and down the hero. */
+async function inHero(page: Page, x: number, y: number) {
+  const box = (await page.locator('#hero').boundingBox())!
+  return [box.x + box.width * x, box.y + box.height * y] as const
+}
 
 async function open(page: Page) {
   await page.route(`${ORIGIN}/**`, (route) => {
     const url = route.request().url()
     if (url.endsWith('/runtime.js')) return route.fulfill({ contentType: 'text/javascript', body: runtime })
     if (url.endsWith('/page-format.ts')) return route.fulfill({ contentType: 'text/javascript', body: pageFormat })
+    if (url.endsWith('/write.js')) return route.fulfill({ contentType: 'text/javascript', body: writer })
     return route.fulfill({ contentType: 'text/html', body: html })
   })
   await page.goto(`${ORIGIN}/`)
@@ -117,6 +136,35 @@ test.describe('the interactions runtime in a browser (decision 0015)', () => {
     await expect.poll(async () => (await animations(page, 'card')).map(item => item.rate)).toEqual([-1])
     await page.locator('#cardLink').focus()
     await expect.poll(async () => (await animations(page, 'card')).map(item => item.rate)).toEqual([1])
+  })
+
+  test('moves the centre of a gradient with the mouse over the box it follows, and back to its rest on leaving', async ({ page }) => {
+    await open(page)
+    expect(await pointer(page)).toEqual({ x: '', y: '', image: expect.stringContaining('at 72% 34%') })
+    await page.mouse.move(...await inHero(page, 0.25, 0.5))
+    await expect.poll(() => pointer(page)).toEqual({ x: '25%', y: '50%', image: expect.stringContaining('at 25% 50%') })
+    await page.mouse.move(...await inHero(page, 0.75, 0.1))
+    await expect.poll(async () => (await pointer(page)).image).toContain('at 75% 10%')
+    await page.mouse.move(700, 5)
+    await expect.poll(() => pointer(page)).toEqual({ x: '', y: '', image: expect.stringContaining('at 72% 34%') })
+    // The keyboard loses nothing: the link inside is reached and the light stays at its rest.
+    await page.locator('#heroLink').focus()
+    await expect(page.locator('#heroLink')).toBeFocused()
+    expect((await pointer(page)).x).toBe('')
+  })
+
+  test('leaves the gradient at its rest under reduced motion, and takes it there when the visitor asks for less motion', async ({ page }) => {
+    await open(page)
+    await page.mouse.move(...await inHero(page, 0.25, 0.5))
+    await expect.poll(async () => (await pointer(page)).x).toBe('25%')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect.poll(() => pointer(page)).toEqual({ x: '', y: '', image: expect.stringContaining('at 72% 34%') })
+    await page.mouse.move(...await inHero(page, 0.5, 0.5))
+    await page.mouse.move(...await inHero(page, 0.6, 0.5))
+    expect((await pointer(page)).x).toBe('')
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.mouse.move(...await inHero(page, 0.1, 0.9))
+    await expect.poll(async () => (await pointer(page)).image).toContain('at 10% 90%')
   })
 
   test('shows the first keyframe until in view, then plays', async ({ page }) => {
@@ -196,5 +244,18 @@ test.describe('the interactions runtime in a browser (decision 0015)', () => {
     await page.locator('#menu').click()
     await page.locator('#card').hover()
     expect(await page.evaluate<number>('probe.total()')).toBe(0)
+  })
+})
+
+test.describe('the interactions runtime on a touch screen (decision 0015)', () => {
+  test.use({ hasTouch: true })
+
+  test('never moves a gradient for a touch: it stays at its rest, and the link inside still works', async ({ page }) => {
+    await open(page)
+    await page.touchscreen.tap(...await inHero(page, 0.25, 0.5))
+    await page.touchscreen.tap(...await inHero(page, 0.9, 0.9))
+    expect(await pointer(page)).toEqual({ x: '', y: '', image: expect.stringContaining('at 72% 34%') })
+    await page.locator('#heroLink').tap()
+    await expect(page).toHaveURL(/#start$/)
   })
 })

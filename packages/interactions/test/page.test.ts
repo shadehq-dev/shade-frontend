@@ -2,13 +2,13 @@ import { LOCAL_STYLE_ATTRIBUTE, NODE_ID, TREE_ID, isName } from '@shadestack/sty
 import { px, ref } from '@shadestack/styles/testing'
 import { InteractionId, MAX_LOAD_INTERACTION_MS, SCHEMA_VERSION, removeNode, validateTree, type NodeTree } from '@shadestack/tree'
 import { describe, expect, it } from 'vitest'
-import type { Interaction, SiteInteractions } from '../src/model.ts'
+import type { Interaction, PointerInteraction, SiteInteractions } from '../src/model.ts'
 import {
   INTERACTION_ATTRIBUTE, interactionAttribute, interactionLookup, interactionNodes, interactionReferences, missingStyles,
   pageInteractionNodes, pageInteractions, serializePageInteractions, widthBands
 } from '../src/page.ts'
 import { PAGE_NAME, readPageInteractions, type PageInteractions } from '../src/page-format.ts'
-import { el, fadeIn, ms, num, pageTree, sheet, siteOptions, siteStyles } from './testing/helpers.ts'
+import { animationAt, el, fadeIn, ms, num, pageTree, sheet, siteOptions, siteStyles } from './testing/helpers.ts'
 import { MAX_SELF_STARTED_MS, validateInteractions } from '../src/validate.ts'
 
 const styles = siteStyles()
@@ -29,7 +29,7 @@ describe('a page\'s interactions (decision 0015)', () => {
       animation: { kind: 'keyframes', keyframes: [{ rotateX: deg(0), translateZ: px(0) }, { rotateY: deg(20), translateY: px(-8), translateZ: { kind: 'length', value: 4, unit: 'rem' } }], timing: { duration: ms(1000), easing: 'linear' } }
     }
     const page = pageInteractions({ version: 1, trees: { 'page-1': [tilt] } }, ['page-1'], styles)!
-    expect(page.interactions[0]!.steps[0]!.keyframes).toEqual([
+    expect(animationAt(page, 0).steps[0]!.keyframes).toEqual([
       { rotate: [0, 'deg', 'x'], translate: [0, 'px', 0, 'px', 0, 'px'] },
       { rotate: [20, 'deg', 'y'], translate: [0, 'px', -8, 'px', 4, 'rem'] }
     ])
@@ -59,7 +59,7 @@ describe('a page\'s interactions (decision 0015)', () => {
     }
     const page = pageInteractions(site, ['page-1', 'card-component', 'page-1'], styles)!
     expect(page.interactions.map(item => `${item.tree}:${item.id}`)).toEqual(['page-1:fadeIn', 'page-1:tap', 'page-1:see', 'card-component:lift'])
-    const [fade, tap, see, lift] = page.interactions
+    const [fade, tap, see, lift] = [0, 1, 2, 3].map(index => animationAt(page, index))
     expect(fade).toEqual({
       tree: 'page-1',
       id: 'fadeIn',
@@ -199,7 +199,7 @@ describe('interactions and the node tree agree', () => {
     expect(validateTree(island('spin', 'click'), { interactions: lookup }).ok).toBe(true)
     expect(validateTree(island('spin', 'load'), { interactions: lookup }).ok).toBe(false)
     const page = pageInteractions(site, ['page-1'], styles)!
-    expect(readPageInteractions(JSON.parse(serializePageInteractions(page))).interactions[0]!.steps[0]!.iterations).toBe('infinite')
+    expect(animationAt(readPageInteractions(JSON.parse(serializePageInteractions(page))), 0).steps[0]!.iterations).toBe('infinite')
   })
 
   it('on what load may play in all: interactionLookup gives each one\'s time, and a chain is held to five seconds', () => {
@@ -240,5 +240,40 @@ describe('interactions and the node tree agree', () => {
       const result = validateTree({ version: SCHEMA_VERSION, nodes: [{ id: 'n1', type: 'element', tag: 'div', attributes: { [name]: { kind: 'literal', value: 'page-1:title' } } }] })
       expect(result.ok, name).toBe(false)
     }
+  })
+})
+
+describe('a page\'s pointer interactions', () => {
+  const light: PointerInteraction = { id: 'light', label: 'Light', trigger: { on: 'pointer', node: 'hero' } }
+  const styles = siteStyles()
+
+  it('is written with its node and where the light goes when the pointer leaves, and read back', () => {
+    const site: SiteInteractions = { version: 1, trees: { 'page-1': [fadeIn(), light, { ...light, id: 'phone', trigger: { on: 'pointer', node: 'card', leave: 'rest' }, scope: { base: false, breakpoints: ['mobile'] } }] } }
+    const page = pageInteractions(site, ['page-1'], styles)!
+    expect(page.interactions.slice(1)).toEqual([
+      { tree: 'page-1', id: 'light', trigger: { on: 'pointer', node: 'hero', leave: 'stay' } },
+      { tree: 'page-1', id: 'phone', trigger: { on: 'pointer', node: 'card', leave: 'rest' }, bands: [{ atMost: 767 }] }
+    ])
+    expect(readPageInteractions(JSON.parse(serializePageInteractions(page)))).toEqual(page)
+    expect(pageInteractions({ version: 1, trees: { 'page-1': [light] } }, ['page-1'], styles)).not.toBeNull()
+    // Its node is marked, as the nodes of animations are.
+    expect(interactionNodes(site, 'page-1')).toEqual(new Set(['title', 'hero', 'card']))
+    expect(pageInteractionNodes(page)).toEqual({ 'page-1': { title: true, hero: true, card: true } })
+    // Not something an island's playInteraction names.
+    expect(interactionLookup(site, 'page-1')('light')).toBe(false)
+  })
+
+  it('is read only as it is written: no targets or steps, a leave from its list', () => {
+    const read = (interaction: Record<string, unknown>) => () => readPageInteractions({ version: 1, interactions: [{ tree: 'page-1', id: 'light', trigger: { on: 'pointer', node: 'hero', leave: 'stay' }, ...interaction }] })
+    expect(read({})).not.toThrow()
+    expect(read({ targets: ['hero'] })).toThrow(/unknown key/)
+    expect(read({ steps: [] })).toThrow(/unknown key/)
+    expect(read({ trigger: { on: 'pointer', node: 'hero' } })).toThrow(/leave/)
+    expect(read({ trigger: { on: 'pointer', node: 'hero', leave: 'ease' } })).toThrow(/leave/)
+    expect(read({ trigger: { on: 'pointer', node: 'a b', leave: 'stay' } })).toThrow(/node/)
+  })
+
+  it('keeps the breakpoints it is scoped to, with no colours to keep', () => {
+    expect(missingStyles({ version: 1, trees: { 'page-1': [{ ...light, scope: { base: true, breakpoints: ['gone'] } }] } }, styles)).toEqual([{ tree: 'page-1', interaction: 'light', breakpoint: 'gone' }])
   })
 })

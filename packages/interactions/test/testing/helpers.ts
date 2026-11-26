@@ -1,7 +1,8 @@
 import { emptyStyleSheet, validateStyles, type StyleSheet } from '@shadestack/styles'
 import { hex, px } from '@shadestack/styles/testing'
 import { SCHEMA_VERSION, validateTree, WIDGETS, type AttributeLiteral, type ElementNode, type NodeTree, type TreeNode, type WidgetName } from '@shadestack/tree'
-import type { Interaction, SiteInteractions } from '../../src/model.ts'
+import type { AnimatedInteraction, PointerInteraction, SiteInteractions } from '../../src/model.ts'
+import { isPagePointer, type PageInteraction, type PageInteractions } from '../../src/page-format.ts'
 
 // Builders for the package's tests: a page tree, the site's styles and interactions on them.
 
@@ -55,11 +56,18 @@ export function siteStyles(base: 'desktop-first' | 'mobile-first' = 'desktop-fir
   return result.styles
 }
 
+/** The page's animation at `index`; throws when it is a pointer one. */
+export function animationAt(page: PageInteractions, index: number): PageInteraction {
+  const item = page.interactions[index]
+  if (!item || isPagePointer(item)) throw new Error(`No animation at ${index}`)
+  return item
+}
+
 export const ms = (value: number) => ({ kind: 'time' as const, value, unit: 'ms' as const })
 export const num = (value: number) => ({ kind: 'number' as const, value })
 
 /** A fade and slide in of the title on load. */
-export function fadeIn(overrides: Partial<Interaction> = {}): Interaction {
+export function fadeIn(overrides: Partial<AnimatedInteraction> = {}): AnimatedInteraction {
   return {
     id: 'fadeIn',
     trigger: { on: 'load' },
@@ -76,7 +84,7 @@ export function fadeIn(overrides: Partial<Interaction> = {}): Interaction {
   }
 }
 
-export const sheet = (interactions: Interaction[], treeId = 'page-1'): SiteInteractions => ({ version: 1, trees: { [treeId]: interactions } })
+export const sheet = (interactions: (AnimatedInteraction | PointerInteraction)[], treeId = 'page-1'): SiteInteractions => ({ version: 1, trees: { [treeId]: interactions } })
 
 /** The options `validateInteractions` gets for the sample site: the page tree as `page-1`, and the styles. */
 export function siteOptions(extra: TreeNode[] = []) {

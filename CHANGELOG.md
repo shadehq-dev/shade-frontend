@@ -8,6 +8,15 @@ SHADE versions it works with. The adapters (`next`, `nuxt`, `sveltekit`) keep ch
 Not released yet.
 
 - Works with SHADE `^0.1.0`.
+- Following the pointer (26 November 2026, experimental until a second use adopts it): `@shadestack/interactions`
+  takes a `{ on: 'pointer', node, leave? }` trigger with no targets or animation (`PointerInteraction`, one per tree,
+  never inside an Each; `Interaction` is now `AnimatedInteraction | PointerInteraction`, `followsPointer` tells them
+  apart, and a page's `interactions` may hold a `PagePointer`, `isPagePointer`). Its runtime writes `--shade-pointer-x`
+  and `--shade-pointer-y` on the node for a mouse or a pen, once per frame, nothing on touch or under reduced motion.
+  `@shadestack/styles` lets a radial gradient's `position` be `'pointer'` with a `rest`, written
+  `at var(--shade-pointer-x,<x>%) var(--shade-pointer-y,<y>%)`, and its output check takes exactly those two reads. The
+  new entry `@shadestack/styles/write` (`createPropertyWriter`, no imports) is the writer the runtime uses;
+  `untrackedPointers` lists the gradients that follow the pointer where no interaction does.
 - Typed colour variables (26 November 2026): `compileStyles` registers every colour variable of the collections it
   writes as `@property --<name>{syntax:"\3c color\3e ";inherits:true;initial-value:<hex>}` (its default mode's colour,
   an alias followed), and `themeToCss` the theme's colours the same way, so

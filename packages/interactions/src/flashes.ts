@@ -1,4 +1,4 @@
-import { milliseconds, type Interaction, type InteractionKeyframe, type Timing } from './model.ts'
+import { milliseconds, type AnimatedInteraction, type InteractionKeyframe, type Timing } from './model.ts'
 import { computedOffsets, RANGES, type Direction, type Easing } from './page-format.ts'
 
 /*
@@ -86,7 +86,7 @@ export interface FlashStep {
 }
 
 /** An interaction's steps (one for plain keyframes) as the flash count reads them. */
-export function flashSteps(interaction: Pick<Interaction, 'targets' | 'animation'>): FlashStep[] {
+export function flashSteps(interaction: Pick<AnimatedInteraction, 'targets' | 'animation'>): FlashStep[] {
   const step = (targets: readonly string[], at: number, keyframes: readonly InteractionKeyframe[], timing: Timing): FlashStep => ({
     targets,
     start: at + (timing.delay ? milliseconds(timing.delay) : 0),

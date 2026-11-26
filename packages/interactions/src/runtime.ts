@@ -10,6 +10,12 @@
  *   threshold of the element in view), `scrollProgress` (the page's scroll, or an element's way through the viewport,
  *   between a start and an end) and `action` (only `play(id)`, for an island's `playInteraction`, which plays no
  *   other kind).
+ * - **The pointer** (`pointer`): while a mouse or pen moves over the node, where it is on the node's box goes into
+ *   `--shade-pointer-x` and `--shade-pointer-y` on it (percent, at most once a frame), which a radial gradient's centre
+ *   that follows the pointer reads there and inside it. Touch is left out (the light stays where the design put it),
+ *   and nothing is written under reduced motion, whatever the interaction says: turning it on, or leaving the
+ *   breakpoints it follows at, takes the properties off again, so the centre is back at its rest. Leaving the node
+ *   keeps the centre where it was, or (`leave: 'rest'`) takes the properties off.
  * - **Targets** are found from the element that triggered: the nearest ones (the same card in a loop, the same
  *   instance of a component), else every one on the page.
  * - **Reduced motion** (`prefers-reduced-motion: reduce`), read every time something plays (an animation built before
@@ -26,14 +32,16 @@
  * - `stop()` removes every listener and observer and cancels every animation. What fails while starting is reported
  *   and leaves nothing bound; an animation the browser refuses is reported, never thrown from a listener.
  *
- * This file imports only page-format.ts, which imports nothing, so a renderer can bundle it on its own, and nothing
+ * This file imports only page-format.ts and `@shadestack/styles`' write.ts, which import nothing, so a renderer can
+ * bundle it on its own, and nothing
  * it reads becomes code: the JSON is checked again there (`readPageInteractions`), every string from a list or a
  * narrow pattern, every number finite and in range, and keyframes are built from those parts only.
  */
 
+import { createPropertyWriter, POINTER_PROPERTIES, type StyledElement } from '@shadestack/styles/write'
 import {
-  bandConditions, CLICKABLE_INPUTS, computedOffsets, EASINGS, INTERACTION_ATTRIBUTE, InteractionError, MOTION_EVENT, MOTION_STORAGE_KEY, PAGE_INTERACTIONS_ID, PAUSE_MOTION_TAG,
-  PLAYABLE_TRIGGERS, readPageInteractions, repeats, SELF_STARTED_TRIGGERS, totalTime, type PageInteraction, type PageInteractions, type PageKeyframe, type PageStep, type WidthBand
+  bandConditions, CLICKABLE_INPUTS, computedOffsets, EASINGS, INTERACTION_ATTRIBUTE, InteractionError, isPagePointer, MOTION_EVENT, MOTION_STORAGE_KEY, PAGE_INTERACTIONS_ID, PAUSE_MOTION_TAG,
+  PLAYABLE_TRIGGERS, readPageInteractions, repeats, SELF_STARTED_TRIGGERS, totalTime, type PageInteraction, type PageInteractions, type PageKeyframe, type PagePointer, type PageStep, type WidthBand
 } from './page-format.ts'
 
 // Exactly the names something outside this package imports through this entry point, the docs name, or that sit in the
@@ -66,6 +74,7 @@ export {
   type PageInteraction,
   type PageInteractions,
   type PageKeyframe,
+  type PagePointer,
   type PageStep,
   type PageTrigger,
   type ReducedMotion,
@@ -222,6 +231,16 @@ function scopeOf(host: InteractionHost, bands: readonly WidthBand[]): Scope {
     lists: [...lists.values()]
   }
 }
+
+/** Whether an element has an inline style the runtime can write custom properties in (an HTML or SVG element). */
+function isStyled(element: Element): element is Element & StyledElement {
+  return 'style' in element && typeof element.style === 'object' && element.style !== null && 'setProperty' in element.style && 'removeProperty' in element.style
+}
+
+/** Where along a box a pointer is, from 0 to 100 percent, to two decimals. */
+const percent = (offset: number, size: number) => `${Math.round(Math.min(1, Math.max(0, offset / size)) * 10_000) / 100}%`
+
+const POINTER_NAMES = [POINTER_PROPERTIES.x, POINTER_PROPERTIES.y]
 
 /** The visitor's pause, shared by every interaction, and the animations it holds. */
 interface Motion {
@@ -546,6 +565,8 @@ export function startInteractions(input: unknown, given: Partial<InteractionHost
   }
   const gone = (target: Target | undefined) => target !== undefined && 'isConnected' in target && target.isConnected === false
   const items: Prepared[] = []
+  const followed: { page: PagePointer, scope: Scope | null }[] = []
+  const writer = createPropertyWriter(host)
   const motion: Motion = { paused: host.motionPaused?.() === true, held: new Set() }
   const inScope = (item: Prepared) => !item.scope || item.scope.matches()
   const cancelRuns = (item: Prepared) => {
@@ -781,6 +802,53 @@ export function startInteractions(input: unknown, given: Partial<InteractionHost
     }
   }
 
+  /**
+   * Follows the pointer over a node's elements (`pointer`), and gives what binds the elements an island put on the page
+   * since and lets go of those it removed.
+   */
+  const follow = ({ page: pointer, scope }: { page: PagePointer, scope: Scope | null }): (() => void) => {
+    const reduced = host.matchMedia(REDUCED_QUERY)
+    const elements = new Set<Element & StyledElement>()
+    const bound = new WeakSet<Element>()
+    const still = () => reduced.matches || (scope !== null && !scope.matches())
+    const rest = (element: Element & StyledElement) => writer.remove(element, POINTER_NAMES)
+    const attach = () => {
+      for (const element of Array.from(host.document.querySelectorAll(nodeSelector(pointer.tree, pointer.trigger.node)))) {
+        if (bound.has(element) || !isStyled(element)) continue
+        bound.add(element)
+        elements.add(element)
+        listen(element, 'pointermove', (event) => {
+          const { pointerType, clientX, clientY } = event as PointerEvent
+          if ((pointerType !== 'mouse' && pointerType !== 'pen') || still()) return
+          const box = element.getBoundingClientRect()
+          if (box.width <= 0 || box.height <= 0) return
+          writer.set(element, { [POINTER_PROPERTIES.x]: percent(clientX - box.left, box.width), [POINTER_PROPERTIES.y]: percent(clientY - box.top, box.height) })
+        }, { passive: true })
+        if (pointer.trigger.leave === 'rest') {
+          listen(element, 'pointerleave', (event) => {
+            if ((event as PointerEvent).pointerType !== 'touch') rest(element)
+          })
+        }
+      }
+    }
+    attach()
+    // Reduced motion turned on, or a width it doesn't follow at: the centre goes back to its rest.
+    const settle = () => {
+      if (still()) for (const element of elements) rest(element)
+    }
+    listenChange(reduced, settle)
+    for (const list of scope?.lists ?? []) listenChange(list, settle)
+    cleanups.push({
+      cleanup: () => {
+        for (const element of elements) rest(element)
+      }
+    })
+    return () => {
+      for (const element of elements) if (!element.isConnected) elements.delete(element)
+      attach()
+    }
+  }
+
   const rebinds: (() => void)[] = []
   let scrolling = false
   /** Follows the page's scroll once something looks at it, and looks at where everything is now. */
@@ -801,12 +869,17 @@ export function startInteractions(input: unknown, given: Partial<InteractionHost
     if (frame !== null) host.cancelAnimationFrame(frame)
     frame = null
     for (const { cleanup } of cleanups.splice(0)) cleanup()
+    writer.stop()
     for (const item of items) cancelRuns(item)
   }
 
   try {
     const pausable = host.document.querySelectorAll(PAUSE_MOTION_TAG).length > 0
     for (const interaction of page.interactions) {
+      if (isPagePointer(interaction)) {
+        followed.push({ page: interaction, scope: interaction.bands ? scopeOf(host, interaction.bands) : null })
+        continue
+      }
       const total = totalTime(interaction.steps)
       const endless = total === Infinity
       if (endless && SELF_STARTED_TRIGGERS.includes(interaction.trigger.on) && !pausable) {
@@ -816,6 +889,7 @@ export function startInteractions(input: unknown, given: Partial<InteractionHost
       items.push({ page: interaction, total, endless, motion, scope: interaction.bands ? scopeOf(host, interaction.bands) : null, runs: new Map() })
     }
     for (const item of items) rebinds.push(bind(item))
+    for (const item of followed) rebinds.push(follow(item))
     followScroll()
   } catch (error) {
     // Nothing is left half bound without a runtime to stop it.

@@ -17,7 +17,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./build": "./src/build.ts",
-    "./testing": "./src/testing.ts"
+    "./testing": "./src/testing.ts",
+    "./write": "./src/write.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

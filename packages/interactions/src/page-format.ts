@@ -49,6 +49,11 @@ export const REDUCED_MOTION = ['opacity', 'end', 'skip'] as const
 export type ReducedMotion = typeof REDUCED_MOTION[number]
 export const TRIGGERS = ['load', 'hover', 'click', 'inView', 'scrollProgress', 'action'] as const
 export type TriggerName = typeof TRIGGERS[number]
+/** Every trigger an interaction may have: the ones that play an animation, and `pointer`, which follows the pointer instead. */
+export const INTERACTION_TRIGGERS = [...TRIGGERS, 'pointer'] as const
+/** Where a centre that follows the pointer goes when the pointer leaves its node: it stays, or goes back to its rest. */
+export const POINTER_LEAVE = ['stay', 'rest'] as const
+export type PointerLeave = typeof POINTER_LEAVE[number]
 /** What `play(id)`, and so an island's `playInteraction`, may play: only interactions made for it. */
 export const PLAYABLE_TRIGGERS: readonly TriggerName[] = ['action']
 /**
@@ -80,7 +85,7 @@ export const RANGES = {
   iterations: 10
 } as const
 
-/** The most of each part a page's interactions may have. */
+/** The most of each part a page's interactions may have (`interactions` counts the pointer ones too). */
 export const PAGE_LIMITS = { interactions: 512, targets: 16, steps: 16, keyframes: 8, bands: 9 } as const
 
 /** One keyframe, its parts typed: a length is `[number, unit]`, a colour the name of a colour variable. */
@@ -147,10 +152,22 @@ export interface PageInteraction {
   reducedMotion: ReducedMotion
 }
 
+/** A node the pointer is followed over, as the runtime reads it (`{ on: 'pointer' }`): no targets, no steps. */
+export interface PagePointer {
+  tree: string
+  id: string
+  trigger: { on: 'pointer', node: string, leave: PointerLeave }
+  /** The widths it follows at; absent: every width. */
+  bands?: WidthBand[]
+}
+
 export interface PageInteractions {
   version: typeof PAGE_VERSION
-  interactions: PageInteraction[]
+  interactions: (PageInteraction | PagePointer)[]
 }
+
+/** Whether a page's interaction follows the pointer rather than plays an animation. */
+export const isPagePointer = (interaction: PageInteraction | PagePointer): interaction is PagePointer => interaction.trigger.on === 'pointer'
 
 export type InteractionErrorCode
   = | 'format' // the page's JSON isn't interactions this runtime reads
@@ -332,13 +349,21 @@ export function readPageInteractions(value: unknown): PageInteractions {
   const page = record(value, '', ['version', 'interactions'])
   if (page.version !== PAGE_VERSION) fail('version', `expected ${PAGE_VERSION}`)
   const seen = new Set<string>()
-  const interactions = list(page.interactions, 'interactions', 0, PAGE_LIMITS.interactions).map((value, index): PageInteraction => {
+  const interactions = list(page.interactions, 'interactions', 0, PAGE_LIMITS.interactions).map((value, index): PageInteraction | PagePointer => {
     const path = `interactions.${index}`
-    const item = record(value, path, ['tree', 'id', 'trigger', 'targets', 'steps', 'bands', 'reducedMotion'])
+    const pointer = isRecord(value) && isRecord(value.trigger) && value.trigger.on === 'pointer'
+    const item = record(value, path, pointer ? ['tree', 'id', 'trigger', 'bands'] : ['tree', 'id', 'trigger', 'targets', 'steps', 'bands', 'reducedMotion'])
     const tree = name(item.tree, `${path}.tree`)
     const id = name(item.id, `${path}.id`)
     if (seen.has(`${tree}:${id}`)) fail(`${path}.id`, 'two interactions of one tree have this id')
     seen.add(`${tree}:${id}`)
+    const bands = item.bands === undefined ? undefined : list(item.bands, `${path}.bands`, 1, PAGE_LIMITS.bands).map((band, at) => readBand(band, `${path}.bands.${at}`))
+    if (pointer) {
+      const trigger = record(item.trigger, `${path}.trigger`, ['on', 'node', 'leave'])
+      const followed: PagePointer = { tree, id, trigger: { on: 'pointer', node: name(trigger.node, `${path}.trigger.node`), leave: oneOf(trigger.leave, POINTER_LEAVE, `${path}.trigger.leave`) } }
+      if (bands) followed.bands = bands
+      return followed
+    }
     const targets = list(item.targets, `${path}.targets`, 1, PAGE_LIMITS.targets).map((target, at) => name(target, `${path}.targets.${at}`))
     const known = new Set(targets)
     const out: PageInteraction = {
@@ -349,7 +374,7 @@ export function readPageInteractions(value: unknown): PageInteractions {
       steps: list(item.steps, `${path}.steps`, 1, PAGE_LIMITS.steps).map((step, at) => readStep(step, `${path}.steps.${at}`, known)),
       reducedMotion: oneOf(item.reducedMotion, REDUCED_MOTION, `${path}.reducedMotion`)
     }
-    if (item.bands !== undefined) out.bands = list(item.bands, `${path}.bands`, 1, PAGE_LIMITS.bands).map((band, at) => readBand(band, `${path}.bands.${at}`))
+    if (bands) out.bands = bands
     const total = totalTime(out.steps)
     if (total === Infinity) {
       if (!ENDLESS_TRIGGERS.includes(out.trigger.on)) fail(`${path}.steps`, `only ${ENDLESS_TRIGGERS.join(', ')} repeat forever`)

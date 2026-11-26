@@ -4,10 +4,10 @@ import { event, fakePage, FakeElement, FakeObserver, node, type FakeAnimation } 
 import { pageInteractions, serializePageInteractions, widthBands } from '../src/page.ts'
 import {
   bandConditions, bootPageInteractions, InteractionError, readPageInteractions, startInteractions, takesClicks,
-  type InteractionHost, type PageInteraction, type PageInteractions, type PageStep, type WidthBand
+  type InteractionHost, type PageInteraction, type PageInteractions, type PagePointer, type PageStep, type WidthBand
 } from '../src/runtime.ts'
 import { computedOffsets, MOTION_EVENT } from '../src/page-format.ts'
-import { fadeIn, siteStyles } from './testing/helpers.ts'
+import { animationAt, fadeIn, siteStyles } from './testing/helpers.ts'
 
 const step = (overrides: Partial<PageStep> = {}): PageStep => ({
   targets: ['title'],
@@ -633,6 +633,132 @@ describe('the interactions runtime (decision 0015)', () => {
   })
 })
 
+describe('following the pointer', () => {
+  const pointer = (overrides: Partial<PagePointer> = {}): PagePointer => ({ tree: 'page-1', id: 'light', trigger: { on: 'pointer', node: 'box', leave: 'stay' }, ...overrides })
+  const followed = (...interactions: (PageInteraction | PagePointer)[]): PageInteractions => ({ version: 1, interactions })
+  const move = (pointerType: string, clientX: number, clientY: number) => event('pointermove', { pointerType, clientX, clientY })
+  /** A page whose box is 200 by 100 at (100, 50). */
+  function boxPage() {
+    const page = samplePage()
+    page.box.rect = { top: 50, height: 100, left: 100, width: 200 }
+    return page
+  }
+
+  it('writes where a mouse or pen is on the node, in percent of its box, once a frame', () => {
+    const page = boxPage()
+    startInteractions(followed(pointer()), page.host)
+    page.box.dispatchEvent(move('mouse', 150, 75))
+    page.box.dispatchEvent(move('mouse', 200, 100))
+    expect(page.box.propertyWrites).toEqual([])
+    expect(page.pendingFrames()).toBe(1)
+    page.frame()
+    expect(page.box.propertyWrites).toEqual(['--shade-pointer-x:50%', '--shade-pointer-y:50%'])
+    page.box.dispatchEvent(move('pen', 160, 140))
+    page.frame()
+    expect(Object.fromEntries(page.box.properties)).toEqual({ '--shade-pointer-x': '30%', '--shade-pointer-y': '90%' })
+    // Outside the box (a pointer captured past its edge) is its edge.
+    page.box.dispatchEvent(move('mouse', 400, 0))
+    page.frame()
+    expect(Object.fromEntries(page.box.properties)).toEqual({ '--shade-pointer-x': '100%', '--shade-pointer-y': '0%' })
+    expect(page.box.animations).toEqual([])
+    expect(page.box.attributeWrites).toEqual([])
+  })
+
+  it('leaves touch out: on a phone the light stays where the design put it', () => {
+    const page = boxPage()
+    startInteractions(followed(pointer()), page.host)
+    page.box.dispatchEvent(move('touch', 150, 75))
+    page.box.dispatchEvent(move('', 150, 75))
+    page.frame()
+    expect(page.box.propertyWrites).toEqual([])
+  })
+
+  it('writes nothing under reduced motion, and turning it on takes the properties off again', () => {
+    const page = boxPage()
+    page.reduceMotion(true)
+    startInteractions(followed(pointer()), page.host)
+    page.box.dispatchEvent(move('mouse', 150, 75))
+    page.frame()
+    expect(page.box.propertyWrites).toEqual([])
+    page.reduceMotion(false)
+    page.box.dispatchEvent(move('mouse', 150, 75))
+    page.frame()
+    expect(page.box.properties.size).toBe(2)
+    page.reduceMotion(true)
+    expect(page.box.properties.size).toBe(0)
+  })
+
+  it('stays where it was when the pointer leaves, or goes back to rest with leave: rest', () => {
+    const stays = boxPage()
+    startInteractions(followed(pointer()), stays.host)
+    stays.box.dispatchEvent(move('mouse', 150, 75))
+    stays.frame()
+    stays.box.dispatchEvent(event('pointerleave', { pointerType: 'mouse' }))
+    expect(stays.box.properties.size).toBe(2)
+    const rests = boxPage()
+    startInteractions(followed(pointer({ trigger: { on: 'pointer', node: 'box', leave: 'rest' } })), rests.host)
+    rests.box.dispatchEvent(move('mouse', 150, 75))
+    rests.frame()
+    rests.box.dispatchEvent(event('pointerleave', { pointerType: 'mouse' }))
+    expect(rests.box.properties.size).toBe(0)
+    // A move that waited for its frame doesn't bring it back.
+    rests.box.dispatchEvent(move('mouse', 150, 75))
+    rests.box.dispatchEvent(event('pointerleave', { pointerType: 'mouse' }))
+    rests.frame()
+    expect(rests.box.properties.size).toBe(0)
+  })
+
+  it('follows only at the breakpoints it is scoped to, back at rest elsewhere', () => {
+    const page = boxPage()
+    const band = { atMost: 767 }
+    startInteractions(followed(pointer({ bands: [band] })), page.host)
+    const query = page.media('(max-width: 767px)')
+    query.set(true)
+    page.box.dispatchEvent(move('mouse', 150, 75))
+    page.frame()
+    expect(page.box.properties.size).toBe(2)
+    query.set(false)
+    expect(page.box.properties.size).toBe(0)
+    page.box.dispatchEvent(move('mouse', 150, 75))
+    page.frame()
+    expect(page.box.properties.size).toBe(0)
+  })
+
+  it('stops: its listeners go, and the properties with them', () => {
+    const page = boxPage()
+    const runtime = startInteractions(followed(pointer(), interaction()), page.host)
+    expect(page.box.listening.get('pointermove')).toBe(1)
+    page.box.dispatchEvent(move('mouse', 150, 75))
+    page.frame()
+    runtime.stop()
+    expect(page.box.listening.get('pointermove')).toBe(0)
+    expect(page.box.properties.size).toBe(0)
+    page.box.dispatchEvent(move('mouse', 150, 75))
+    page.frame()
+    expect(page.box.properties.size).toBe(0)
+  })
+
+  it('lets go of a node an island removed and follows the one it put in its place', () => {
+    const page = boxPage()
+    const runtime = startInteractions(followed(pointer()), page.host)
+    const next = node('div', 'page-1:box')
+    next.rect = { top: 0, height: 100, left: 0, width: 100 }
+    page.box.replaceWith(next)
+    runtime.rebind()
+    expect(page.box.listening.get('pointermove')).toBe(0)
+    expect(next.listening.get('pointermove')).toBe(1)
+    next.dispatchEvent(move('mouse', 25, 75))
+    page.frame()
+    expect(Object.fromEntries(next.properties)).toEqual({ '--shade-pointer-x': '25%', '--shade-pointer-y': '75%' })
+  })
+
+  it('is not an interaction play() starts', async () => {
+    const page = boxPage()
+    const runtime = startInteractions(followed(pointer()), page.host)
+    await expect(runtime.play('light')).rejects.toMatchObject({ code: 'unknown' })
+  })
+})
+
 describe('endless animations (WCAG 2.2.2)', () => {
   const spin = (overrides: Partial<PageInteraction> = {}) => interaction({
     id: 'spin',
@@ -715,7 +841,7 @@ describe('endless animations (WCAG 2.2.2)', () => {
 
   it('reads repeating forever from the page\'s JSON only where a trigger ends it or a pause control may', () => {
     for (const trigger of [{ on: 'load' }, { on: 'hover', node: 'title' }, { on: 'inView', node: 'title', threshold: 0, once: true }, { on: 'action' }] as const) {
-      expect(readPageInteractions(pageOf(spin({ trigger }))).interactions[0]!.steps[0]!.iterations, trigger.on).toBe('infinite')
+      expect(animationAt(readPageInteractions(pageOf(spin({ trigger }))), 0).steps[0]!.iterations, trigger.on).toBe('infinite')
     }
     expect(() => readPageInteractions(pageOf(spin({ trigger: { on: 'click', node: 'menuButton', toggle: false } })))).toThrow(/repeat forever/)
     expect(() => readPageInteractions(pageOf(spin({ steps: [step({ targets: ['box'], iterations: 'infinite' }), step({ targets: ['box'], at: 20_000, duration: 400 })] })))).toThrow(/at most/)
@@ -1037,11 +1163,17 @@ describe('readPageInteractions: the page\'s JSON is checked again in the browser
 describe('the runtime file', () => {
   const source = readFileSync(new URL('../src/runtime.ts', import.meta.url), 'utf8')
   const format = readFileSync(new URL('../src/page-format.ts', import.meta.url), 'utf8')
+  const write = readFileSync(new URL('../../styles/src/write.ts', import.meta.url), 'utf8')
 
-  it('imports only the page format, which imports nothing, so a renderer can bundle it alone and only for pages with interactions', () => {
-    expect([...source.matchAll(/^\s*import\s[^]*?from\s+'([^']+)'/gm)].map(match => match[1])).toEqual(['./page-format.ts'])
-    expect(format).not.toMatch(/^\s*import\s/m)
-    for (const file of [source, format]) expect(file).not.toMatch(/\brequire\(/)
+  it('imports only the page format and the styles\' property writer, which import nothing, so a renderer can bundle it alone and only for pages with interactions', () => {
+    expect([...source.matchAll(/^\s*import\s[^]*?from\s+'([^']+)'/gm)].map(match => match[1])).toEqual(['@shadestack/styles/write', './page-format.ts'])
+    for (const file of [format, write]) expect(file).not.toMatch(/^\s*import\s/m)
+    for (const file of [source, format, write]) expect(file).not.toMatch(/\brequire\(/)
+  })
+
+  it('writes in an inline style only custom properties, the pointer\'s by their names', () => {
+    expect([...write.matchAll(/\.style\.(\w+)\(([^,)]*)/g)].map(match => `${match[1]}(${match[2]}`)).toEqual(['setProperty(`--${name}`', 'removeProperty(`--${name}`'])
+    expect(source).toContain('writer.set(element, { [POINTER_PROPERTIES.x]: percent(')
   })
 
   it('turns nothing into code or markup, and never makes an element focusable or clickable', () => {

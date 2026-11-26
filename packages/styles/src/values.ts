@@ -86,12 +86,18 @@ export const RADIAL_SIZES = ['closest-side', 'closest-corner', 'farthest-side', 
  * A radial gradient: its shape (CSS's default an ellipse), how far it reaches (the farthest corner), its centre in
  * percentages of the box from the top left (the middle, `{ x: 50, y: 50 }`), and its colour stops from the centre out.
  * `repeating`: the stops repeat outwards (`repeating-radial-gradient`), rings.
+ *
+ * A centre of `'pointer'` follows the pointer over the node an interaction follows it on (`{ on: 'pointer' }`, its own
+ * or an ancestor's), from `rest` (default the middle), where it stays without a mouse or pen, without scripts and
+ * under reduced motion.
  */
 export interface RadialGradientValue {
   kind: 'radial-gradient'
   shape?: typeof RADIAL_SHAPES[number] | undefined
   size?: typeof RADIAL_SIZES[number] | undefined
-  position?: { x: number, y: number } | undefined
+  position?: { x: number, y: number } | 'pointer' | undefined
+  /** Only with `position: 'pointer'`: where the centre rests. */
+  rest?: { x: number, y: number } | undefined
   stops: GradientStop[]
   repeating?: boolean | undefined
 }
