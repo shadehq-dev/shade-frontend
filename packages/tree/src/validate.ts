@@ -827,29 +827,67 @@ function nameProblem(value: unknown, what: 'an id' | 'a name'): string | null {
   return null
 }
 
+type SpecOf<Kind extends AttributeSpec['kind']> = Extract<AttributeSpec, { kind: Kind }>
+
+/** A `string` attribute: a string of at most its `max` characters (2000 when it names none). */
+function stringProblem(spec: SpecOf<'string'>, value: unknown): string | null {
+  return typeof value === 'string' && value.length <= (spec.max ?? 2000) ? null : 'takes a string'
+}
+
+/** A `url` attribute: an address in its schemes or, when it takes pages, a link to an entry. */
+function urlAttributeProblem(spec: SpecOf<'url'>, value: unknown): string | null {
+  if (typeof value === 'string') return urlProblem(value, spec.schemes)
+  if (!spec.entries) return 'takes a URL'
+  return EntryLink.safeParse(value).success ? null : 'takes a URL or a page'
+}
+
+/** An `image` or `media` attribute: an address in `schemes`, or a file from the media library. */
+function libraryFileProblem(value: unknown, schemes: readonly string[], refusal: string): string | null {
+  if (typeof value === 'string') return urlProblem(value, schemes)
+  return ImageLiteral.safeParse(value).success ? null : refusal
+}
+
+/** A `number` attribute: a finite number, whole when it says so, within its `min` and `max`. */
+function numberProblem(spec: SpecOf<'number'>, value: unknown): string | null {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 'takes a number'
+  if (spec.integer && !Number.isInteger(value)) return 'takes a whole number'
+  if ((spec.min !== undefined && value < spec.min) || (spec.max !== undefined && value > spec.max)) return `takes a number from ${spec.min ?? '-∞'} to ${spec.max ?? '∞'}`
+  return null
+}
+
+/** An `ids` attribute: ids separated by single spaces. */
+function idsProblem(value: unknown): string | null {
+  return typeof value === 'string' && value.split(' ').every(id => ID_TOKEN.test(id)) ? null : 'takes ids separated by single spaces'
+}
+
+/** An `enum` attribute: one of its values. */
+function enumProblem(spec: SpecOf<'enum'>, value: unknown): string | null {
+  return typeof value === 'string' && spec.values.includes(value) ? null : `takes one of ${spec.values.join(', ')}`
+}
+
+/** A `tokens` attribute: some of its values, each once, separated by single spaces. */
+function tokensProblem(spec: SpecOf<'tokens'>, value: unknown): string | null {
+  if (typeof value !== 'string') return `takes some of ${spec.values.join(', ')}`
+  const tokens = value.split(' ')
+  return tokens.every(token => spec.values.includes(token)) && new Set(tokens).size === tokens.length ? null : `takes some of ${spec.values.join(', ')}, separated by single spaces`
+}
+
 /** Why `value` is not a valid literal for an attribute of this spec, or null. */
 export function attributeProblem(spec: AttributeSpec, value: unknown): string | null {
   switch (spec.kind) {
     case 'text':
       return isTranslated(value, text => typeof text === 'string') ? null : 'takes text per language'
     case 'string':
-      return typeof value === 'string' && value.length <= (spec.max ?? 2000) ? null : 'takes a string'
+      return stringProblem(spec, value)
     case 'url':
-      if (typeof value === 'string') return urlProblem(value, spec.schemes)
-      if (!spec.entries) return 'takes a URL'
-      return EntryLink.safeParse(value).success ? null : 'takes a URL or a page'
+      return urlAttributeProblem(spec, value)
     case 'image':
-      if (typeof value === 'string') return urlProblem(value, SITE_ONLY)
-      return ImageLiteral.safeParse(value).success ? null : 'takes an image from the media library or an address on the site'
+      return libraryFileProblem(value, SITE_ONLY, 'takes an image from the media library or an address on the site')
     case 'media':
       // The file's type is the renderer's to check (and, on save, the check of the json field holding it): the tree doesn't know the library.
-      if (typeof value === 'string') return urlProblem(value, MEDIA_SCHEMES)
-      return ImageLiteral.safeParse(value).success ? null : 'takes a file from the media library or an address'
+      return libraryFileProblem(value, MEDIA_SCHEMES, 'takes a file from the media library or an address')
     case 'number':
-      if (typeof value !== 'number' || !Number.isFinite(value)) return 'takes a number'
-      if (spec.integer && !Number.isInteger(value)) return 'takes a whole number'
-      if ((spec.min !== undefined && value < spec.min) || (spec.max !== undefined && value > spec.max)) return `takes a number from ${spec.min ?? '-∞'} to ${spec.max ?? '∞'}`
-      return null
+      return numberProblem(spec, value)
     case 'boolean':
       return typeof value === 'boolean' ? null : 'is on or off (true or false)'
     case 'id':
@@ -857,14 +895,11 @@ export function attributeProblem(spec: AttributeSpec, value: unknown): string | 
     case 'name':
       return nameProblem(value, 'a name')
     case 'ids':
-      return typeof value === 'string' && value.split(' ').every(id => ID_TOKEN.test(id)) ? null : 'takes ids separated by single spaces'
+      return idsProblem(value)
     case 'enum':
-      return typeof value === 'string' && spec.values.includes(value) ? null : `takes one of ${spec.values.join(', ')}`
-    case 'tokens': {
-      if (typeof value !== 'string') return `takes some of ${spec.values.join(', ')}`
-      const tokens = value.split(' ')
-      return tokens.every(token => spec.values.includes(token)) && new Set(tokens).size === tokens.length ? null : `takes some of ${spec.values.join(', ')}, separated by single spaces`
-    }
+      return enumProblem(spec, value)
+    case 'tokens':
+      return tokensProblem(spec, value)
     case 'language':
       return LanguageCode.safeParse(value).success ? null : 'takes a language code such as nl, en or nl-BE'
   }
