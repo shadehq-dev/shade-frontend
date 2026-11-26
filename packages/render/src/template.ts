@@ -1,7 +1,7 @@
 import { evaluate, ExpressionError, isRecord, type PlainValue, type Runtime } from '@shadestack/expressions/evaluation'
 import { attributeValue, type LinkResolver, type MediaResolver } from './attributes.ts'
 import { limitError, RENDER_LIMITS, type RenderBudget } from './limits.ts'
-import { HANDLER_ATTRIBUTE, type LiveValue, type ResolvedNode, type TemplateEvent, type TemplateNode } from './resolved.ts'
+import { HANDLER_ATTRIBUTE, type LiveValue, type ResolvedNode, type TemplateElement, type TemplateEvent, type TemplateNode } from './resolved.ts'
 import { isRichText, richTextNodes } from './richtext.ts'
 
 /*
@@ -93,6 +93,115 @@ export function evaluateTemplate(template: readonly TemplateNode[], scope: LiveS
     }
   }
 
+  type Walked<Kind extends TemplateNode['kind']> = Extract<TemplateNode, { kind: Kind }>
+
+  const walkText = (node: Walked<'live-text'>, current: LiveScope): ResolvedNode[] => {
+    const result = live(node.value, current, 'text')
+    if (!result.ok) return []
+    if (result.value === null || result.value === undefined) return []
+    if (node.rich && isRichText(result.value)) {
+      return richTextNodes(result.value, {
+        ...node.rich,
+        runtime: options.runtime,
+        spend: (text) => {
+          spend()
+          if (text !== undefined) spendText(text)
+        }
+      })
+    }
+    if (typeof result.value !== 'string') {
+      fail(new ExpressionError('type', 'A text is needed here'), 'text')
+      return []
+    }
+    spendText(result.value)
+    return [{ kind: 'text', text: result.value }]
+  }
+
+  const walkElement = (node: TemplateElement, current: LiveScope, captures: ReadonlyMap<number, LiveScope>, key: string | undefined): ResolvedNode => {
+    const bound = new Map<string, string | true | null>()
+    for (const attribute of node.live ?? []) {
+      if (isEventAttribute(attribute.name)) continue
+      const result = live(attribute.value, current, `attributes.${attribute.name}`)
+      if (!result.ok) continue
+      try {
+        bound.set(attribute.name, attributeValue(attribute.spec, result.value, context, false))
+      } catch (error) {
+        fail(error, `attributes.${attribute.name}`)
+      }
+    }
+    // The template's own attributes, a live one's value in its place; never an `on…` one, whatever a template holds.
+    const attributes: Record<string, string | true> = {}
+    for (const [name, value] of Object.entries(node.attributes)) if (!isEventAttribute(name) && !bound.has(name)) attributes[name] = value
+    for (const [name, value] of bound) if (value !== null) attributes[name] = value
+    for (const value of Object.values(attributes)) if (typeof value === 'string') spendText(value)
+    if (node.events?.length && options.handlers) {
+      attributes[HANDLER_ATTRIBUTE] = String(options.handlers.length)
+      options.handlers.push({ events: node.events, scope: current })
+    }
+    return {
+      kind: 'element',
+      tag: node.tag,
+      attributes,
+      children: walk(node.children, current, captures, undefined),
+      ...(key !== undefined ? { key } : node.key !== undefined ? { key: node.key } : {}),
+      ...(bound.size ? { bound: [...bound.keys()] } : {})
+    }
+  }
+
+  const walkIf = (node: Walked<'if'>, current: LiveScope, captures: ReadonlyMap<number, LiveScope>, key: string | undefined): ResolvedNode[] => {
+    const result = live(node.condition, current, 'if')
+    if (!result.ok) return []
+    if (typeof result.value !== 'boolean') {
+      fail(new ExpressionError(result.value === null ? 'empty' : 'type', 'An on/off value is needed here'), 'if')
+      return []
+    }
+    return walk(result.value ? node.then : node.else, current, captures, key)
+  }
+
+  const walkEach = (node: Walked<'each'>, current: LiveScope, captures: ReadonlyMap<number, LiveScope>, key: string | undefined): ResolvedNode[] => {
+    const result = live(node.source, current, 'each')
+    if (!result.ok) return []
+    const items = result.value ?? []
+    if (!Array.isArray(items)) {
+      fail(new ExpressionError('type', 'A loop goes over a list here; data sources load on the server'), 'each')
+      return []
+    }
+    if (items.length > RENDER_LIMITS.items) {
+      fail(new ExpressionError('range', `A loop goes over at most ${RENDER_LIMITS.items} items`), 'each')
+      return []
+    }
+    if (!items.length) return walk(node.empty, current, captures, key)
+    const out: ResolvedNode[] = []
+    const seen = new Set<string>()
+    items.forEach((item: unknown, index) => {
+      const inner: LiveScope = { ...current, [node.item]: item as PlainValue, ...(node.index ? { [node.index]: index } : {}) }
+      const keyed = live(node.key, inner, 'each.key')
+      let itemKey = keyed.ok && (typeof keyed.value === 'string' || typeof keyed.value === 'number') ? String(keyed.value) : `#${index}`
+      if (seen.has(itemKey)) {
+        fail(new ExpressionError('data', 'Two items of a loop have the same key'), 'each.key')
+        itemKey = `${itemKey}#${index}`
+      }
+      seen.add(itemKey)
+      out.push(...walk(node.children, inner, captures, key === undefined ? itemKey : `${key}/${itemKey}`))
+    })
+    return out
+  }
+
+  const walkScope = (node: Walked<'scope'>, current: LiveScope, captures: ReadonlyMap<number, LiveScope>, key: string | undefined): ResolvedNode[] => {
+    const next = new Map(captures)
+    if (node.capture !== undefined) next.set(node.capture, current)
+    let inner: LiveScope = node.restore !== undefined ? next.get(node.restore) ?? {} : current
+    if (node.props) {
+      const props: Record<string, unknown> = {}
+      for (const [name, value] of Object.entries(node.props)) {
+        const result = live(value, current, `props.${name}`)
+        props[name] = result.ok ? result.value : null
+      }
+      inner = { ...inner, props }
+    }
+    return walk(node.children, inner, next, key)
+  }
+
   const walk = (nodes: readonly TemplateNode[], current: LiveScope, captures: ReadonlyMap<number, LiveScope>, key: string | undefined): ResolvedNode[] => {
     const out: ResolvedNode[] = []
     for (const node of nodes) {
@@ -107,115 +216,21 @@ export function evaluateTemplate(template: readonly TemplateNode[], scope: LiveS
           spendText(node.svg)
           out.push(node)
           break
-        case 'live-text': {
-          const result = live(node.value, current, 'text')
-          if (!result.ok) break
-          if (result.value === null || result.value === undefined) break
-          if (node.rich && isRichText(result.value)) {
-            out.push(...richTextNodes(result.value, {
-              ...node.rich,
-              runtime: options.runtime,
-              spend: (text) => {
-                spend()
-                if (text !== undefined) spendText(text)
-              }
-            }))
-            break
-          }
-          if (typeof result.value !== 'string') {
-            fail(new ExpressionError('type', 'A text is needed here'), 'text')
-            break
-          }
-          spendText(result.value)
-          out.push({ kind: 'text', text: result.value })
+        case 'live-text':
+          out.push(...walkText(node, current))
           break
-        }
-        case 'element': {
-          const bound = new Map<string, string | true | null>()
-          for (const attribute of node.live ?? []) {
-            if (isEventAttribute(attribute.name)) continue
-            const result = live(attribute.value, current, `attributes.${attribute.name}`)
-            if (!result.ok) continue
-            try {
-              bound.set(attribute.name, attributeValue(attribute.spec, result.value, context, false))
-            } catch (error) {
-              fail(error, `attributes.${attribute.name}`)
-            }
-          }
-          // The template's own attributes, a live one's value in its place; never an `on…` one, whatever a template holds.
-          const attributes: Record<string, string | true> = {}
-          for (const [name, value] of Object.entries(node.attributes)) if (!isEventAttribute(name) && !bound.has(name)) attributes[name] = value
-          for (const [name, value] of bound) if (value !== null) attributes[name] = value
-          for (const value of Object.values(attributes)) if (typeof value === 'string') spendText(value)
-          if (node.events?.length && options.handlers) {
-            attributes[HANDLER_ATTRIBUTE] = String(options.handlers.length)
-            options.handlers.push({ events: node.events, scope: current })
-          }
-          out.push({
-            kind: 'element',
-            tag: node.tag,
-            attributes,
-            children: walk(node.children, current, captures, undefined),
-            ...(key !== undefined ? { key } : node.key !== undefined ? { key: node.key } : {}),
-            ...(bound.size ? { bound: [...bound.keys()] } : {})
-          })
+        case 'element':
+          out.push(walkElement(node, current, captures, key))
           break
-        }
-        case 'if': {
-          const result = live(node.condition, current, 'if')
-          if (!result.ok) break
-          if (typeof result.value !== 'boolean') {
-            fail(new ExpressionError(result.value === null ? 'empty' : 'type', 'An on/off value is needed here'), 'if')
-            break
-          }
-          out.push(...walk(result.value ? node.then : node.else, current, captures, key))
+        case 'if':
+          out.push(...walkIf(node, current, captures, key))
           break
-        }
-        case 'each': {
-          const result = live(node.source, current, 'each')
-          if (!result.ok) break
-          const items = result.value ?? []
-          if (!Array.isArray(items)) {
-            fail(new ExpressionError('type', 'A loop goes over a list here; data sources load on the server'), 'each')
-            break
-          }
-          if (items.length > RENDER_LIMITS.items) {
-            fail(new ExpressionError('range', `A loop goes over at most ${RENDER_LIMITS.items} items`), 'each')
-            break
-          }
-          if (!items.length) {
-            out.push(...walk(node.empty, current, captures, key))
-            break
-          }
-          const seen = new Set<string>()
-          items.forEach((item: unknown, index) => {
-            const inner: LiveScope = { ...current, [node.item]: item as PlainValue, ...(node.index ? { [node.index]: index } : {}) }
-            const keyed = live(node.key, inner, 'each.key')
-            let itemKey = keyed.ok && (typeof keyed.value === 'string' || typeof keyed.value === 'number') ? String(keyed.value) : `#${index}`
-            if (seen.has(itemKey)) {
-              fail(new ExpressionError('data', 'Two items of a loop have the same key'), 'each.key')
-              itemKey = `${itemKey}#${index}`
-            }
-            seen.add(itemKey)
-            out.push(...walk(node.children, inner, captures, key === undefined ? itemKey : `${key}/${itemKey}`))
-          })
+        case 'each':
+          out.push(...walkEach(node, current, captures, key))
           break
-        }
-        case 'scope': {
-          const next = new Map(captures)
-          if (node.capture !== undefined) next.set(node.capture, current)
-          let inner: LiveScope = node.restore !== undefined ? next.get(node.restore) ?? {} : current
-          if (node.props) {
-            const props: Record<string, unknown> = {}
-            for (const [name, value] of Object.entries(node.props)) {
-              const result = live(value, current, `props.${name}`)
-              props[name] = result.ok ? result.value : null
-            }
-            inner = { ...inner, props }
-          }
-          out.push(...walk(node.children, inner, next, key))
+        case 'scope':
+          out.push(...walkScope(node, current, captures, key))
           break
-        }
         default:
           // Islands don't nest: an island in a template is refused.
           fail(new ExpressionError('structure', 'An island cannot stand inside another'), 'island')
