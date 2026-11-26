@@ -1,3 +1,8 @@
+@property --gray-50{syntax:"\3c color\3e ";inherits:true;initial-value:#f8fafc}
+@property --gray-900{syntax:"\3c color\3e ";inherits:true;initial-value:#0f172a}
+@property --brand{syntax:"\3c color\3e ";inherits:true;initial-value:#2563eb}
+@property --surface{syntax:"\3c color\3e ";inherits:true;initial-value:#f8fafc}
+@property --text{syntax:"\3c color\3e ";inherits:true;initial-value:#0f172a}
 :root{--gray-50:#f8fafc;--gray-900:#0f172a;--brand:#2563eb;--surface:var(--gray-50);--text:var(--gray-900);--space-m:1.5rem;--heading:clamp(2rem,1.4718rem + 2.2535vw,3.5rem);--radius-m:8px;--font-body:"Inter",system-ui,sans-serif;--shadow-s:0px 1px 2px #0000001a;--weight-bold:700;--one:1}
 @media (prefers-color-scheme:dark){:root:not([data-shade-mode]){--brand:#60a5fa;--surface:var(--gray-900);--text:var(--gray-50)}
 }

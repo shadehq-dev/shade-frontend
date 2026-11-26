@@ -3,12 +3,12 @@ import { DEFAULT_FLUID_RANGE, MODES, PSEUDO_ELEMENTS, STATE_SELECTORS, type Medi
 import { isReserved, RESERVED_CLASS_PREFIXES, RESERVED_VARIABLE_PREFIXES } from './names.ts'
 import { cssName, PROPERTY_ORDER, propertyOfCss } from './properties.ts'
 import {
-  breakpointQuery, classSelector, containerName, containerQuery, localSelector, MEDIA_QUERIES, MODE_ATTRIBUTE, ruleSelector, supportsCondition, valueCss,
+  breakpointQuery, classSelector, colorPropertyCss, containerName, containerQuery, localSelector, MEDIA_QUERIES, MODE_ATTRIBUTE, ruleSelector, supportsCondition, valueCss,
   type ResolveMedia, type ValueContext
 } from './serialize.ts'
 import { validateStyles, type StyleIssue } from './validate.ts'
 import type { StyleValue } from './values.ts'
-import { variableValue } from './variables.ts'
+import { resolveValue, variableValue } from './variables.ts'
 
 /*
  * The compiler: a site's styles in, one ordered, minified CSS file out, written once at publish (decision 0015).
@@ -16,6 +16,7 @@ import { variableValue } from './variables.ts'
  * in snapshot tests and cached by its hash.
  *
  * The file, in order:
+ * 0. every colour variable registered as a `<color>` (`colorPropertiesCss`), so a transition on it fades it;
  * 1. the variables as custom properties: each collection's default mode on `:root`, then the other modes under
  *    `prefers-color-scheme` (when no mode is picked) and under `[data-shade-mode=…]` (when one is, on `<html>` or on
  *    any element: each mode's block holds every value that differs between modes, the default mode's too, and every
@@ -60,13 +61,31 @@ export function compileStyles(input: unknown, options: CompileOptions = {}): Com
   const result = validateStyles(input)
   if (!result.ok) return result
   const warnings: CompileWarning[] = []
-  const css = variablesCss(result.styles, options.omitCollections) + rulesCss(result.styles, options, warnings)
+  const css = colorPropertiesCss(result.styles, options.omitCollections) + variablesCss(result.styles, options.omitCollections) + rulesCss(result.styles, options, warnings)
   const problem = cssProblem(css)
   if (problem) throw new Error(`The compiled CSS failed its last check: ${problem}`)
   return { ok: true, css, warnings }
 }
 
 const block = (selector: string, declarations: readonly string[]) => declarations.length ? `${selector}{${declarations.join(';')}}` : ''
+
+/**
+ * Every colour variable of the collections written (all but `omitCollections`) as a registered `<color>`
+ * (`colorPropertyCss`), starting at its default mode's colour, an alias followed to it. One that comes to no colour
+ * (it can't, once validated) is left unregistered.
+ */
+export function colorPropertiesCss(styles: StyleSheet, omitCollections: readonly string[] = []): string {
+  let css = ''
+  for (const collection of styles.variables) {
+    if (omitCollections.includes(collection.id)) continue
+    for (const variable of collection.variables) {
+      if (variable.type !== 'color') continue
+      const value = resolveValue(styles, { kind: 'var', name: variable.name }, collection.modes[0]!).value
+      if (value?.kind === 'color') css += colorPropertyCss(variable.name, value.hex)
+    }
+  }
+  return css
+}
 
 /**
  * The variables as custom properties, per mode. `:root` holds every default, and `prefers-color-scheme` the values a
@@ -247,6 +266,8 @@ function nested(value: string): boolean {
   return depth === 0
 }
 const CUSTOM_PROPERTY = /^--[a-z][a-z0-9-]{0,63}$/
+/** A colour variable's registration, exactly as `colorPropertyCss` writes it. */
+const COLOR_PROPERTY = /^@property (--[a-z][a-z0-9-]{0,63})\{syntax:"\\3c color\\3e ";inherits:true;initial-value:#[0-9a-f]{3,8}\}/
 /** A `var()` reading a custom property under SHADE's variable prefixes, in any case (declaring one is `grammarProblem`'s). */
 const RESERVED_REFERENCE = new RegExp(String.raw`var\(--(?:${RESERVED_VARIABLE_PREFIXES.join('|')})`, 'i')
 /** A quoted safe address, as `valueCss` writes one (`isSafeImageUrl`). */
@@ -261,6 +282,13 @@ function grammarProblem(css: string): string | null {
       if (!inAtRule) return 'a brace closes a block it did not open'
       inAtRule = false
       at++
+      continue
+    }
+    if (!inAtRule && css.startsWith('@property ', at)) {
+      const registration = COLOR_PROPERTY.exec(css.slice(at))
+      if (!registration) return `an @property the compiler never writes: ${css.slice(at, at + 80)}`
+      if (isReserved(registration[1]!.slice(2), RESERVED_VARIABLE_PREFIXES)) return `a custom property under SHADE's reserved prefixes: ${registration[1]}`
+      at += registration[0].length
       continue
     }
     const open = css.indexOf('{', at)
@@ -296,7 +324,8 @@ function grammarProblem(css: string): string | null {
 
 /**
  * Why `css` isn't something this compiler could have written, or null. A last check on the output, independent of
- * the writer: no `<` (so it can never close a `<style>` element), no at-rule but `@media`, `@container` and `@supports`, no
+ * the writer: no `<` (so it can never close a `<style>` element), no at-rule but `@media`, `@container`, `@supports` and a
+ * colour variable's `@property`, no
  * `expression(`, no `url(` but a quoted safe address, no backslash but a hex escape, no `!` (so no `!important`), no
  * custom property under SHADE's reserved prefixes (declared or read), braces that balance, and every
  * block in the compiler's grammar (`grammarProblem`): only its selectors and queries, and only allow-listed
@@ -307,7 +336,7 @@ export function cssProblem(css: string): string | null {
   // Safe addresses go first: one may hold an `@` (`hero@2x.webp`), and none holds a quote, backslash or brace.
   const withoutUrls = css.replace(SAFE_URL, '')
   if (/url\(/i.test(withoutUrls)) return 'it contains a url() that is not a quoted safe address'
-  if (/@(?!media |container |supports )/.test(withoutUrls)) return 'it contains an at-rule other than @media, @container or @supports'
+  if (/@(?!media |container |supports |property --)/.test(withoutUrls)) return 'it contains an at-rule other than @media, @container, @supports or @property'
   if (/expression\s*\(|javascript:|behavior\s*:|-moz-binding/i.test(withoutUrls)) return 'it contains a script-like value'
   if (/\\(?![0-9a-f]{1,6} )/.test(withoutUrls)) return 'it contains a backslash that is not a hex escape'
   // Strings escape `!`, and no keyword, name or number holds one.

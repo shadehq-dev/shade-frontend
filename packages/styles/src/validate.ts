@@ -571,7 +571,8 @@ const SINGLE_CHECKS: ReadonlyMap<string, SingleCheck> = new Map<string, SingleCh
   ['angle', takes(spec => spec.angle, (check, value, _spec, path) => checkAngle(check, value, path))],
   ['time', takes(spec => spec.time, (check, value, _spec, path) => checkTime(check, value, path))],
   ['color', takes(spec => spec.color, (check, value, _spec, path) => checkColor(check, value, path))],
-  ['var', takes(spec => spec.vars?.length, (check, value, spec, path) => checkVar(check, value, path, spec.vars!, spec))],
+  // A named variable (`names`) is never read, so what it comes to doesn't matter.
+  ['var', takes(spec => spec.vars?.length, (check, value, spec, path) => checkVar(check, value, path, spec.vars!, spec.names ? undefined : spec))],
   ['fluid', takes(spec => spec.fluid, (check, value, spec, path) => checkFluid(check, value, path, spec.length?.min))],
   ['calc', takes(spec => spec.calc && spec.length, (check, value, spec, path) => checkCalc(check, value, path, spec.length!.units))],
   ['font', takes(spec => spec.font, (check, value, _spec, path) => checkFont(check, value, path))],
