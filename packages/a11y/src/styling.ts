@@ -470,6 +470,8 @@ interface InMode {
   background: readonly Rgba[] | null
   /** The fades around it, outermost first: none when nothing around it has an opacity below 1. */
   fades: readonly Fade[]
+  /** Its own computed opacity, which an `opacity: inherit` below it takes (not what shows: that is `fades`); null when it can't be resolved. */
+  opacity: number | null
   /** Whether a background image stands behind it, over `background` (its colour below the image). */
   image: boolean
   /** Null: a size that can't be turned into pixels. */
@@ -529,9 +531,13 @@ const TRANSPARENT: Rgba = { r: 0, g: 0, b: 0, a: 0 }
 /** The properties that change how an element's colours show in ways the checker doesn't compute. */
 const EFFECTS = ['filter', 'backdrop-filter', 'mix-blend-mode']
 
-/** An element's opacity in `mode` (1 when none is set), or null when it can't be resolved. */
-function opacityIn(styles: StyleSheet, value: StyleValue | undefined, mode: Mode): number | null {
+/**
+ * An element's opacity in `mode`: 1 when none is set (it isn't inherited), `above`'s own for `inherit`; null when it can't
+ * be resolved.
+ */
+function opacityIn(styles: StyleSheet, value: StyleValue | undefined, mode: Mode, above: number | null): number | null {
   if (!value || isKeyword(value, 'initial', 'unset')) return 1
+  if (isKeyword(value, 'inherit')) return above
   const amount = resolved(styles, value, mode)
   return amount?.kind === 'number' ? Math.min(1, Math.max(0, amount.value)) : null
 }
@@ -636,8 +642,7 @@ function inkIn(styles: StyleSheet, color: StyleValue | undefined, mode: Mode, ab
  * An opacity below 1 paints the element and what is inside it as one layer, starting see-through, which then shows
  * at that opacity over what is behind the element.
  */
-function fadeIn(styles: StyleSheet, opacity: StyleValue | undefined, mode: Mode, above: InMode): Backdrop {
-  const alpha = opacityIn(styles, opacity, mode)
+function fadeIn(alpha: number | null, above: InMode): Backdrop {
   if (alpha === null) return { behind: null, fades: above.fades, covered: above.image }
   if (alpha < 1) return { behind: above.background && [TRANSPARENT], fades: [...above.fades, { alpha, below: above.background }], covered: above.image }
   return { behind: above.background, fades: above.fades, covered: above.image }
@@ -696,13 +701,15 @@ function maskedIn(styles: StyleSheet, mask: StyleValue | undefined, mode: Mode, 
 /** What an element is in one mode, from its own declarations and what the element around it is. */
 function modeIn(styles: StyleSheet, mode: Mode, tag: string, above: InMode, own: Own): InMode {
   const ink = inkIn(styles, own.get('color'), mode, above.color)
-  const { behind, fades, covered } = imageIn(styles, own.get('background-image'), mode, ink, fillIn(styles, own.get('background-color'), mode, ink, fadeIn(styles, own.get('opacity'), mode, above)))
+  const opacity = opacityIn(styles, own.get('opacity'), mode, above.opacity)
+  const { behind, fades, covered } = imageIn(styles, own.get('background-image'), mode, ink, fillIn(styles, own.get('background-color'), mode, ink, fadeIn(opacity, above)))
   const size = sizeIn(styles, own.get('font-size'), tag, above.size, mode)
   const strokeColor = own.get('text-stroke-color')
   return {
     color: ink,
     background: behind,
     fades,
+    opacity,
     image: covered,
     size,
     bold: boldIn(styles, own.get('font-weight'), tag, above.bold, mode),
@@ -754,6 +761,7 @@ class Inheritance {
           color: resolveColor(styles, colors.text, mode),
           background: base ? [base.a < 1 ? composite(base, WHITE) : base] : null,
           fades: [],
+          opacity: 1,
           image: false,
           size: ROOT_PX,
           bold: false,
