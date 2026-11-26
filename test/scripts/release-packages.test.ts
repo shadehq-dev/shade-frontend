@@ -350,10 +350,10 @@ describe('licences (decision 0016)', () => {
     expect(tarballProblems('@x/client', packed(good))).toEqual([])
     const { LICENSE: _licence, NOTICE: _notice, ...bare } = good
     expect(tarballProblems('@x/client', packed({ ...bare, 'package.json': json({ name: '@x/client', license: 'MIT' }) }))).toEqual([
-      '@x/client: packed with license MIT, LICENSE missing or not the Apache License and no NOTICE of SHADE\'s, not Apache-2.0 with both (decision 0016)'
+      '@x/client: packed with license MIT, LICENSE missing or not the Apache License and no NOTICE of SHADE\'s, not Apache-2.0 with both (decision 0005)'
     ])
     expect(tarballProblems('@x/client', packed({ ...good, 'src/index.ts': '', 'cli.mts': '' }))).toEqual([
-      '@x/client: packed with TypeScript source (src/index.ts, cli.mts), not built JavaScript (decision 0016)'
+      '@x/client: packed with TypeScript source (src/index.ts, cli.mts), not built JavaScript (decision 0005)'
     ])
   })
 })

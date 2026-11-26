@@ -861,7 +861,7 @@ export function releasePackages({ dryRun = true, registry = NPM_REGISTRY, repo =
       }
       // SHADE's licence (decision 0016): the repository's LICENSE and NOTICE.
       for (const file of ['LICENSE', 'NOTICE']) if (existsSync(join(repo, file))) copyFileSync(join(repo, file), join(stage, file))
-      // Built: JavaScript and declarations, never TypeScript source, which Node won't run from node_modules (decision 0016).
+      // Built: JavaScript and declarations, never TypeScript source, which Node won't run from node_modules (decision 0005).
       problems.push(...buildStaged(stage, each.folder, each.manifest.name, workspace, repo))
       const published = { ...plan.packageJson, exports: builtExports(plan.packageJson.exports), ...(plan.packageJson.bin ? { bin: builtBin(plan.packageJson.bin) } : {}) }
       writeFileSync(join(stage, 'package.json'), `${JSON.stringify(published, null, 2)}\n`)
@@ -911,14 +911,14 @@ export function tarballLicence(packed) {
 
 /**
  * What is wrong with a packed package's files (`packed`, from `tarballEntries`): a licence other than SHADE's, its
- * LICENSE or NOTICE missing, and TypeScript source left in it, which Node won't run from node_modules (decision 0016).
+ * LICENSE or NOTICE missing, and TypeScript source left in it, which Node won't run from node_modules (decision 0005).
  */
 export function tarballProblems(name, packed) {
   const problems = []
   const licence = tarballLicence(packed)
-  if (licence.field !== LICENCE || licence.file !== LICENCE || !licence.notice) problems.push(`${name}: packed with license ${licence.field}, LICENSE ${licence.file ?? 'missing or not the Apache License'} and ${licence.notice ? 'NOTICE' : 'no NOTICE of SHADE\'s'}, not ${LICENCE} with both (decision 0016)`)
+  if (licence.field !== LICENCE || licence.file !== LICENCE || !licence.notice) problems.push(`${name}: packed with license ${licence.field}, LICENSE ${licence.file ?? 'missing or not the Apache License'} and ${licence.notice ? 'NOTICE' : 'no NOTICE of SHADE\'s'}, not ${LICENCE} with both (decision 0005)`)
   const sources = [...packed.keys()].map(path => path.replace(/^package\//, '')).filter(isTypeScript)
-  if (sources.length) problems.push(`${name}: packed with TypeScript source (${sources.join(', ')}), not built JavaScript (decision 0016)`)
+  if (sources.length) problems.push(`${name}: packed with TypeScript source (${sources.join(', ')}), not built JavaScript (decision 0005)`)
   return problems
 }
 
