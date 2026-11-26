@@ -17,6 +17,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./canvas": "./src/canvas.ts",
+    "./kept": "./src/kept.ts",
+    "./live": "./src/live.ts",
+    "./store": "./src/store.ts",
     "./challenge": "./src/challenge.ts",
     "./consent": "./src/consent/index.ts",
     "./consent.css": "./src/consent/consent.css",
