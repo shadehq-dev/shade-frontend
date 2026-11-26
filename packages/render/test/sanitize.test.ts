@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { toHtml } from '../src/html.ts'
-import { placeInside, TOP } from '@shadestack/tree'
+import { MAX_EMBED, placeInside, TOP } from '@shadestack/tree'
 import { MAX_EMBED_DEPTH, MAX_EMBED_NODES, sanitizeEmbed } from '../src/sanitize.ts'
 import { decodeEntities, tokenize } from '../src/tokenize.ts'
 
@@ -182,6 +182,86 @@ describe('sanitizeEmbed (decision 0017)', () => {
       for (let index = 0; index < length; index++) html += pieces[Math.floor(random() * pieces.length)]
       assertInert(html)
     }
+  })
+})
+
+describe('sanitizeEmbed, branch by branch', () => {
+  // [what it checks, the embed, what is kept (as HTML), what is listed as removed]
+  it.each<[string, string, string, string[]]>([
+    ['a global attribute with a list of values keeps a listed value', '<p dir="rtl" aria-hidden="true">x</p>', '<p dir="rtl" aria-hidden="true">x</p>', []],
+    ['a global attribute with a list of values drops another value', '<p dir="sideways" aria-hidden="false">x</p>', '<p>x</p>', ['dir', 'aria-hidden']],
+    ['a tag\'s own attribute with a list of values drops another value', '<a href="/x" target="_top">x</a>', '<a href="/x">x</a>', ['target']],
+    ['text up to 2000 characters is kept', `<p title="${'a'.repeat(2000)}">x</p>`, `<p title="${'a'.repeat(2000)}">x</p>`, []],
+    ['text over 2000 characters is dropped', `<p title="${'a'.repeat(2001)}">x</p>`, '<p>x</p>', ['title']],
+    ['an id that is not a name is dropped', '<p id="1a">x</p>', '<p>x</p>', ['id']],
+    ['classes that are all reserved are dropped as an attribute', '<p class="shade-a site-b">x</p>', '<p>x</p>', ['class']],
+    ['classes that are not names are dropped', '<p class="a b!c d">x</p>', '<p class="a d">x</p>', []],
+    ['a quotation\'s source from the web is kept, trimmed', '<blockquote cite=" https://example.com/q ">x</blockquote>', '<blockquote cite="https://example.com/q">x</blockquote>', []],
+    ['a quotation\'s source with a script scheme is dropped', '<q cite="javascript:alert(1)">x</q>', '<q>x</q>', ['cite (javascript:)']],
+    ['an inserted text\'s source that is not a web address is dropped', '<ins cite="mailto:a@example.com">x</ins>', '<ins>x</ins>', ['cite (mailto:)']],
+    ['a link without a scheme or site path says it is not allowed', '<a href="//evil.example">x</a>', '<a>x</a>', ['href (not allowed)']],
+    ['a date and time is kept', '<time datetime="2026-11-26T10:00:00Z">x</time>', '<time datetime="2026-11-26T10:00:00Z">x</time>', []],
+    ['a date and time with other characters is dropped', '<time datetime="tomorrow">x</time><del datetime="a;b">y</del>', '<time>x</time><del>y</del>', ['datetime']],
+    ['a whole number is kept, trimmed', '<ol start=" 3 "><li value="-2">x</li></ol>', '<ol start="3"><li value="-2">x</li></ol>', []],
+    ['a number that is not whole, or too long, is dropped', '<ol start="1.5"><li value="12345678">x</li></ol>', '<ol><li>x</li></ol>', ['start', 'value']],
+    ['a boolean attribute is kept whatever its value', '<details open="no"><summary>s</summary>x</details>', '<details open><summary>s</summary>x</details>', []],
+    ['an image\'s sizes and loading are checked', '<img src="/a.png" width="10" height="x" loading="lazy" decoding="fast">', '<img src="/a.png" width="10" loading="lazy">', ['height', 'decoding']],
+    ['an event handler is dropped even where the tag has no such attribute', '<p onclick="x()" ONMOUSEOVER=y>x</p>', '<p>x</p>', ['onclick', 'onmouseover']],
+    ['an event handler on a tag that is removed with its content is listed', '<style onload="x()">p{}</style>x', 'x', ['style']],
+    ['an event handler on an unwrapped tag is listed', '<custom onclick="x()">x</custom>', 'x', ['onclick', '<custom>']],
+    ['a data attribute is kept except SHADE\'s own', '<p data-id="1" data-shade-id="2" data-Bad="3">x</p>', '<p data-id="1" data-bad="3">x</p>', ['data-shade-id']],
+    ['a rel that holds known tokens keeps them once', '<a href="/x" rel="nofollow bogus nofollow">x</a>', '<a href="/x" rel="nofollow">x</a>', []],
+    ['a rel with no known token is dropped', '<a href="/x" rel="bogus">x</a>', '<a href="/x">x</a>', []],
+    ['a link to a new tab keeps its tokens and adds the two', '<a href="/x" target="_blank" rel="nofollow">x</a>', '<a href="/x" target="_blank" rel="nofollow noopener noreferrer">x</a>', []],
+    ['a link to a new tab that has them already keeps one of each', '<a href="/x" target="_blank" rel="noopener noreferrer">x</a>', '<a href="/x" target="_blank" rel="noopener noreferrer">x</a>', []],
+    ['a rel on another tag is dropped', '<p rel="nofollow">x</p>', '<p>x</p>', ['rel']],
+    ['a column written straight in a table gets the column group a browser adds', '<table><col span="2"><tr><td>x</td></tr></table>', '<table><colgroup><col span="2"></colgroup><tbody><tr><td>x</td></tr></tbody></table>', []],
+    ['a cell written in a row group gets the row a browser adds', '<table><thead><th>h</th></thead></table>', '<table><thead><tr><th>h</th></tr></thead></table>', []],
+    ['a row written in a row group is not wrapped again', '<table><tfoot><tr><td>f</td></tr></tfoot></table>', '<table><tfoot><tr><td>f</td></tr></tfoot></table>', []],
+    ['a column outside a table is unwrapped, and being void leaves nothing open', '<col>x', 'x', ['<col> where it can\'t stand']],
+    ['an empty text gives no node', '', '', []],
+    ['markup that gives nothing gives nothing', '<!-- c -->', '', []]
+  ])('%s', (_name, html, expectedHtml, expectedRemoved) => {
+    const result = sanitizeEmbed(html)
+    expect(toHtml(result.nodes)).toBe(expectedHtml)
+    expect(result.removed).toEqual(expectedRemoved)
+  })
+
+  it('is given text only as a string', () => {
+    expect(sanitizeEmbed(undefined as unknown as string)).toEqual({ nodes: [], removed: ['not text'] })
+    expect(sanitizeEmbed(42 as unknown as string)).toEqual({ nodes: [], removed: ['not text'] })
+    expect(sanitizeEmbed(null as unknown as string)).toEqual({ nodes: [], removed: ['not text'] })
+  })
+
+  it('cuts text at the tree\'s limit and lists it', () => {
+    expect(sanitizeEmbed(`<p>${'a'.repeat(MAX_EMBED + 5)}</p>`).removed).toEqual(['the text past 20,000 characters'])
+    expect(sanitizeEmbed(`${'a'.repeat(MAX_EMBED)}b`).nodes).toEqual([{ kind: 'text', text: 'a'.repeat(MAX_EMBED) }])
+  })
+
+  it('stops at the limit of nodes whether the next one is a text, an element or a row group a browser adds', () => {
+    // The limit counts elements and texts; the nodes before it stay.
+    const atText = sanitizeEmbed(`${'<br>'.repeat(MAX_EMBED_NODES)}text`)
+    expect(atText.nodes).toHaveLength(MAX_EMBED_NODES)
+    expect(atText.removed).toEqual([`everything past ${MAX_EMBED_NODES} elements and texts`])
+    const atElement = sanitizeEmbed(`${'<br>'.repeat(MAX_EMBED_NODES)}<br>`)
+    expect(atElement.nodes).toHaveLength(MAX_EMBED_NODES)
+    expect(atElement.removed).toEqual([`everything past ${MAX_EMBED_NODES} elements and texts`])
+    const atWrapper = sanitizeEmbed(`${'<br>'.repeat(MAX_EMBED_NODES - 1)}<table><td>x</td></table>`)
+    expect(atWrapper.removed).toEqual([`everything past ${MAX_EMBED_NODES} elements and texts`])
+    expect(toHtml(atWrapper.nodes).endsWith('<table></table>')).toBe(true)
+    // Whitespace is nothing between rows, so it is not counted there either.
+    expect(sanitizeEmbed(`<table>${' '.repeat(50)}</table>`).removed).toEqual([])
+  })
+
+  it('does not stand a row group or column group a browser would add where those may not stand', () => {
+    const table = placeInside(TOP, { id: 't', type: 'element', tag: 'table' }, 'children')
+    const noGroups = { ...table, forbidden: new Map([['tbody', 'table'], ['colgroup', 'table']]) }
+    const cell = sanitizeEmbed('<td>x</td>', { place: noGroups })
+    expect(toHtml(cell.nodes)).toBe('')
+    expect(cell.removed).toEqual(['<td> where it can\'t stand', 'text where it can\'t stand'])
+    expect(toHtml(sanitizeEmbed('<col>', { place: noGroups }).nodes)).toBe('')
+    // Without the ban the same cell gets its row group and row.
+    expect(toHtml(sanitizeEmbed('<td>x</td>', { place: table }).nodes)).toBe('<tbody><tr><td>x</td></tr></tbody>')
   })
 })
 
