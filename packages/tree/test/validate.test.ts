@@ -101,6 +101,14 @@ describe('validateTree: limits', () => {
     expect(codes([nested], { maxDepth: 5 })).toEqual([])
   })
 
+  it('refuses an element with more attributes than allowed, and only then', () => {
+    const attributes = (count: number) => Object.fromEntries(Array.from({ length: count }, (_, index) => [`data-n${index}`, 'x']))
+    expect(codes([el('div', attributes(64))])).toEqual([])
+    const result = issues([el('div', attributes(65))])
+    expect(result.map(issue => issue.code)).toEqual(['attribute'])
+    expect(result[0]).toMatchObject({ path: 'nodes.0.attributes', message: 'An element may have at most 64 attributes' })
+  })
+
   it('refuses a huge flat input cheaply', () => {
     const huge = { version: 1, nodes: Array.from({ length: 400_000 }, (_, index) => ({ id: `n${index}`, type: 'element', tag: 'br' })) }
     expect(validateTree(huge)).toMatchObject({ ok: false, issues: [{ code: 'too-large' }] })
@@ -320,6 +328,18 @@ describe('validateTree: bindings and scope', () => {
       const clash: TreeNode = { id: 'c', type: 'each', source: bound('entry.items'), item: name, key: ex('entry.id'), children: [] }
       expect(codes([clash], { expressions: checker }), name).toEqual(['name'])
     }
+  })
+
+  it('refuses a position name that is the item, a root or an outer item, and takes a free one', () => {
+    const checker = pathChecker()
+    const each = (index: string | undefined, children: TreeNode[] = []): TreeNode => ({ id: 'e', type: 'each', source: bound('entry.items'), item: 'post', index, key: ex('post.id'), children })
+    expect(issues([each('post')], { expressions: checker }).map(issue => [issue.code, issue.path])).toEqual([['name', 'nodes.0.index']])
+    expect(issues([each('entry')], { expressions: checker }).map(issue => [issue.code, issue.path])).toEqual([['name', 'nodes.0.index']])
+    expect(codes([each('position')], { expressions: checker })).toEqual([])
+    expect(codes([each(undefined)], { expressions: checker })).toEqual([])
+    // An outer Each's item and its position are both taken inside it.
+    const outer: TreeNode = { id: 'out', type: 'each', source: bound('entry.items'), item: 'a', index: 'i', key: ex('a.id'), children: [{ ...each('i'), id: 'in' }, { ...each('a'), id: 'in2' }] }
+    expect(issues([outer], { expressions: checker }).map(issue => [issue.code, issue.path])).toEqual([['name', 'nodes.0.children.0.index'], ['name', 'nodes.0.children.1.index']])
   })
 
   it('lets visitor be read only inside a server island, and state only inside a client island that declares it', () => {
