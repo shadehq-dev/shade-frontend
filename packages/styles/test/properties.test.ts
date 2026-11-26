@@ -311,6 +311,11 @@ describe('values as CSS', () => {
     expect(css({ kind: 'radial-gradient', size: 'closest-side', position: { x: 0, y: 100 }, stops: [{ color: hex('#fff') }, { color: hex('#000'), at: 50 }] })).toBe('radial-gradient(closest-side at 0% 100%,#fff,#000 50%)')
     expect(css({ kind: 'radial-gradient', repeating: true, shape: 'ellipse', size: 'farthest-corner', position: { x: 50, y: 50 }, stops: [{ color: hex('#fff') }, { color: hex('#000'), at: px(10) }] }))
       .toBe('repeating-radial-gradient(ellipse farthest-corner at 50% 50%,#fff,#000 10px)')
+    // A centre that follows the pointer: the runtime's properties, at rest where the design put it without them.
+    expect(css({ kind: 'radial-gradient', shape: 'circle', position: 'pointer', rest: { x: 72, y: 34 }, stops: [{ color: ref('brand') }, { color: hex('#0000'), at: 70 }] }))
+      .toBe('radial-gradient(circle at var(--shade-pointer-x,72%) var(--shade-pointer-y,34%),var(--brand),#0000 70%)')
+    expect(css({ kind: 'radial-gradient', position: 'pointer', stops: [{ color: hex('#fff') }, { color: hex('#000') }] }))
+      .toBe('radial-gradient(at var(--shade-pointer-x,50%) var(--shade-pointer-y,50%),#fff,#000)')
     expect(css({ kind: 'calc', left: { kind: 'length', value: 100, unit: '%' }, operator: '-', right: px(96) })).toBe('calc(100% - 96px)')
     expect(css({ kind: 'calc', left: rem(1), operator: '+', right: { kind: 'length', value: 2, unit: 'vw' } })).toBe('calc(1rem + 2vw)')
     expect(css({ kind: 'tracks', tracks: [{ kind: 'length', value: 1, unit: 'fr' }, { kind: 'length', value: 2, unit: 'fr' }, keyword('auto')] })).toBe('1fr 2fr auto')

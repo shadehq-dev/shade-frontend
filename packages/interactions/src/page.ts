@@ -1,10 +1,10 @@
 import { breakpointsInOrder, findVariable, type LengthValue, type StyleSheet } from '@shadestack/styles'
 import type { InteractionInfo, NodeTree } from '@shadestack/tree'
-import type { BreakpointScope, Interaction, InteractionKeyframe, SiteInteractions, Timing } from './model.ts'
-import { milliseconds } from './model.ts'
+import type { AnimatedInteraction, BreakpointScope, InteractionKeyframe, PointerInteraction, SiteInteractions, Timing } from './model.ts'
+import { followsPointer, milliseconds } from './model.ts'
 import {
-  INTERACTION_ATTRIBUTE, PAGE_INTERACTIONS_ID, PAGE_VERSION, PLAYABLE_TRIGGERS, readPageInteractions,
-  type PageInteraction, type PageInteractions, type PageKeyframe, type PageStep, type PageTrigger, type DepthUnit, type TranslateUnit, type WidthBand
+  INTERACTION_ATTRIBUTE, isPagePointer, PAGE_INTERACTIONS_ID, PAGE_VERSION, PLAYABLE_TRIGGERS, readPageInteractions,
+  type PageInteraction, type PageInteractions, type PageKeyframe, type PagePointer, type PageStep, type PageTrigger, type DepthUnit, type TranslateUnit, type WidthBand
 } from './page-format.ts'
 import { flashSteps } from './flashes.ts'
 import { nodesById } from './validate.ts'
@@ -35,7 +35,7 @@ import { nodesById } from './validate.ts'
  */
 export function interactionLookup(interactions: SiteInteractions, treeId: string): (id: string) => false | InteractionInfo {
   const durations = new Map((Object.hasOwn(interactions.trees, treeId) ? interactions.trees[treeId]! : [])
-    .filter(interaction => PLAYABLE_TRIGGERS.includes(interaction.trigger.on))
+    .filter((interaction): interaction is AnimatedInteraction => !followsPointer(interaction) && PLAYABLE_TRIGGERS.includes(interaction.trigger.on))
     .map(interaction => [interaction.id, interactionDuration(interaction)] as const))
   return (id) => {
     const duration = durations.get(id)
@@ -44,19 +44,22 @@ export function interactionLookup(interactions: SiteInteractions, treeId: string
 }
 
 /** How long an interaction runs, in milliseconds: until its last step ends. */
-export function interactionDuration(interaction: Pick<Interaction, 'targets' | 'animation'>): number {
+export function interactionDuration(interaction: Pick<AnimatedInteraction, 'targets' | 'animation'>): number {
   return flashSteps(interaction).reduce((most, step) => Math.max(most, step.start + step.duration * step.iterations), 0)
 }
 
 /** The value of `data-shade-interaction` on a node: `page-1:hero01`. */
 export const interactionAttribute = (treeId: string, nodeId: string): string => `${treeId}:${nodeId}`
 
-/** The nodes of a tree that interactions start from or animate: the ones a renderer marks with `INTERACTION_ATTRIBUTE`. */
+/**
+ * The nodes of a tree that interactions start from, animate or follow the pointer over: the ones a renderer marks with
+ * `INTERACTION_ATTRIBUTE`.
+ */
 export function interactionNodes(interactions: SiteInteractions, treeId: string): Set<string> {
   const nodes = new Set<string>()
   for (const interaction of Object.hasOwn(interactions.trees, treeId) ? interactions.trees[treeId]! : []) {
     if ('node' in interaction.trigger && interaction.trigger.node !== undefined) nodes.add(interaction.trigger.node)
-    for (const target of interaction.targets) nodes.add(target)
+    if (!followsPointer(interaction)) for (const target of interaction.targets) nodes.add(target)
   }
   return nodes
 }
@@ -105,6 +108,7 @@ export function missingStyles(interactions: SiteInteractions, styles: StyleSheet
       for (const breakpoint of new Set(interaction.scope?.breakpoints ?? [])) {
         if (!breakpoints.has(breakpoint)) missing.push({ tree, interaction: interaction.id, breakpoint })
       }
+      if (followsPointer(interaction)) continue
       const frames = interaction.animation.kind === 'keyframes' ? interaction.animation.keyframes : interaction.animation.steps.flatMap(step => step.keyframes)
       const variables = new Set(frames.flatMap(frame => [frame.color?.name, frame.backgroundColor?.name]).filter((name): name is string => !!name))
       for (const variable of variables) {
@@ -124,7 +128,7 @@ export function pageInteractionNodes(page: PageInteractions): Record<string, Rec
   for (const interaction of page.interactions) {
     const own = (nodes[interaction.tree] ??= {})
     if ('node' in interaction.trigger && typeof interaction.trigger.node === 'string') own[interaction.trigger.node] = true
-    for (const target of interaction.targets) own[target] = true
+    if (!isPagePointer(interaction)) for (const target of interaction.targets) own[target] = true
   }
   return nodes
 }
@@ -189,7 +193,7 @@ function pageStep(targets: string[], at: number, keyframes: InteractionKeyframe[
   }
 }
 
-function pageTrigger(interaction: Interaction): PageTrigger {
+function pageTrigger(interaction: AnimatedInteraction): PageTrigger {
   const trigger = interaction.trigger
   switch (trigger.on) {
     case 'load':
@@ -208,8 +212,8 @@ function pageTrigger(interaction: Interaction): PageTrigger {
   }
 }
 
-/** One validated interaction as the runtime reads it; null when its scope no longer covers any width. */
-export function pageInteraction(treeId: string, interaction: Interaction, styles: Pick<StyleSheet, 'base' | 'breakpoints'>): PageInteraction | null {
+/** One validated animation as the runtime reads it; null when its scope no longer covers any width. */
+export function pageInteraction(treeId: string, interaction: AnimatedInteraction, styles: Pick<StyleSheet, 'base' | 'breakpoints'>): PageInteraction | null {
   const animation = interaction.animation
   const steps = animation.kind === 'keyframes'
     ? [pageStep(interaction.targets, 0, animation.keyframes, animation.timing)]
@@ -230,6 +234,17 @@ export function pageInteraction(treeId: string, interaction: Interaction, styles
   return out
 }
 
+/** One validated pointer interaction as the runtime reads it; null when its scope no longer covers any width. */
+export function pagePointer(treeId: string, interaction: PointerInteraction, styles: Pick<StyleSheet, 'base' | 'breakpoints'>): PagePointer | null {
+  const out: PagePointer = { tree: treeId, id: interaction.id, trigger: { on: 'pointer', node: interaction.trigger.node, leave: interaction.trigger.leave ?? 'stay' } }
+  if (interaction.scope) {
+    const bands = widthBands(styles, interaction.scope)
+    if (bands && !bands.length) return null
+    if (bands) out.bands = bands
+  }
+  return out
+}
+
 /**
  * What a page needs of a site's validated interactions (`validateInteractions`' copy): the interactions of `treeIds`,
  * or null when there are none, so the page loads no runtime. `treeIds` is every tree the page can render (its own and
@@ -237,11 +252,11 @@ export function pageInteraction(treeId: string, interaction: Interaction, styles
  * would make the JSON, and the cached page, differ per visitor (0017).
  */
 export function pageInteractions(interactions: SiteInteractions, treeIds: readonly string[], styles: Pick<StyleSheet, 'base' | 'breakpoints'>): PageInteractions | null {
-  const out: PageInteraction[] = []
+  const out: (PageInteraction | PagePointer)[] = []
   for (const treeId of new Set(treeIds)) {
     if (!Object.hasOwn(interactions.trees, treeId)) continue
     for (const interaction of interactions.trees[treeId]!) {
-      const page = pageInteraction(treeId, interaction, styles)
+      const page = followsPointer(interaction) ? pagePointer(treeId, interaction, styles) : pageInteraction(treeId, interaction, styles)
       if (page) out.push(page)
     }
   }

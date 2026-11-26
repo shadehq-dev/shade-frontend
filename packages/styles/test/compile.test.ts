@@ -280,6 +280,9 @@ describe('cssProblem: the last check on the output', () => {
       'a custom property under shade- in a mode': '[data-shade-mode=dark]{--brand:#000;--shade-accent:#000}',
       'a rule reading a reserved custom property': '.a{color:var(--shade-accent)}',
       'a variable reading a reserved custom property, in another case': ':root{--a:var(--SHADE-accent)}',
+      'the pointer\'s property read without its rest': '.a{background-image:radial-gradient(at var(--shade-pointer-x) 50%,#000,#fff)}',
+      'another of the pointer\'s names': '.a{background-image:radial-gradient(at var(--shade-pointer-z,50%) 50%,#000,#fff)}',
+      'the pointer\'s property declared': ':root{--shade-pointer-x:50%}',
       '!important': '.a{color:red!important}',
       '! important with a space': '.a{color:red ! important}',
       '!important on a custom property': ':root{--a:#000 !IMPORTANT}'
@@ -299,6 +302,9 @@ describe('cssProblem: the last check on the output', () => {
     expect(cssProblem('.my-shade-x{color:#000}.x--shade-y{color:#000}.--site-z{color:#000}:root{--my-shade-x:#000;--a:var(--my-shade-x)}')).toBeNull()
     expect(cssProblem('.a{background-image:url("/a!b.webp")}')).toBeNull()
     expect(cssProblem('.a{color:transparent;-webkit-text-stroke-width:2px;-webkit-text-stroke-color:#000}')).toBeNull()
+    // A centre that follows the pointer reads the runtime's two properties, each with its rest.
+    const pointer = compileStyles(withDeclarations({ 'background-image': { kind: 'radial-gradient', position: 'pointer', rest: { x: 72, y: 34 }, stops: [{ color: hex('#fff') }, { color: hex('#000') }] } }))
+    expect(pointer.ok && pointer.css).toContain('radial-gradient(at var(--shade-pointer-x,72%) var(--shade-pointer-y,34%),#fff,#000)')
   })
 })
 

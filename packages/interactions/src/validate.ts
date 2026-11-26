@@ -1,10 +1,10 @@
 import { findVariable, hasControl, isName, IssueCollector, isRecord, jsonProblem, join, plainCopy, isReserved, shownKey, NODE_ID, RESERVED_VARIABLE_PREFIXES, TREE_ID, VARIABLE_NAME, type StyleSheet } from '@shadestack/styles'
 import { InteractionId, walkNodes, type ElementNode, type NodeTree, type TreeNode } from '@shadestack/tree'
 import { FLASH_WINDOW_MS, flashing, flashSteps, MAX_FLASHES, type FlashPart, type FlashStep } from './flashes.ts'
-import { INTERACTIONS_VERSION, milliseconds, type Interaction, type SiteInteractions } from './model.ts'
+import { INTERACTIONS_VERSION, milliseconds, type AnimatedInteraction, type Interaction, type SiteInteractions } from './model.ts'
 import {
-  BLUR_UNITS, CLICKABLE_INPUTS, DEPTH_UNITS, DIRECTIONS, EASING_NAMES, ENDLESS_TRIGGERS, MAX_SELF_STARTED_MS, RANGES, REDUCED_MOTION, ROTATE_UNITS, SELF_STARTED_TRIGGERS, TRANSLATE_UNITS,
-  TRIGGERS, type TriggerName
+  BLUR_UNITS, CLICKABLE_INPUTS, DEPTH_UNITS, DIRECTIONS, EASING_NAMES, ENDLESS_TRIGGERS, INTERACTION_TRIGGERS, MAX_SELF_STARTED_MS, POINTER_LEAVE, RANGES, REDUCED_MOTION, ROTATE_UNITS,
+  SELF_STARTED_TRIGGERS, TRANSLATE_UNITS, type TriggerName
 } from './page-format.ts'
 
 /** What kind of problem an issue is, for the editor to translate and group. Its `message` says it in English. */
@@ -242,6 +242,8 @@ interface Context {
  *    colour variables (`options.styles`).
  * 6. **Values**: typed as styles' (lengths, angles, times, numbers) with the units and ranges each part takes, easings
  *    and directions from their lists, offsets in order, and a keyframe that animates something.
+ * 6b. **The pointer**: an interaction that follows the pointer (`{ on: 'pointer' }`) has no targets and no animation,
+ *    a tree has at most one, and its node is not inside an Each, so a page follows one box per tree.
  * 7. **Time**: a timeline lasts at most `RANGES.time`, and `MAX_SELF_STARTED_MS` when no visitor starts it; a step
  *    repeats forever (`iterations: 'infinite'`) only on `ENDLESS_TRIGGERS`, and on a self-started one only in a tree
  *    with a pause control (`hasPauseControl`), its other steps within `RANGES.time`; a step
@@ -303,8 +305,15 @@ export function validateInteractions(untrusted: unknown, options: ValidateIntera
     const ids = new Set<string>()
     const onLoad: FlashStep[] = []
     let loads = 0
+    let pointers = 0
     interactions.forEach((interaction, index) => {
-      const steps = checkInteraction({ check, options, nodes, parents, pauseControl }, interaction, join(path, index), ids)
+      const context = { check, options, nodes, parents, pauseControl }
+      if (isRecord(interaction) && isRecord(interaction.trigger) && interaction.trigger.on === 'pointer') {
+        if (++pointers > 1) check.add('too-large', join(path, index), 'A tree follows the pointer over one node at most')
+        checkPointerInteraction(context, interaction, join(path, index), ids)
+        return
+      }
+      const steps = checkInteraction(context, interaction, join(path, index), ids)
       if (steps?.on === 'load') {
         loads++
         onLoad.push(...steps.steps)
@@ -332,11 +341,8 @@ export function validateTreeInteractions(treeId: string, untrusted: unknown, opt
   return result.ok ? { ok: true, interactions: result.interactions.trees[treeId]! } : result
 }
 
-/** Checks one interaction; gives back its trigger and steps when it passed, for what the tree counts across them. */
-function checkInteraction(context: Context, value: unknown, path: string, ids: Set<string>): { on: string, steps: FlashStep[] } | null {
-  const { check } = context
-  const before = check.issues.length + check.dropped
-  if (!check.shape(value, path, ['id', 'label', 'trigger', 'targets', 'animation', 'scope', 'reducedMotion'], ['id', 'trigger', 'targets', 'animation'])) return null
+/** Checks an interaction's id (unique in its tree) and label. */
+function checkNaming(check: Checker, value: Record<string, unknown>, path: string, ids: Set<string>): void {
   if (!InteractionId.safeParse(value.id).success) {
     check.add('name', join(path, 'id'), 'An interaction id: 1–64 letters, digits, - and _ (not a name such as constructor)')
   } else {
@@ -347,6 +353,35 @@ function checkInteraction(context: Context, value: unknown, path: string, ids: S
   if (value.label !== undefined && (typeof value.label !== 'string' || !value.label.trim() || value.label.length > LIMITS.labelLength || hasControl(value.label))) {
     check.add('structure', join(path, 'label'), `A name of 1–${LIMITS.labelLength} characters`)
   }
+}
+
+/**
+ * Checks an interaction that follows the pointer: an element of the tree, outside every Each (a list would follow as
+ * many boxes as it has items), what happens when the pointer leaves, and its scope. Nothing plays, so it has no targets,
+ * no animation and no reduced-motion choice: the runtime never follows the pointer under reduced motion.
+ */
+function checkPointerInteraction(context: Context, value: Record<string, unknown>, path: string, ids: Set<string>): void {
+  const { check } = context
+  if (!check.shape(value, path, ['id', 'label', 'trigger', 'scope'], ['id', 'trigger'])) return
+  checkNaming(check, value, path, ids)
+  const trigger = value.trigger as Record<string, unknown>
+  const at = join(path, 'trigger')
+  if (check.shape(trigger, at, ['on', 'node', 'leave'], ['node'])) {
+    const node = elementNode(context, trigger.node, join(at, 'node'), 'What the pointer is followed over')
+    if (node && context.nodes && [...ancestorsIn(context.parents, node.id)].some(id => context.nodes!.get(id)?.type === 'each')) {
+      check.add('trigger', join(at, 'node'), 'The pointer is followed over one box: not over a node inside a list (an Each), which shows it once per item')
+    }
+    if (trigger.leave !== undefined) check.oneOf(trigger.leave, POINTER_LEAVE, join(at, 'leave'), 'choice of where the light goes')
+  }
+  if (value.scope !== undefined) checkScope(context, value.scope, join(path, 'scope'))
+}
+
+/** Checks one interaction; gives back its trigger and steps when it passed, for what the tree counts across them. */
+function checkInteraction(context: Context, value: unknown, path: string, ids: Set<string>): { on: string, steps: FlashStep[] } | null {
+  const { check } = context
+  const before = check.issues.length + check.dropped
+  if (!check.shape(value, path, ['id', 'label', 'trigger', 'targets', 'animation', 'scope', 'reducedMotion'], ['id', 'trigger', 'targets', 'animation'])) return null
+  checkNaming(check, value, path, ids)
   const on = checkTrigger(context, value.trigger, join(path, 'trigger'))
   const targets = checkTargets(context, value.targets, join(path, 'targets'), null)
   const times = checkAnimation(context, value.animation, join(path, 'animation'), targets)
@@ -373,7 +408,7 @@ function checkInteraction(context: Context, value: unknown, path: string, ids: S
   // Flashing is worked out from the whole animation, so only once everything else about it holds.
   if (!on || check.issues.length + check.dropped !== before) return null
   // Kept: every part was checked above (no issue since `before`); the checker reads parts, so it can't narrow the whole.
-  const steps = flashSteps(value as unknown as Interaction)
+  const steps = flashSteps(value as unknown as AnimatedInteraction)
   const found = flashing(
     steps,
     on === 'scrollProgress' ? Number.POSITIVE_INFINITY : FLASH_WINDOW_MS,
@@ -409,7 +444,7 @@ function elementNode(context: Context, id: unknown, path: string, what: string):
 
 function checkTrigger(context: Context, value: unknown, path: string): string | null {
   const { check } = context
-  if (!isRecord(value) || !check.oneOf(value.on, TRIGGERS, join(path, 'on'), 'trigger')) {
+  if (!isRecord(value) || !check.oneOf(value.on, INTERACTION_TRIGGERS, join(path, 'on'), 'trigger')) {
     if (!isRecord(value)) check.add('structure', path, 'Expected an object')
     return null
   }

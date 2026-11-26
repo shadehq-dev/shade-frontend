@@ -725,14 +725,23 @@ function checkGradient(check: Checker, value: Json, path: string): void {
   checkStops(check, value.stops, `${path}.stops`)
 }
 
-/** A radial gradient: a shape and a size from their keywords, a centre in percentages of the box, its stops. */
+/**
+ * A radial gradient: a shape and a size from their keywords, a centre in percentages of the box (or `'pointer'`, with
+ * the centre it rests at), its stops.
+ */
 function checkRadialGradient(check: Checker, value: Json, path: string): void {
-  if (!check.shape(value, path, ['kind', 'shape', 'size', 'position', 'stops', 'repeating'], ['stops'])) return
+  if (!check.shape(value, path, ['kind', 'shape', 'size', 'position', 'rest', 'stops', 'repeating'], ['stops'])) return
   if (value.shape !== undefined && !includes(RADIAL_SHAPES, value.shape)) check.add('keyword', `${path}.shape`, `A shape is ${RADIAL_SHAPES.join(' or ')}`)
   if (value.size !== undefined && !includes(RADIAL_SIZES, value.size)) check.add('keyword', `${path}.size`, `A size is one of ${RADIAL_SIZES.join(', ')}`)
-  if (value.position !== undefined && check.shape(value.position, `${path}.position`, ['x', 'y'], ['x', 'y'])) {
-    checkNumber(check, value.position.x, `${path}.position.x`, 0, 100)
-    checkNumber(check, value.position.y, `${path}.position.y`, 0, 100)
+  const centre = (at: unknown, where: string) => {
+    if (!check.shape(at, where, ['x', 'y'], ['x', 'y'])) return
+    checkNumber(check, at.x, `${where}.x`, 0, 100)
+    checkNumber(check, at.y, `${where}.y`, 0, 100)
+  }
+  if (value.position !== 'pointer' && value.position !== undefined) centre(value.position, `${path}.position`)
+  if (value.rest !== undefined) {
+    if (value.position === 'pointer') centre(value.rest, `${path}.rest`)
+    else check.add('structure', `${path}.rest`, 'Only a centre that follows the pointer has a place it rests at')
   }
   checkRepeating(check, value.repeating, path)
   checkStops(check, value.stops, `${path}.stops`)

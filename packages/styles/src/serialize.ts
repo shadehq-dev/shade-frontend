@@ -1,5 +1,6 @@
 import { STATE_SELECTORS, type Breakpoint, type BreakpointBase, type ContainerQuery, type MediaCondition, type PseudoElement, type State, type SupportsCondition } from './model.ts'
 import { cssName, propertySpec } from './properties.ts'
+import { POINTER_PROPERTIES } from './write.ts'
 import {
   GENERIC_FONTS, type ClipPoint, type ClipRadius, type ClipValue, type ColorLike, type FilterFunction, type FluidValue, type GradientStop,
   type LengthValue, type SingleValue, type StyleValue, type TrackSize
@@ -231,7 +232,9 @@ function singleCss(value: SingleValue, context: ValueContext): string | null {
     case 'gradient': return `${value.repeating ? 'repeating-' : ''}linear-gradient(${formatNumber(value.angle)}deg,${stops(value.stops)})`
     case 'radial-gradient': {
       const ending = [value.shape, value.size].filter(Boolean).join(' ')
-      const at = value.position ? `at ${formatNumber(value.position.x)}% ${formatNumber(value.position.y)}%` : ''
+      const at = value.position === 'pointer'
+        ? `at var(--${POINTER_PROPERTIES.x},${formatNumber(value.rest?.x ?? 50)}%) var(--${POINTER_PROPERTIES.y},${formatNumber(value.rest?.y ?? 50)}%)`
+        : value.position ? `at ${formatNumber(value.position.x)}% ${formatNumber(value.position.y)}%` : ''
       const head = [ending, at].filter(Boolean).join(' ')
       return `${value.repeating ? 'repeating-' : ''}radial-gradient(${head ? `${head},` : ''}${stops(value.stops)})`
     }

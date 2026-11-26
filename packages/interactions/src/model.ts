@@ -1,5 +1,5 @@
 import type { AngleValue, LengthValue, NumberValue, TimeValue, VarValue } from '@shadestack/styles'
-import type { Direction, Easing, ReducedMotion } from './page-format.ts'
+import type { Direction, Easing, PointerLeave, ReducedMotion } from './page-format.ts'
 
 /*
  * A site's interactions, kept beside its node trees as styles are (decision 0015): keyed by tree id, each naming the
@@ -9,6 +9,7 @@ import type { Direction, Easing, ReducedMotion } from './page-format.ts'
  * | Part         | What it is                                                                                  |
  * | ------------ | ------------------------------------------------------------------------------------------- |
  * | `trigger`    | what starts it: load, hover, click, in view, scroll progress, or an island's action           |
+ * |              | (or `pointer`: no animation, the pointer's place over the node for its styles to read)       |
  * | `targets`    | the nodes it animates, in the same tree                                                       |
  * | `animation`  | keyframes with one timing, or a timeline of steps, each with its own targets, keyframes, time |
  * | `scope`      | the breakpoints (styles' widths) it plays at                                                 |
@@ -37,6 +38,18 @@ export type Trigger
      * viewport (0 when its top reaches the bottom of the screen, 1 when its bottom leaves the top).
      */
     | { on: 'scrollProgress', node?: string | undefined, start: number, end: number }
+
+/**
+ * Follows a mouse or pen over the node: the runtime writes where it is on the node (`--shade-pointer-x` and
+ * `--shade-pointer-y`, in percent of its box), which a radial gradient's centre of `'pointer'` reads, on the node and
+ * inside it. Touch is left out, and so is reduced motion: there the centre stays at its rest. `leave` (default
+ * `stay`): where the centre goes when the pointer leaves the node, staying where it was or back to its rest.
+ */
+export interface PointerTrigger {
+  on: 'pointer'
+  node: string
+  leave?: PointerLeave | undefined
+}
 
 /**
  * One keyframe. A part left out is not animated by it; a translate part left out is 0. Colours are styles' colour
@@ -96,7 +109,7 @@ export interface BreakpointScope {
   breakpoints: string[]
 }
 
-export interface Interaction {
+export interface AnimatedInteraction {
   /** Unique in its tree; what `playInteraction` names. */
   id: string
   /** What the editor shows. Never reaches the page. */
@@ -111,6 +124,22 @@ export interface Interaction {
    */
   reducedMotion?: ReducedMotion | undefined
 }
+
+/**
+ * The pointer followed over a node (`PointerTrigger`): no targets and no animation, since nothing plays; what follows is
+ * in the styles. At most one in a tree, never inside a list (an Each), so a page follows one box per tree.
+ */
+export interface PointerInteraction {
+  id: string
+  label?: string | undefined
+  trigger: PointerTrigger
+  scope?: BreakpointScope | undefined
+}
+
+export type Interaction = AnimatedInteraction | PointerInteraction
+
+/** Whether `interaction` follows the pointer rather than plays an animation. */
+export const followsPointer = (interaction: Interaction): interaction is PointerInteraction => interaction.trigger.on === 'pointer'
 
 export const INTERACTIONS_VERSION = 1
 

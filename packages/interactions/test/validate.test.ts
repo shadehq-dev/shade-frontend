@@ -1,7 +1,8 @@
 import { px, ref } from '@shadestack/styles/testing'
 import { describe, expect, it } from 'vitest'
+import { SCHEMA_VERSION, type NodeTree, type TreeNode } from '@shadestack/tree'
 import { EASING_CURVES, flashing, type FlashStep } from '../src/flashes.ts'
-import type { Interaction, InteractionKeyframe, TimelineStep, Trigger } from '../src/model.ts'
+import type { AnimatedInteraction, Interaction, InteractionKeyframe, PointerInteraction, TimelineStep, Trigger } from '../src/model.ts'
 import { EASINGS } from '../src/runtime.ts'
 import { el, fadeIn, ms, num, pauseControl, sheet, siteOptions } from './testing/helpers.ts'
 import {
@@ -194,7 +195,7 @@ describe('validateInteractions (decision 0015)', () => {
   })
 
   it('stops what starts by itself within five seconds, and keeps repeats from flashing (WCAG 2.2.2, 2.3.1)', () => {
-    const long = (on: Interaction['trigger'], duration: number, extra: object = {}) => fadeIn({ trigger: on, animation: { kind: 'keyframes', keyframes: [{ opacity: num(0) }, { opacity: num(1) }], timing: { duration: ms(duration), ...extra } } })
+    const long = (on: AnimatedInteraction['trigger'], duration: number, extra: object = {}) => fadeIn({ trigger: on, animation: { kind: 'keyframes', keyframes: [{ opacity: num(0) }, { opacity: num(1) }], timing: { duration: ms(duration), ...extra } } })
     for (const trigger of [{ on: 'load' }, { on: 'action' }, { on: 'inView', node: 'card', threshold: 0 }] as const) {
       expect(issues(long(trigger, MAX_SELF_STARTED_MS)), trigger.on).toEqual([])
       refused(long(trigger, MAX_SELF_STARTED_MS + 1), 'duration')
@@ -351,7 +352,7 @@ describe('validateInteractions (decision 0015)', () => {
     /** Six opacity keyframes in a second (five changes), and four background ones from 100 ms (four, with the start). */
     const fade = (targets: string[]): TimelineStep => ({ targets, keyframes: alternating(6, index => ({ opacity: num(1 - index % 2) })), timing: linear(1000) })
     const background = (targets: string[], at = 100): TimelineStep => ({ targets, at: ms(at), keyframes: alternating(4, index => ({ backgroundColor: ref(index % 2 ? 'accent' : 'brand') })), timing: linear(600) })
-    const timeline = (targets: string[], ...steps: TimelineStep[]): Interaction => fadeIn({ targets, animation: { kind: 'timeline', steps } })
+    const timeline = (targets: string[], ...steps: TimelineStep[]): AnimatedInteraction => fadeIn({ targets, animation: { kind: 'timeline', steps } })
     // Each on its own stays within three flashes a second; on one node, together, they don't.
     expect(flashes(timeline(['title'], fade(['title'])))).toBe(false)
     expect(flashes(timeline(['title'], background(['title'])))).toBe(false)
@@ -468,5 +469,44 @@ describe('validateInteractions (decision 0015)', () => {
     if (result.ok) return
     expect(result.issues).toHaveLength(MAX_ISSUES + 1)
     expect(result.issues.at(-1)).toMatchObject({ code: 'too-large', message: expect.stringContaining('more issues') })
+  })
+})
+
+describe('validateInteractions: following the pointer', () => {
+  const light = (trigger: Record<string, unknown> = {}, extra: Record<string, unknown> = {}) => ({ id: 'light', trigger: { on: 'pointer', node: 'hero', ...trigger }, ...extra })
+  /** An Each over the entry's items, a card in each. */
+  const list: TreeNode = {
+    id: 'list',
+    type: 'each',
+    source: { kind: 'binding', expression: { type: 'path', root: 'entry', keys: ['items'] } },
+    item: 'item',
+    key: { type: 'path', root: 'item', keys: ['id'] },
+    children: [el('row', 'div', {}, [el('rowInner', 'p')])]
+  }
+
+  it('takes a node of the tree, what the light does when the pointer leaves, and a scope; nothing that plays', () => {
+    expect(issues(light())).toEqual([])
+    expect(issues(light({ leave: 'stay' }))).toEqual([])
+    expect(issues(light({ leave: 'rest' }, { label: 'Light', scope: { base: true, breakpoints: [] } }))).toEqual([])
+    refused(light({ leave: 'ease' }), 'value')
+    refused(light({ node: 'nowhere' }), 'reference')
+    refused(light({ node: 'titleText' }), 'trigger')
+    refused(light({}, { targets: ['hero'] }), 'structure')
+    refused(light({}, { animation: fadeIn().animation }), 'structure')
+    refused(light({}, { reducedMotion: 'skip' }), 'structure')
+    refused({ id: 'light', trigger: { on: 'pointer' } }, 'structure')
+    refused(light({ threshold: 1 }), 'structure')
+  })
+
+  it('follows one box: one a tree, never a node inside a list', () => {
+    // As it is stored: a list's bindings are checked by the tree, which this test leaves out.
+    const stored: NodeTree = { version: SCHEMA_VERSION, nodes: [list] }
+    const withList = { ...options, trees: (id: string) => (id === 'page-1' ? stored : undefined) }
+    expect(issues(light({ node: 'row' }), withList)).toEqual([expect.stringMatching(/^trigger trees\.page-1\.0\.trigger\.node$/)])
+    expect(issues(light({ node: 'rowInner' }), withList)).toEqual([expect.stringMatching(/^trigger /)])
+    const two = validateInteractions(sheet([light() as PointerInteraction, { ...light({ node: 'card' }), id: 'second' } as PointerInteraction]), options)
+    expect(two.ok ? [] : two.issues.map(issue => `${issue.code} ${issue.path}`)).toEqual(['too-large trees.page-1.1'])
+    // Beside animations, it counts on its own.
+    expect(validateInteractions(sheet([fadeIn(), light() as PointerInteraction]), options).ok).toBe(true)
   })
 })

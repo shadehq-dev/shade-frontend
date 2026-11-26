@@ -9,6 +9,7 @@ import {
 import { validateStyles, type StyleIssue } from './validate.ts'
 import type { StyleValue } from './values.ts'
 import { resolveValue, variableValue } from './variables.ts'
+import { POINTER_PROPERTIES } from './write.ts'
 
 /*
  * The compiler: a site's styles in, one ordered, minified CSS file out, written once at publish (decision 0015).
@@ -268,8 +269,11 @@ function nested(value: string): boolean {
 const CUSTOM_PROPERTY = /^--[a-z][a-z0-9-]{0,63}$/
 /** A colour variable's registration, exactly as `colorPropertyCss` writes it. */
 const COLOR_PROPERTY = /^@property (--[a-z][a-z0-9-]{0,63})\{syntax:"\\3c color\\3e ";inherits:true;initial-value:#[0-9a-f]{3,8}\}/
-/** A `var()` reading a custom property under SHADE's variable prefixes, in any case (declaring one is `grammarProblem`'s). */
-const RESERVED_REFERENCE = new RegExp(String.raw`var\(--(?:${RESERVED_VARIABLE_PREFIXES.join('|')})`, 'i')
+/**
+ * A `var()` reading a custom property under SHADE's variable prefixes, in any case (declaring one is `grammarProblem`'s),
+ * but for the pointer's place as a radial gradient's centre that follows it reads it: with its rest, in percent.
+ */
+const RESERVED_REFERENCE = new RegExp(String.raw`var\(--(?!(?:${POINTER_PROPERTIES.x}|${POINTER_PROPERTIES.y}),\d{1,3}(?:\.\d+)?%\))(?:${RESERVED_VARIABLE_PREFIXES.join('|')})`, 'i')
 /** A quoted safe address, as `valueCss` writes one (`isSafeImageUrl`). */
 const SAFE_URL = /url\("(?:\/(?!\/)|https?:\/\/)[A-Za-z0-9._~!$&*+,;=:@/%?#-]*"\)/g
 

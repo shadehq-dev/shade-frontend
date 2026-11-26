@@ -69,7 +69,21 @@ export class FakeElement extends EventTarget {
   readonly animations: FakeAnimation[] = []
   /** The event types listened to, and how many listeners of each are left. */
   readonly listening = new Map<string, number>()
-  rect = { top: 0, height: 100 }
+  rect: { top: number, height: number, left?: number, width?: number } = { top: 0, height: 100 }
+  /** Its inline style's custom properties, and every one written. */
+  readonly properties = new Map<string, string>()
+  readonly propertyWrites: string[] = []
+  readonly style = {
+    setProperty: (name: string, value: string | null) => {
+      this.propertyWrites.push(`${name}:${value}`)
+      this.properties.set(name, value ?? '')
+    },
+    removeProperty: (name: string) => {
+      this.properties.delete(name)
+      return ''
+    }
+  }
+
   /** Set, `animate()` throws this, as a browser does for keyframes it refuses. */
   animateError: Error | null = null
   private readonly attributes: Map<string, string>
@@ -154,7 +168,8 @@ export class FakeElement extends EventTarget {
   }
 
   getBoundingClientRect() {
-    return { top: this.rect.top, height: this.rect.height, bottom: this.rect.top + this.rect.height, left: 0, right: 0, width: 0, x: 0, y: this.rect.top }
+    const { top, height, left = 0, width = 200 } = this.rect
+    return { top, height, bottom: top + height, left, right: left + width, width, x: left, y: top }
   }
 
   override addEventListener(type: string, listener: EventListenerOrEventListenerObject | null, options?: AddEventListenerOptions | boolean): void {
