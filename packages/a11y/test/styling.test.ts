@@ -653,6 +653,18 @@ describe('visitors\' settings and feature tests', () => {
     expect(issuesOf(checkPage({ page: inMain(p('Forced', ['forced'], 'forced')), styles }), 'contrast')).toEqual([])
   })
 
+  it('does not count a transparent outline as removed under forced colours, where the browser draws it', () => {
+    const button = el('button', { type: 'button' }, [txt('Go')], { id: 'btn', classes: ['plain'] })
+    const transparent = { 'outline-style': keyword('solid'), 'outline-color': hex('#00000000') }
+    const forced = site([style('plain', [{ declarations: { color: hex('#111111') } }, { media: 'forced-colors', state: 'focus-visible', declarations: transparent }])])
+    expect(issuesOf(checkPage({ page: inMain(button), styles: forced }), 'focus-removed')).toEqual([])
+    // Width 0 still counts there, and a transparent outline outside forced colours still counts.
+    const zero = site([style('plain', [{ declarations: { color: hex('#111111') } }, { media: 'forced-colors', state: 'focus-visible', declarations: { ...transparent, 'outline-width': px(0) } }])])
+    expect(issuesOf(checkPage({ page: inMain(button), styles: zero }), 'focus-removed')).toMatchObject([{ nodeId: 'btn' }])
+    const plain = site([style('plain', [{ declarations: { color: hex('#111111') } }, { state: 'focus-visible', declarations: transparent }])])
+    expect(issuesOf(checkPage({ page: inMain(button), styles: plain }), 'focus-removed')).toMatchObject([{ nodeId: 'btn' }])
+  })
+
   it('still finds a focus outline taken away under forced colours', () => {
     const button = el('button', { type: 'button' }, [txt('Go')], { id: 'btn', classes: ['plain'] })
     const styles = site([style('plain', [{ declarations: { color: hex('#111111') } }, { media: 'forced-colors', state: 'focus-visible', declarations: { 'outline-style': keyword('none') } }])])
