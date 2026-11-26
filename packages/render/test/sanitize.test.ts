@@ -197,6 +197,34 @@ describe('tokenize', () => {
     expect(tokenize('<p id="a" id="b">')[0]).toMatchObject({ attributes: [['id', 'a']] })
   })
 
+  it.each<[string, string, unknown[]]>([
+    ['an empty end tag is dropped, not text', 'a</>b', [{ type: 'text', text: 'ab' }]],
+    ['an end tag that starts with a non-letter is dropped to the next >', 'a</1 x>b', [{ type: 'text', text: 'ab' }]],
+    ['a doctype is dropped', '<!DOCTYPE html>x', [{ type: 'text', text: 'x' }]],
+    ['a processing instruction is dropped', '<?php x ?>y', [{ type: 'text', text: 'y' }]],
+    ['a comment is dropped', 'a<!-- <b> -->c', [{ type: 'text', text: 'ac' }]],
+    ['an unclosed comment runs to the end', 'a<!-- <b>c', [{ type: 'text', text: 'a' }]],
+    ['an unclosed doctype runs to the end', 'a<!doctype c', [{ type: 'text', text: 'a' }]],
+    ['a slash before > closes the tag itself', '<br/>', [{ type: 'start', name: 'br', attributes: [], selfClosing: true }]],
+    ['a slash inside a tag is skipped', '<p / id=a>', [{ type: 'start', name: 'p', attributes: [['id', 'a']], selfClosing: false }]],
+    ['an attribute without a value is empty', '<input disabled>', [{ type: 'start', name: 'input', attributes: [['disabled', '']], selfClosing: false }]],
+    ['an attribute value with spaces around the equals sign', '<a  href = "x" >', [{ type: 'start', name: 'a', attributes: [['href', 'x']], selfClosing: false }]],
+    ['an unclosed quote runs to the end', '<a href="x>y', [{ type: 'start', name: 'a', attributes: [['href', 'x>y']], selfClosing: false }]],
+    ['an unquoted value ends at whitespace', '<a href=x title=y>', [{ type: 'start', name: 'a', attributes: [['href', 'x'], ['title', 'y']], selfClosing: false }]],
+    ['everything after plaintext is text', '<plaintext><b>x', [{ type: 'start', name: 'plaintext', attributes: [], selfClosing: false }, { type: 'text', text: '<b>x' }]],
+    ['plaintext at the very end still gives an empty text token', '<plaintext>', [{ type: 'start', name: 'plaintext', attributes: [], selfClosing: false }, { type: 'text', text: '' }]],
+    ['an empty raw text element has no text token', '<script></script>', [{ type: 'start', name: 'script', attributes: [], selfClosing: false }, { type: 'end', name: 'script' }]],
+    ['an unclosed raw text element runs to the end', '<style>a{}', [{ type: 'start', name: 'style', attributes: [], selfClosing: false }, { type: 'text', text: 'a{}' }]],
+    ['a self-closing script still holds raw text', '<script/>a<b>', [{ type: 'start', name: 'script', attributes: [], selfClosing: true }, { type: 'text', text: 'a<b>' }]],
+    ['a title decodes character references, a script does not', '<title>&amp;</title><xmp>&amp;</xmp>', [
+      { type: 'start', name: 'title', attributes: [], selfClosing: false }, { type: 'text', text: '&' }, { type: 'end', name: 'title' },
+      { type: 'start', name: 'xmp', attributes: [], selfClosing: false }, { type: 'text', text: '&amp;' }, { type: 'end', name: 'xmp' }
+    ]],
+    ['a lone < at the end is text', 'a<', [{ type: 'text', text: 'a<' }]]
+  ])('tokenizes: %s', (_name, html, expected) => {
+    expect(tokenize(html)).toEqual(expected)
+  })
+
   it('runs raw text elements to their own end tag', () => {
     expect(tokenize('<script>a</b>"</script >c').map(token => token.type)).toEqual(['start', 'text', 'end', 'text'])
     expect(tokenize('<textarea>&lt;x</textarea>')[1]).toEqual({ type: 'text', text: '<x' })
