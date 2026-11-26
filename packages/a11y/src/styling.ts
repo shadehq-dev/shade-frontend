@@ -1016,13 +1016,16 @@ interface FocusLook {
 /** The declarations that can change an element's computed text colour or background. */
 const COLORING = ['color', 'background-color', 'background-image']
 
-/** Whether the focus outline shows, in `mode`: a style other than none, a width above 0, a colour that isn't transparent. */
-function outlineShows(styles: StyleSheet, declarations: ReadonlyMap<string, StyleValue>, mode: Mode, ink: () => Rgba | null): boolean {
+/**
+ * Whether the focus outline shows, in `mode`: a style other than none, a width above 0, a colour that isn't transparent.
+ * Under forced colours (`forced`) the browser draws a transparent outline in a system colour, so only style and width count.
+ */
+function outlineShows(styles: StyleSheet, declarations: ReadonlyMap<string, StyleValue>, mode: Mode, ink: () => Rgba | null, forced = false): boolean {
   const style = declarations.get('outline-style')
   if (isKeyword(style, 'none')) return false
   if (widthOf(styles, declarations.get('outline-width'), mode, 3) === 0) return false
   const color = declarations.get('outline-color')
-  if (color && !isKeyword(color, ...GLOBAL)) {
+  if (color && !forced && !isKeyword(color, ...GLOBAL)) {
     const resolvedColor = colorIn(styles, color, mode, isCurrent(styles, color, mode) ? ink() : null)
     if (!resolvedColor || resolvedColor.a === 0) return false
   }
@@ -1086,9 +1089,9 @@ function focusShows(styles: StyleSheet, element: RenderedElement, look: FocusLoo
   return false
 }
 
-/** Whether the outline is taken away in `mode`: `outline-style: none`, a width of 0 or a transparent colour. */
-const outlineRemoved = (styles: StyleSheet, declarations: ReadonlyMap<string, StyleValue>, mode: Mode, ink: () => Rgba | null): boolean =>
-  ['outline-style', 'outline-width', 'outline-color'].some(property => declarations.has(property)) && !outlineShows(styles, declarations, mode, ink)
+/** Whether the outline is taken away in `mode`: `outline-style: none`, a width of 0 or a transparent colour (not under forced colours). */
+const outlineRemoved = (styles: StyleSheet, declarations: ReadonlyMap<string, StyleValue>, mode: Mode, ink: () => Rgba | null, forced: boolean): boolean =>
+  ['outline-style', 'outline-width', 'outline-color'].some(property => declarations.has(property)) && !outlineShows(styles, declarations, mode, ink, forced)
 
 /** The most elements inside one focusable element whose hover styles are read for it. */
 const MAX_HOVER_INSIDE = 8
@@ -1140,7 +1143,7 @@ function checkFocus(context: RuleContext, index: StyleIndex, inheritance: Inheri
     // No style takes the focus outline away without something else showing focus.
     const removed = index.find(element, (condition, modeAt, mode) => {
       const current = look(condition, modeAt)
-      return outlineRemoved(styles, current.focused, mode, () => current.colors().focused.color) && !focusShows(styles, element, current, mode, { outline: false })
+      return outlineRemoved(styles, current.focused, mode, () => current.colors().focused.color, index.conditions[condition]!.forced === true) && !focusShows(styles, element, current, mode, { outline: false })
     })
     if (removed) {
       const { condition, mode } = removed
