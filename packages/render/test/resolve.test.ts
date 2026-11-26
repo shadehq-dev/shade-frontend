@@ -762,14 +762,16 @@ describe('resolvePage: widget refusals, live properties and ids', () => {
   it('refuses a tab or a menu item outside its parent, or in a part that changes in the browser', () => {
     expect(reasons([item('m')])).toEqual(['shade:menu-item stands only in shade:menu'])
     expect(reasons([tab('t', 'One')])).toEqual(['shade:tab stands only in shade:tabs'])
-    expect(reasons([interactive(widget('w', 'shade:tabs', {}, { tabs: [{ id: 'if', type: 'if', condition: bound('state.word != \'\''), then: [tab('t', 'One')] } as TreeNode] }))])).toEqual(['shade:tab can\'t stand in a part that repeats or changes in the browser', 'shade:tabs holds only its tabs'])
-    expect(reasons([interactive(widget('w', 'shade:menu', {}, { items: [{ id: 'if', type: 'if', condition: bound('state.word != \'\''), then: [item('m')] } as TreeNode] }))])).toEqual(['shade:menu-item can\'t stand in a part that repeats or changes in the browser', 'shade:menu holds only its items'])
+    expect(reasons([interactive(widget('w', 'shade:tabs', {}, { tabs: [{ id: 'if', type: 'if', condition: bound('state.word != \'\''), then: [tab('t', 'One')] } as TreeNode] }))])).toEqual(['shade:tab can\'t stand in a part that repeats or changes in the browser'])
+    expect(reasons([interactive(widget('w', 'shade:menu', {}, { items: [{ id: 'if', type: 'if', condition: bound('state.word != \'\''), then: [item('m')] } as TreeNode] }))])).toEqual(['shade:menu-item can\'t stand in a part that repeats or changes in the browser'])
   })
 
   it('reports what a tabs or menu holds besides its own parts, and renders only its own', () => {
     const stray = text('x', 'stray')
     expect(reasons([widget('w', 'shade:tabs', {}, { tabs: [tab('t', 'One'), stray] })])).toEqual(['shade:tabs holds only its tabs'])
     expect(reasons([widget('w', 'shade:menu', {}, { items: [item('m'), stray] })])).toEqual(['shade:menu holds only its items'])
+    // A condition around stray content does not hide it.
+    expect(reasons([interactive(widget('w', 'shade:tabs', {}, { tabs: [tab('t', 'One'), { id: 'if', type: 'if', condition: bound('state.word != \'\''), then: [stray] } as TreeNode] }))])).toContain('shade:tabs holds only its tabs')
     // A tab among a menu's items is not a menu item: nothing of it is rendered.
     expect(html([widget('w', 'shade:menu', {}, { items: [tab('t', 'One')] })])).toBe('')
     // Tabs without a label of their own carry none.
