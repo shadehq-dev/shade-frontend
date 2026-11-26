@@ -1,0 +1,166 @@
+---
+/**
+ * Booking a free time: a small island on the appointments plugin's booking store (`createBooking`). The free times
+ * come a fortnight at a time, per day, for the location and service chosen, and update live while the page is open
+ * (the plugin's socket `/slots/live`): a time someone else takes goes away. Booking sends SHADE's spam fields (how long
+ * the form was open, the hidden `website` field) and the consent text when the business asks for it; the time is held
+ * only once the visitor follows the link in the email they get.
+ */
+import Layout from '../layouts/Layout.astro'
+import { words } from '../lib/shade'
+
+const details: { name: string, label: string, autocomplete: string, type?: 'email' | 'tel', required: boolean }[] = [
+  { name: 'fullName', label: words.fullName, autocomplete: 'name', required: true },
+  { name: 'email', label: words.email, autocomplete: 'email', type: 'email', required: true },
+  { name: 'phone', label: words.phone, autocomplete: 'tel', type: 'tel', required: false }
+]
+---
+
+<Layout title={words.bookTitle}>
+  <h1>{words.bookTitle}</h1>
+  <form class="booking" novalidate>
+    <div class="choices"></div>
+    <fieldset class="free" aria-describedby="start-problem">
+      <legend>{words.times}</legend>
+      <p class="loading">{words.loading}</p>
+      <div class="days"></div>
+      <div class="pages"></div>
+      <span class="field-problem" id="start-problem"></span>
+      <p class="live muted" hidden>{words.live}</p>
+    </fieldset>
+    <fieldset>
+      <legend>{words.details}</legend>
+      {details.map(field => (
+        <label>
+          <span>{field.label}</span>
+          <input name={field.name} type={field.type ?? 'text'} autocomplete={field.autocomplete} required={field.required} aria-describedby={`${field.name}-problem`} />
+          <span class="field-problem" id={`${field.name}-problem`}></span>
+        </label>
+      ))}
+      <label>
+        <span>{words.note}</span>
+        <textarea name="note" rows="3" maxlength="1000"></textarea>
+      </label>
+      <label class="consent" hidden>
+        <input type="checkbox" name="consent" aria-describedby="consent-problem" />
+        <span class="consent-text"></span>
+      </label>
+      <span class="field-problem" id="consent-problem"></span>
+      <!-- People leave it empty; what a bot fills in is dropped quietly by SHADE's spam check. -->
+      <div class="honeypot" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off" /></label></div>
+    </fieldset>
+    <button type="submit">{words.bookButton}</button>
+    <p role="status" aria-live="polite"></p>
+    <noscript><p>{words.noScript}</p></noscript>
+  </form>
+</Layout>
+
+<script>
+  import { createBooking, type SlotsAnswer } from '@shadestack/appointments-client'
+  import { h, pageSettings, say, show } from '../lib/dom'
+  import { problemText } from '../lib/words'
+
+  const { accountUrl, language, words } = pageSettings()
+  const booking = createBooking({ baseUrl: accountUrl, locale: language, live: true })
+  const form = document.querySelector<HTMLFormElement>('form.booking')!
+  const choices = form.querySelector('.choices')!
+  const days = form.querySelector('.days')!
+  const pages = form.querySelector('.pages')!
+  const consent = form.querySelector<HTMLLabelElement>('.consent')!
+  const status = form.querySelector('[role="status"]')!
+
+  const dayName = new Intl.DateTimeFormat(language, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
+  const day = (date: string) => dayName.format(new Date(`${date}T12:00:00Z`))
+
+  /** The location and service to choose from, drawn once: a visitor's choice stays as it is while the times change. */
+  function drawChoices(slots: SlotsAnswer) {
+    const { locationId, serviceId } = booking.store.getSnapshot().data
+    const select = (name: string, label: string, options: { id: string, name: string }[], chosen: string, placeholder: string | null, choose: (id: string) => Promise<void>) => h('label', {},
+      h('span', {}, label),
+      h('select', { 'name': name, 'id': name, 'required': true, 'aria-describedby': `${name}-problem`, 'onchange': (event) => {
+        choose((event.target as HTMLSelectElement).value).catch(() => {})
+      } }, ...(placeholder !== null ? [h('option', { value: '' }, placeholder)] : []), ...options.map(option => h('option', { value: option.id, selected: option.id === chosen }, option.name))),
+      h('span', { class: 'field-problem', id: `${name}-problem` })
+    )
+    show(choices,
+      slots.locations.length > 0 && select('locationId', words.location, slots.locations, locationId, words.chooseLocation, booking.chooseLocation),
+      slots.services.length > 1 && select('serviceId', words.service, slots.services.map(service => ({ id: service.id, name: service.label })), serviceId || slots.serviceId, null, booking.chooseService)
+    )
+    consent.hidden = !slots.requireConsent
+    consent.querySelector('input')!.required = slots.requireConsent
+    consent.querySelector('.consent-text')!.textContent = slots.consentText
+  }
+
+  /** The free times of the days shown, a group per day, and the pages before and after. */
+  function drawTimes(slots: SlotsAnswer, chosen: string | null) {
+    const time = new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit', timeZone: slots.timeZone })
+    const open = slots.days.filter(each => each.times.length > 0)
+    show(days, ...(open.length === 0
+      ? [h('p', {}, words.noTimes)]
+      : open.map(each => h('fieldset', {},
+          h('legend', {}, day(each.date)),
+          h('div', { class: 'times' }, ...each.times.map(slot => h('label', {},
+            h('input', { type: 'radio', name: 'start', id: `time-${slot.id}`, value: slot.start, checked: slot.start === chosen, onchange: () => booking.choose(slot.start) }),
+            time.format(new Date(slot.start))
+          )))
+        ))))
+    show(pages,
+      slots.earlier && h('button', { type: 'button', class: 'quiet', id: 'earlier', onclick: () => booking.earlier().catch(() => {}) }, words.earlier),
+      slots.later && h('button', { type: 'button', class: 'quiet', id: 'later', onclick: () => booking.later().catch(() => {}) }, words.later)
+    )
+  }
+
+  let drawn: SlotsAnswer | null = null
+  booking.store.subscribe(({ status: now, data, error }) => {
+    form.querySelector('.loading')!.toggleAttribute('hidden', now !== 'loading')
+    form.querySelector('.live')!.toggleAttribute('hidden', data.live !== 'open')
+    if (data.slots && data.slots !== drawn) {
+      if (!drawn) drawChoices(data.slots)
+      drawn = data.slots
+      drawTimes(data.slots, data.chosen)
+    }
+    if (now === 'saving') say(status, words.booking)
+    else if (now === 'error' && error) say(status, problemText(words, error))
+    else if (data.sent === 'booked') say(status, words.booked)
+  })
+  booking.load().catch(() => {})
+
+  /** Marks what is missing or refused beside its field; the first gets the focus. False when something is. */
+  function markFields(fields: Readonly<Record<string, string>>) {
+    const { data } = booking.store.getSnapshot()
+    let first: HTMLElement | null = null
+    const mark = (name: string, control: HTMLElement | null, problem: string) => {
+      const note = document.getElementById(`${name}-problem`)
+      if (note) note.textContent = problem
+      if (!control) return
+      if (problem) control.setAttribute('aria-invalid', 'true')
+      else control.removeAttribute('aria-invalid')
+      if (problem && !first) first = control
+    }
+    for (const control of Array.from(form.querySelectorAll<HTMLInputElement | HTMLSelectElement>('select[name], input[name]:not([type="radio"]):not([name="website"])'))) {
+      mark(control.name, control, fields[control.name] ?? (control.validity.valid ? '' : control.validationMessage))
+    }
+    mark('start', form.querySelector<HTMLInputElement>('input[name="start"]'), fields.start ?? (data.chosen ? '' : words.chooseTime))
+    ;(first as HTMLElement | null)?.focus()
+    return first === null
+  }
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault()
+    say(status, '')
+    if (!markFields({})) return
+    const values = new FormData(form)
+    const text = (name: string) => String(values.get(name) ?? '').trim()
+    booking.book({
+      fullName: text('fullName'),
+      email: text('email'),
+      ...(text('phone') ? { phone: text('phone') } : {}),
+      ...(text('note') ? { note: text('note') } : {}),
+      consent: values.get('consent') !== null,
+      website: text('website')
+    }).catch(() => {
+      const { error } = booking.store.getSnapshot()
+      if (error) markFields(error.fields)
+    })
+  })
+</script>

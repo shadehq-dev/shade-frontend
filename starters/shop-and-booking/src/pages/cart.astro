@@ -1,0 +1,220 @@
+---
+/**
+ * The cart and checkout: a small island on the visitor's cart (`createCart`). The cart's lines and totals come from
+ * the shop in the site's language; quantities change in place, a discount code is tried, and the totals follow the
+ * delivery country. Checking out places the order (one idempotency key per attempt, kept by the cart through its
+ * retries) and sends the browser to the payment page; the shop sends it back to `/order` (its *Order page* setting).
+ */
+import Layout from '../layouts/Layout.astro'
+import { words } from '../lib/shade'
+
+const fields: { name: string, label: string, autocomplete: string, type?: 'email' }[] = [
+  { name: 'fullName', label: words.fullName, autocomplete: 'name' },
+  { name: 'email', label: words.email, autocomplete: 'email', type: 'email' },
+  { name: 'line1', label: words.street, autocomplete: 'address-line1' },
+  { name: 'houseNumber', label: words.houseNumber, autocomplete: 'off' },
+  { name: 'postalCode', label: words.postalCode, autocomplete: 'postal-code' },
+  { name: 'city', label: words.city, autocomplete: 'address-level2' }
+]
+---
+
+<Layout title={words.cartTitle}>
+  <h1>{words.cartTitle}</h1>
+  <section class="cart" aria-label={words.cartTitle}>
+    <p role="status" aria-live="polite">{words.loading}</p>
+    <div class="lines"></div>
+    <noscript><p>{words.noScript}</p></noscript>
+  </section>
+
+  <form class="code" hidden>
+    <label>
+      <span>{words.code}</span>
+      <input name="code" autocomplete="off" />
+    </label>
+    <button type="submit" class="quiet">{words.applyCode}</button>
+    <p role="status" aria-live="polite"></p>
+  </form>
+
+  <form class="checkout" hidden novalidate>
+    <fieldset>
+      <legend>{words.details}</legend>
+      {fields.map(field => (
+        <label>
+          <span>{field.label}</span>
+          <input name={field.name} type={field.type ?? 'text'} autocomplete={field.autocomplete} required aria-describedby={`${field.name}-problem`} />
+          <span class="field-problem" id={`${field.name}-problem`}></span>
+        </label>
+      ))}
+      <label>
+        <span>{words.country}</span>
+        <select name="country" autocomplete="country" required aria-describedby="country-problem"></select>
+        <span class="field-problem" id="country-problem"></span>
+      </label>
+      <label class="terms" hidden>
+        <input type="checkbox" name="consent" aria-describedby="consent-problem" />
+        <span class="terms-text"></span>
+      </label>
+      <span class="field-problem" id="consent-problem"></span>
+      <!-- People leave it empty; what a bot fills in is dropped by the shop. -->
+      <div class="honeypot" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off" /></label></div>
+    </fieldset>
+    <button type="submit">{words.checkout}</button>
+    <p role="alert"></p>
+  </form>
+</Layout>
+
+<!-- Global: the script draws the lines, so Astro's scoped styles would not reach them. -->
+<style is:global>
+  .cart .lines input { width: 5rem; }
+</style>
+
+<script>
+  import { createCart, type CartView, type CheckoutForm, type ShippingCountry } from '@shadestack/commerce-client'
+  import { h, pageSettings, say, show } from '../lib/dom'
+  import { fill, problemText } from '../lib/words'
+
+  const { accountUrl, language, words } = pageSettings()
+  const cart = createCart({ baseUrl: accountUrl, locale: language })
+  const status = document.querySelector('.cart [role="status"]')!
+  const lines = document.querySelector('.cart .lines')!
+  const codeForm = document.querySelector<HTMLFormElement>('form.code')!
+  const checkout = document.querySelector<HTMLFormElement>('form.checkout')!
+  const country = checkout.querySelector<HTMLSelectElement>('select[name="country"]')!
+  const terms = checkout.querySelector<HTMLLabelElement>('.terms')!
+  const alert = checkout.querySelector('[role="alert"]')!
+
+  /** What a failed action says, in the cart's status. */
+  const failed = () => {
+    const { error } = cart.store.getSnapshot()
+    say(status, error ? problemText(words, error) : words.failed)
+  }
+
+  const quantity = (line: CartView['lines'][number]) => h('input', {
+    id: `quantity-${line.sku}`,
+    type: 'number',
+    inputmode: 'numeric',
+    min: 0,
+    max: 99,
+    value: line.quantity,
+    'aria-label': fill(words.quantityOf, { title: line.title }),
+    onchange: (event) => {
+      const value = Number((event.target as HTMLInputElement).value)
+      if (Number.isInteger(value) && value >= 0) cart.set(line.sku, value).catch(failed)
+    }
+  })
+
+  const row = (label: string, amount: string) => h('tr', {}, h('th', { scope: 'row', colspan: 2 }, label), h('td', { class: 'number' }, amount), h('td'))
+
+  /** The lines and totals; the forms only while the cart holds something. */
+  function draw(view: CartView) {
+    codeForm.hidden = checkout.hidden = view.count === 0
+    if (view.count === 0) {
+      show(lines, h('p', {}, words.empty), h('a', { href: '/' }, words.shop))
+      return
+    }
+    show(lines, h('table', {},
+      h('caption', { class: 'muted' }, words.cartTitle),
+      h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, words.product), h('th', { scope: 'col' }, words.quantity), h('th', { scope: 'col', class: 'number' }, words.amount), h('td'))),
+      h('tbody', {}, ...view.lines.map(line => h('tr', {},
+        h('th', { scope: 'row' }, line.title),
+        h('td', {}, quantity(line)),
+        h('td', { class: 'number' }, line.amount),
+        h('td', {}, h('button', { type: 'button', class: 'quiet', id: `remove-${line.sku}`, 'aria-label': fill(words.removeLine, { title: line.title }), onclick: () => cart.remove(line.sku).catch(failed) }, words.remove))
+      ))),
+      h('tfoot', {},
+        row(words.subtotal, view.subtotal),
+        ...view.discounts.map(discount => row(discount.name, `− ${discount.amount}`)),
+        row(words.shipping, view.shipping),
+        row(words.total, view.total),
+        ...view.vat.map(vat => row(fill(words.vatOf, { rate: vat.rate }), vat.amount)),
+        view.reverseCharge && row(words.reverseCharge, '')
+      )
+    ))
+    // The countries the shop ships to and its terms, once.
+    if (!country.options.length) {
+      country.append(...view.countries.map(option => h('option', { value: option.code }, option.name)))
+      const nl = view.countries.find(option => option.code === 'NL')
+      country.value = (cart.store.getSnapshot().data.delivery.country ?? nl?.code ?? view.countries[0]?.code) || ''
+    }
+    terms.hidden = !view.requireTerms
+    terms.querySelector('input')!.required = view.requireTerms
+    terms.querySelector('.terms-text')!.textContent = view.termsText
+  }
+
+  let drawn: CartView | null = null
+  cart.store.subscribe(({ status: now, data }) => {
+    if (now === 'loading' && !drawn) say(status, words.loading)
+    else if (now === 'saving') say(status, words.saving)
+    else if (now === 'idle') say(status, '')
+    if (data.view && data.view !== drawn) {
+      drawn = data.view
+      draw(data.view)
+    }
+  })
+  cart.load().catch(failed)
+
+  country.addEventListener('change', () => {
+    cart.setDelivery({ country: country.value as ShippingCountry }).catch(failed)
+  })
+
+  codeForm.addEventListener('submit', (event) => {
+    event.preventDefault()
+    const said = codeForm.querySelector('[role="status"]')!
+    const code = String(new FormData(codeForm).get('code') ?? '').trim()
+    cart.setCode(code).then(answer => say(said, answer.applied ? words.codeApplied : answer.message), () => {
+      const { error } = cart.store.getSnapshot()
+      say(said, error ? problemText(words, error) : words.failed)
+    })
+  })
+
+  /** Marks each field the shop refused, with its message; the first gets the focus. */
+  function markFields(issues: Readonly<Record<string, string>>) {
+    let first: HTMLElement | null = null
+    for (const control of Array.from(checkout.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input[name], select[name]'))) {
+      const problem = issues[control.name] ?? (control.validity.valid ? '' : control.validationMessage)
+      const note = document.getElementById(`${control.name}-problem`)
+      if (note) note.textContent = problem
+      if (problem) control.setAttribute('aria-invalid', 'true')
+      else control.removeAttribute('aria-invalid')
+      if (problem && !first) first = control
+    }
+    first?.focus()
+    return first === null
+  }
+
+  checkout.addEventListener('submit', (event) => {
+    event.preventDefault()
+    say(alert, '')
+    // The browser's own checks first (required, email), shown the same way as the shop's.
+    if (!markFields({})) return
+    const values = new FormData(checkout)
+    const text = (name: string) => String(values.get(name) ?? '').trim()
+    const view = cart.store.getSnapshot().data.view
+    const form: CheckoutForm = {
+      fullName: text('fullName'),
+      email: text('email'),
+      line1: text('line1'),
+      houseNumber: text('houseNumber'),
+      postalCode: text('postalCode'),
+      city: text('city'),
+      country: text('country') as ShippingCountry,
+      website: text('website'),
+      ...(values.get('consent') && view?.requireTerms ? { consent: view.termsText } : {})
+    }
+    const button = checkout.querySelector('button')!
+    button.disabled = true
+    say(status, words.checkingOut)
+    cart.checkout(form).then(({ pay }) => {
+      say(status, words.toPayment)
+      location.assign(pay)
+    }, () => {
+      button.disabled = false
+      say(status, '')
+      const { error } = cart.store.getSnapshot()
+      if (error) markFields(error.issues)
+      say(alert, error ? problemText(words, error) : words.failed)
+      // A line that ran out meanwhile: the cart as it is now.
+      if (error?.status === 409) cart.load().catch(failed)
+    })
+  })
+</script>
