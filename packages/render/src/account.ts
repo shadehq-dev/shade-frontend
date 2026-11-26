@@ -105,72 +105,102 @@ export async function accountStep(base: string, step: AccountStep, fields: Reado
     const account = accountOf(await response.json().catch(() => null))
     return account ? { status: 'signedIn', account } : { status: 'signedOut', account: null }
   }
+  const account: AccountApi = { call, session, here }
+  // Each step is awaited here, so whatever it throws (offline, an answer that isn't JSON) is caught.
   try {
     switch (step) {
-      case 'session': {
-        // Opened from an email's link: say which, for the confirm or reset view.
-        const opened = accountLink()
-        if (opened) return { status: opened.kind === 'confirm' ? 'confirmLink' : 'resetLink' }
-        return await session()
-      }
-      case 'signIn': {
-        const response = await call('/sign-in', { email: fields.email ?? '', password: fields.password ?? '' })
-        if (response.ok) return await session()
-        return shared(response) ?? { status: await keyOf(response) === 'accounts.errors.notConfirmed' ? 'notConfirmed' : 'wrong' }
-      }
-      case 'signUp': {
-        // The same answer whether the address has an account or not: its owner gets a link to choose a password.
-        const response = await call('/sign-up', { name: fields.fullName ?? '', email: fields.email ?? '', password: fields.password ?? '', back: here })
-        if (response.ok) return { status: 'checkEmail' }
-        return shared(response) ?? { status: await keyOf(response) === 'accounts.errors.passwordLength' ? 'tooShort' : 'failed' }
-      }
-      case 'signOut': {
-        const response = await call('/sign-out', {})
-        return response.ok ? { status: 'signedOut', account: null } : shared(response) ?? { status: 'failed' }
-      }
-      case 'forgotPassword': {
-        // The same answer whether the address has an account or not.
-        const response = await call('/password-reset', { email: fields.email ?? '', back: here })
-        return shared(response) ?? { status: 'linkSent' }
-      }
-      case 'resetPassword': {
-        const opened = accountLink()
-        if (opened?.kind !== 'reset') return { status: 'linkExpired' }
-        const response = await call('/password-reset/confirm', { token: opened.token, password: fields.password ?? '' })
-        if (response.ok) {
-          link = null
-          return { status: 'passwordChanged' }
-        }
-        return shared(response) ?? { status: 'linkExpired' }
-      }
-      case 'confirm': {
-        // The link's token with the sign-up password: opening the link alone confirms nothing.
-        const opened = accountLink()
-        if (opened?.kind !== 'confirm') return { status: 'linkExpired' }
-        const response = await call('/confirm', { token: opened.token, password: fields.password ?? '' })
-        if (response.ok) {
-          link = null
-          const after = await session()
-          return { status: 'confirmed', ...(after.account !== undefined ? { account: after.account } : {}) }
-        }
-        if (response.status === 401) return { status: 'wrong' }
-        return shared(response) ?? { status: 'linkExpired' }
-      }
-      case 'deleteAccount': {
-        const response = await call('/delete', { password: fields.password ?? '' })
-        if (response.ok) return { status: 'deleted', account: null }
-        return shared(response) ?? { status: 'wrong' }
-      }
-      case 'downloadData': {
-        // Their own data (GDPR articles 15 and 20), as a file.
-        const response = await call('/data')
-        if (!response.ok) return shared(response) ?? { status: 'failed' }
-        saveFile('my-data.json', await response.json())
-        return { status: 'downloaded' }
-      }
+      case 'session': return await sessionStep(account)
+      case 'signIn': return await signInStep(account, fields)
+      case 'signUp': return await signUpStep(account, fields)
+      case 'signOut': return await signOutStep(account)
+      case 'forgotPassword': return await forgotPasswordStep(account, fields)
+      case 'resetPassword': return await resetPasswordStep(account, fields)
+      case 'confirm': return await confirmStep(account, fields)
+      case 'deleteAccount': return await deleteAccountStep(account, fields)
+      case 'downloadData': return await downloadDataStep(account)
     }
   } catch {
     return { status: 'failed' }
   }
   return { status: 'failed' }
+}
+
+/** What a step needs from `accountStep`: a call to the account API, who is signed in now, and this page's address. */
+interface AccountApi {
+  call: (path: string, body?: Record<string, string>) => Promise<Response>
+  session: () => Promise<AccountAnswer>
+  /** Where emails link back to: this page, without a trailing slash ('' outside a browser). */
+  here: string
+}
+
+type Fields = Readonly<Record<string, string>>
+
+async function sessionStep({ session }: AccountApi): Promise<AccountAnswer> {
+  // Opened from an email's link: say which, for the confirm or reset view.
+  const opened = accountLink()
+  if (opened) return { status: opened.kind === 'confirm' ? 'confirmLink' : 'resetLink' }
+  return await session()
+}
+
+async function signInStep({ call, session }: AccountApi, fields: Fields): Promise<AccountAnswer> {
+  const response = await call('/sign-in', { email: fields.email ?? '', password: fields.password ?? '' })
+  if (response.ok) return await session()
+  return shared(response) ?? { status: await keyOf(response) === 'accounts.errors.notConfirmed' ? 'notConfirmed' : 'wrong' }
+}
+
+async function signUpStep({ call, here }: AccountApi, fields: Fields): Promise<AccountAnswer> {
+  // The same answer whether the address has an account or not: its owner gets a link to choose a password.
+  const response = await call('/sign-up', { name: fields.fullName ?? '', email: fields.email ?? '', password: fields.password ?? '', back: here })
+  if (response.ok) return { status: 'checkEmail' }
+  return shared(response) ?? { status: await keyOf(response) === 'accounts.errors.passwordLength' ? 'tooShort' : 'failed' }
+}
+
+async function signOutStep({ call }: AccountApi): Promise<AccountAnswer> {
+  const response = await call('/sign-out', {})
+  return response.ok ? { status: 'signedOut', account: null } : shared(response) ?? { status: 'failed' }
+}
+
+async function forgotPasswordStep({ call, here }: AccountApi, fields: Fields): Promise<AccountAnswer> {
+  // The same answer whether the address has an account or not.
+  const response = await call('/password-reset', { email: fields.email ?? '', back: here })
+  return shared(response) ?? { status: 'linkSent' }
+}
+
+async function resetPasswordStep({ call }: AccountApi, fields: Fields): Promise<AccountAnswer> {
+  const opened = accountLink()
+  if (opened?.kind !== 'reset') return { status: 'linkExpired' }
+  const response = await call('/password-reset/confirm', { token: opened.token, password: fields.password ?? '' })
+  if (response.ok) {
+    link = null
+    return { status: 'passwordChanged' }
+  }
+  return shared(response) ?? { status: 'linkExpired' }
+}
+
+async function confirmStep({ call, session }: AccountApi, fields: Fields): Promise<AccountAnswer> {
+  // The link's token with the sign-up password: opening the link alone confirms nothing.
+  const opened = accountLink()
+  if (opened?.kind !== 'confirm') return { status: 'linkExpired' }
+  const response = await call('/confirm', { token: opened.token, password: fields.password ?? '' })
+  if (response.ok) {
+    link = null
+    const after = await session()
+    return { status: 'confirmed', ...(after.account !== undefined ? { account: after.account } : {}) }
+  }
+  if (response.status === 401) return { status: 'wrong' }
+  return shared(response) ?? { status: 'linkExpired' }
+}
+
+async function deleteAccountStep({ call }: AccountApi, fields: Fields): Promise<AccountAnswer> {
+  const response = await call('/delete', { password: fields.password ?? '' })
+  if (response.ok) return { status: 'deleted', account: null }
+  return shared(response) ?? { status: 'wrong' }
+}
+
+async function downloadDataStep({ call }: AccountApi): Promise<AccountAnswer> {
+  // Their own data (GDPR articles 15 and 20), as a file.
+  const response = await call('/data')
+  if (!response.ok) return shared(response) ?? { status: 'failed' }
+  saveFile('my-data.json', await response.json())
+  return { status: 'downloaded' }
 }
