@@ -209,60 +209,84 @@ export function valueCss(value: StyleValue, property: string, context: ValueCont
   return single(value)
 }
 
-function singleCss(value: SingleValue, context: ValueContext): string | null {
-  switch (value.kind) {
-    case 'keyword': return value.value
-    case 'length': return length(value)
-    case 'number': return formatNumber(value.value)
-    case 'angle':
-    case 'time': return `${formatNumber(value.value)}${value.unit}`
-    case 'color': return value.hex.toLowerCase()
-    case 'var': return `var(--${value.name})`
-    case 'fluid': return fluidCss(value, context.fluid)
-    case 'font': return value.families.map(family => (GENERIC_FONTS as readonly string[]).includes(family) ? family : `"${family}"`).join(',')
-    case 'shadow': return value.layers.map(layer => [
-      layer.inset ? 'inset' : null, length(layer.x), length(layer.y),
-      layer.blur || layer.spread ? length(layer.blur ?? { kind: 'length', value: 0, unit: 'px' }) : null,
-      layer.spread ? length(layer.spread) : null, colorLike(layer.color)
-    ].filter(Boolean).join(' ')).join(',')
-    case 'image': {
-      const url = 'mediaId' in value ? context.resolveMedia?.(value.mediaId) : value.path
-      // A media library image's address comes from SHADE's own configuration, http on a developer's machine
-      // (`http://localhost:3000/uploads`); a path an editor writes stays a path on the site (decision 0015).
-      return typeof url === 'string' && isSafeImageUrl(url) && ('mediaId' in value || url.startsWith('/')) ? `url("${url}")` : null
-    }
-    case 'gradient': return `${value.repeating ? 'repeating-' : ''}linear-gradient(${formatNumber(value.angle)}deg,${stops(value.stops)})`
-    case 'radial-gradient': {
-      const ending = [value.shape, value.size].filter(Boolean).join(' ')
-      const at = value.position === 'pointer'
-        ? `at var(--${POINTER_PROPERTIES.x},${formatNumber(value.rest?.x ?? 50)}%) var(--${POINTER_PROPERTIES.y},${formatNumber(value.rest?.y ?? 50)}%)`
-        : value.position ? `at ${formatNumber(value.position.x)}% ${formatNumber(value.position.y)}%` : ''
-      const head = [ending, at].filter(Boolean).join(' ')
-      return `${value.repeating ? 'repeating-' : ''}radial-gradient(${head ? `${head},` : ''}${stops(value.stops)})`
-    }
-    case 'calc': return `calc(${length(value.left)} ${value.operator} ${length(value.right)})`
-    case 'tracks': {
-      const tracks = value.tracks.map(track).join(' ')
-      return value.repeat === undefined ? tracks : `repeat(${value.repeat},${tracks})`
-    }
-    case 'placement': {
-      const start = value.start === undefined ? null : String(value.start)
-      const end = value.span !== undefined ? `span ${value.span}` : value.end === undefined ? null : String(value.end)
-      return start && end ? `${start}/${end}` : (start ?? end)!
-    }
-    case 'ratio': return `${formatNumber(value.width)}/${formatNumber(value.height)}`
-    case 'string': return cssString(value.value)
-    // Names are lowercase letters, digits and dashes (`AREA_NAME`), so they stand in a string as they are.
-    case 'areas': return value.rows.map(row => `"${row.map(cell => cell ?? '.').join(' ')}"`).join(' ')
-    case 'area': return value.name
-    case 'filter': return value.functions.map(filterFunction).join(' ')
-    case 'clip': return clipCss(value)
-    case 'state-number': {
-      const unit = value.unit ?? ''
-      const read = `var(--${ISLAND_VALUE_PREFIX}${value.state},${formatNumber(value.rest)})`
-      return `clamp(${formatNumber(value.min)}${unit},${unit ? `${read}*1${unit}` : read},${formatNumber(value.max)}${unit})`
-    }
-  }
+type SingleKind = SingleValue['kind']
+type Of<K extends SingleKind> = Extract<SingleValue, { kind: K }>
+
+const unitCss = (value: Of<'angle'> | Of<'time'>) => `${formatNumber(value.value)}${value.unit}`
+
+const fontCss = (value: Of<'font'>) => value.families.map(family => (GENERIC_FONTS as readonly string[]).includes(family) ? family : `"${family}"`).join(',')
+
+const shadowCss = (value: Of<'shadow'>) => value.layers.map(layer => [
+  layer.inset ? 'inset' : null, length(layer.x), length(layer.y),
+  layer.blur || layer.spread ? length(layer.blur ?? { kind: 'length', value: 0, unit: 'px' }) : null,
+  layer.spread ? length(layer.spread) : null, colorLike(layer.color)
+].filter(Boolean).join(' ')).join(',')
+
+function imageCss(value: Of<'image'>, context: ValueContext): string | null {
+  const url = 'mediaId' in value ? context.resolveMedia?.(value.mediaId) : value.path
+  // A media library image's address comes from SHADE's own configuration, http on a developer's machine
+  // (`http://localhost:3000/uploads`); a path an editor writes stays a path on the site (decision 0015).
+  return typeof url === 'string' && isSafeImageUrl(url) && ('mediaId' in value || url.startsWith('/')) ? `url("${url}")` : null
+}
+
+const gradientCss = (value: Of<'gradient'>) => `${value.repeating ? 'repeating-' : ''}linear-gradient(${formatNumber(value.angle)}deg,${stops(value.stops)})`
+
+function radialGradientCss(value: Of<'radial-gradient'>): string {
+  const ending = [value.shape, value.size].filter(Boolean).join(' ')
+  const at = value.position === 'pointer'
+    ? `at var(--${POINTER_PROPERTIES.x},${formatNumber(value.rest?.x ?? 50)}%) var(--${POINTER_PROPERTIES.y},${formatNumber(value.rest?.y ?? 50)}%)`
+    : value.position ? `at ${formatNumber(value.position.x)}% ${formatNumber(value.position.y)}%` : ''
+  const head = [ending, at].filter(Boolean).join(' ')
+  return `${value.repeating ? 'repeating-' : ''}radial-gradient(${head ? `${head},` : ''}${stops(value.stops)})`
+}
+
+function tracksCss(value: Of<'tracks'>): string {
+  const tracks = value.tracks.map(track).join(' ')
+  return value.repeat === undefined ? tracks : `repeat(${value.repeat},${tracks})`
+}
+
+function placementCss(value: Of<'placement'>): string {
+  const start = value.start === undefined ? null : String(value.start)
+  const end = value.span !== undefined ? `span ${value.span}` : value.end === undefined ? null : String(value.end)
+  return start && end ? `${start}/${end}` : (start ?? end)!
+}
+
+function stateNumberCss(value: Of<'state-number'>): string {
+  const unit = value.unit ?? ''
+  const read = `var(--${ISLAND_VALUE_PREFIX}${value.state},${formatNumber(value.rest)})`
+  return `clamp(${formatNumber(value.min)}${unit},${unit ? `${read}*1${unit}` : read},${formatNumber(value.max)}${unit})`
+}
+
+/** How each kind of single value is written; the context is for the kinds that need the site (fluid sizes, media). */
+const SINGLE_CSS: { [K in SingleKind]: (value: Of<K>, context: ValueContext) => string | null } = {
+  'keyword': value => value.value,
+  'length': value => length(value),
+  'number': value => formatNumber(value.value),
+  'angle': unitCss,
+  'time': unitCss,
+  'color': value => value.hex.toLowerCase(),
+  'var': value => `var(--${value.name})`,
+  'fluid': (value, context) => fluidCss(value, context.fluid),
+  'font': fontCss,
+  'shadow': shadowCss,
+  'image': imageCss,
+  'gradient': gradientCss,
+  'radial-gradient': radialGradientCss,
+  'calc': value => `calc(${length(value.left)} ${value.operator} ${length(value.right)})`,
+  'tracks': tracksCss,
+  'placement': placementCss,
+  'ratio': value => `${formatNumber(value.width)}/${formatNumber(value.height)}`,
+  'string': value => cssString(value.value),
+  // Names are lowercase letters, digits and dashes (`AREA_NAME`), so they stand in a string as they are.
+  'areas': value => value.rows.map(row => `"${row.map(cell => cell ?? '.').join(' ')}"`).join(' '),
+  'area': value => value.name,
+  'filter': value => value.functions.map(filterFunction).join(' '),
+  'clip': clipCss,
+  'state-number': stateNumberCss
+}
+
+function singleCss<K extends SingleKind>(value: Of<K>, context: ValueContext): string | null {
+  return SINGLE_CSS[value.kind](value, context)
 }
 
 /**

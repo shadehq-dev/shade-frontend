@@ -302,6 +302,8 @@ describe('values as CSS', () => {
     expect(css({ kind: 'font', families: ['Segoe UI', 'Inter', '-apple-system', 'system-ui', 'sans-serif'] })).toBe('"Segoe UI","Inter",-apple-system,system-ui,sans-serif')
     expect(css({ kind: 'shadow', layers: [{ x: px(0), y: px(1), color: hex('#000') }, { x: px(0), y: px(4), blur: px(8), spread: px(-2), color: ref('brand'), inset: true }] }))
       .toBe('0px 1px #000,inset 0px 4px 8px -2px var(--brand)')
+    // A spread without a blur writes the blur as zero, so the spread stays in its place.
+    expect(css({ kind: 'shadow', layers: [{ x: px(1), y: px(2), spread: px(3), color: hex('#000') }] })).toBe('1px 2px 0px 3px #000')
     expect(css({ kind: 'image', path: '/images/hero.webp' })).toBe('url("/images/hero.webp")')
     expect(css({ kind: 'image', mediaId: 'abc' })).toBe('url("/uploads/abc.webp")')
     expect(css({ kind: 'gradient', angle: 180, stops: [{ color: hex('#fff'), at: 0 }, { color: ref('brand'), at: 100 }] })).toBe('linear-gradient(180deg,#fff 0%,var(--brand) 100%)')
@@ -323,6 +325,8 @@ describe('values as CSS', () => {
     expect(css({ kind: 'placement', start: 1, end: -1 })).toBe('1/-1')
     expect(css({ kind: 'placement', span: 2 })).toBe('span 2')
     expect(css({ kind: 'placement', start: 2, span: 3 })).toBe('2/span 3')
+    expect(css({ kind: 'placement', start: 3 })).toBe('3')
+    expect(css({ kind: 'placement', end: -1 })).toBe('-1')
     expect(css({ kind: 'ratio', width: 16, height: 9 })).toBe('16/9')
     expect(css({ kind: 'list', items: [px(4), { kind: 'length', value: -50, unit: '%' }] }, 'translate')).toBe('4px -50%')
     expect(css({ kind: 'list', items: [keyword('opacity'), keyword('translate')] }, 'transition-property')).toBe('opacity,translate')
