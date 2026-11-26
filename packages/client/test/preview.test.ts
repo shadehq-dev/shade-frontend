@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ShadeApiError } from '@shadestack/core/sdk'
 import type { PublishedPage } from '@shadestack/render'
-import { isPreviewPath, previewHeaders, previewPolicyFromEnv, readContentPreview, readPreview } from '../src/preview.ts'
+import type { PublishedEntry } from '@shadestack/core/schema'
+import { isPreviewPath, previewHeaders, previewPolicyFromEnv, previewTheme, readContentPreview, readPreview } from '../src/preview.ts'
 
 const page = { id: 'p1', title: 'About' } as unknown as PublishedPage
 
@@ -52,6 +53,26 @@ describe('a frontend\'s preview route (decision 0017)', () => {
       throw new ShadeApiError(503, 'maintenance', 'UNAVAILABLE')
     })
     await expect(readContentPreview({ contentPreview: away }, 'signed')).rejects.toThrow('maintenance')
+  })
+
+  describe('the theme a core preview shows', () => {
+    const colours = { primary: '#112233', primaryContrast: '#ffffff', secondary: '#223344', accent: '#334455', background: '#ffffff', surface: '#f5f5f5', text: '#111111', muted: '#666666', border: '#dddddd' }
+    const tokens = { colors: colours, fonts: { heading: 'Inter, sans-serif', body: 'Inter, sans-serif', mono: 'monospace' }, typeScale: { base: 16, ratio: 1.25 }, spacingUnit: 4, radius: 8, containerWidth: 1120, webFonts: [{ family: 'Inter', mediaId: 'm1', weight: 'variable', style: 'normal' }, { family: 'Gone', mediaId: 'm2', weight: 'normal', style: 'normal' }] }
+    const themeEntry = { id: '1', collection: 'website-theme', data: { tokens }, media: { m1: { id: 'm1', url: 'https://admin.example/uploads/inter.woff2', mime: 'font/woff2' } }, links: {}, publishedAt: '', updatedAt: '' } as unknown as PublishedEntry
+    const pageEntry = { id: 'p1', collection: 'website-pages', data: {}, media: {}, links: {}, publishedAt: '', updatedAt: '' } as PublishedEntry
+
+    it('is the theme version among a release\'s entries, with the faces of the fonts whose files it carries', () => {
+      const set = { kind: 'set' as const, locale: null, name: 'Sale look', entries: [pageEntry, themeEntry], removed: [] }
+      expect(previewTheme(set)).toEqual({ theme: tokens, fontFaces: [{ family: 'Inter', url: 'https://admin.example/uploads/inter.woff2', weight: 'variable', style: 'normal' }] })
+      expect(previewTheme({ kind: 'entry', locale: null, entry: themeEntry })).toMatchObject({ theme: tokens })
+    })
+
+    it('is nothing for a preview without the theme, or one whose tokens are not a theme: the published theme stands', () => {
+      expect(previewTheme({ kind: 'set', locale: null, name: 'Pages', entries: [pageEntry], removed: [] })).toBeUndefined()
+      expect(previewTheme({ kind: 'entry', locale: null, entry: pageEntry })).toBeUndefined()
+      expect(previewTheme({ kind: 'entry', locale: null, entry: { ...themeEntry, data: { tokens: 'dark' } } })).toBeUndefined()
+      expect(previewTheme({ kind: 'entry', locale: null, entry: { ...themeEntry, data: { tokens: { colors: {} } } } })).toBeUndefined()
+    })
   })
 
   it('keeps the draft out of caches and search engines, and its address (with the token) from other sites', () => {

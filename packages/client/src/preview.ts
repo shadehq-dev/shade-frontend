@@ -1,6 +1,6 @@
 import { ShadeApiError } from '@shadestack/core/sdk'
 import type { ContentPreview } from '@shadestack/core/schema'
-import type { PublishedPage } from '@shadestack/render'
+import type { FontFace, PublishedPage, PublishedTheme, ThemeInput } from '@shadestack/render'
 import { policyDirectives, policyText } from './policy.ts'
 import type { SiteReads } from './pages.ts'
 
@@ -55,6 +55,40 @@ export async function readContentPreview(client: { contentPreview: (token: strin
     if (error instanceof ShadeApiError && (error.status === 401 || error.status === 404)) return { status: error.status, message: PREVIEW_MESSAGES.expired }
     throw error
   }
+}
+
+/** The website plugin's theme: a singleton collection, one json field `tokens`. */
+const THEME_COLLECTION = 'website-theme'
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+const THEME_COLOURS = ['primary', 'primaryContrast', 'secondary', 'accent', 'background', 'surface', 'text', 'muted', 'border'] as const
+
+/** The tokens the website plugin stored, as far as `themeToCss` reads them (the plugin checked every value when it was saved). */
+function isThemeInput(value: unknown): value is ThemeInput {
+  if (!isRecord(value) || !isRecord(value.colors) || !isRecord(value.fonts) || !isRecord(value.typeScale)) return false
+  const { colors, fonts } = value
+  return THEME_COLOURS.every(key => typeof colors[key] === 'string')
+    && ['heading', 'body', 'mono'].every(key => typeof fonts[key] === 'string')
+    && typeof value.typeScale.base === 'number' && typeof value.typeScale.ratio === 'number'
+    && ['spacingUnit', 'radius', 'containerWidth'].every(key => typeof value[key] === 'number')
+}
+
+/**
+ * The theme a core preview shows (a release holding the website plugin's `website-theme` entry, or that entry's own
+ * draft): its tokens and the faces of its web fonts whose WOFF2 files the entry carries. Undefined when the preview has
+ * no theme, so the published one stands.
+ */
+export function previewTheme(preview: ContentPreview): PublishedTheme | undefined {
+  const entry = (preview.kind === 'set' ? preview.entries : [preview.entry]).find(candidate => candidate.collection === THEME_COLLECTION)
+  const tokens = entry?.data.tokens
+  if (!entry || !isThemeInput(tokens)) return undefined
+  const fontFaces: FontFace[] = []
+  for (const font of Array.isArray(tokens.webFonts) ? tokens.webFonts : []) {
+    if (!isRecord(font) || typeof font.family !== 'string' || typeof font.mediaId !== 'string') continue
+    const file = entry.media[font.mediaId]
+    if (file?.mime !== 'font/woff2') continue
+    fontFaces.push({ family: font.family, url: file.url, weight: font.weight === 'normal' || font.weight === 'bold' ? font.weight : 'variable', style: font.style === 'italic' ? 'italic' : 'normal' })
+  }
+  return { theme: tokens, fontFaces }
 }
 
 /**
