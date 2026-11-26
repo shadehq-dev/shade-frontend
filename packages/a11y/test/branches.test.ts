@@ -1,7 +1,11 @@
 import { themeStyleSheet } from '@shadestack/styles'
 import { hex, ref } from '@shadestack/styles/testing'
 import { describe, expect, it } from 'vitest'
+import { SCHEMA_VERSION, type TreeNode, type Translated, type Value } from '@shadestack/tree'
 import { exclusive, repeated } from '../src/branches.ts'
+import { MAX_RENDERED_DEPTH } from '../src/model.ts'
+import { renderPage } from '../src/render.ts'
+import { Reporter } from '../src/report.ts'
 import { checkPage, each, el, entry, iff, inMain, issuesOf, lit, prop, rulesOf, slot, txt, use } from './testing/helpers.ts'
 
 /*
@@ -137,5 +141,39 @@ describe('properties an instance leaves unset', () => {
     expect(rulesOf(checkPage({ page: inMain(use('button'), use('figure'), use('icon-link'), use('heading'), use('card')), components: withDefaults }))).toEqual([])
     // A binding the checker can't know (the entry's field) is still taken to show something.
     expect(rulesOf(checkPage({ page: inMain(use('button', { props: { label: entry('cta') } })), components }))).toEqual([])
+  })
+})
+
+describe('the expansion\'s edges', () => {
+  const expand = (nodes: TreeNode[]) => {
+    const reporter = new Reporter()
+    return { page: renderPage({ parts: [{ id: 'page-1', tree: { version: SCHEMA_VERSION, nodes } }], component: () => undefined }, reporter), report: reporter.report(10) }
+  }
+  const nested = (levels: number): TreeNode[] => {
+    let nodes: TreeNode[] = [txt('Deep')]
+    for (let level = 0; level < levels; level++) nodes = [el('div', {}, nodes)]
+    return nodes
+  }
+
+  it('reads a binding that is itself a literal as that value', () => {
+    const literal: Value<Translated> = { kind: 'binding', expression: { type: 'literal', value: 'Hello' } }
+    const { page } = expand([txt(literal)])
+    expect(page!.texts.map(text => text.value)).toEqual([{ known: true, value: 'Hello' }])
+  })
+
+  it('refuses a page nested more than the rendered depth, and keeps one at the limit', () => {
+    const limit = expand(nested(MAX_RENDERED_DEPTH))
+    expect(limit.page?.elements).toHaveLength(MAX_RENDERED_DEPTH)
+    expect(limit.report).toEqual({ errors: [], warnings: [] })
+    const over = expand(nested(MAX_RENDERED_DEPTH + 1))
+    expect(over.page).toBeNull()
+    expect(over.report.errors).toMatchObject([{ rule: 'too-large', message: expect.stringContaining(`${MAX_RENDERED_DEPTH} levels deep`) }])
+  })
+
+  it('renders a widget whose slots are given no content as an empty wrapper', () => {
+    const widget: TreeNode = { id: 'details', type: 'component', component: 'shade:disclosure' }
+    const { page, report } = expand([widget])
+    expect(report).toEqual({ errors: [], warnings: [] })
+    expect(page!.elements).toMatchObject([{ tag: 'div', synthetic: 'widget', children: [] }])
   })
 })
