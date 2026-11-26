@@ -2,7 +2,7 @@ import { CLASS_ID, isReserved, RESERVED_CLASS_PREFIXES } from '@shadestack/style
 import { isDomPropertyName, LINK_SCHEMES, MAX_EMBED, MEDIA_SCHEMES, placeInside, placementProblem, TOP, urlProblem, WEB_SCHEMES, type Place, type TreeNode } from '@shadestack/tree'
 import { HTML_VOID_ELEMENTS } from './names.ts'
 import type { AttributeValues, ResolvedElement, ResolvedNode } from './resolved.ts'
-import { tokenize } from './tokenize.ts'
+import { tokenize, type Token } from './tokenize.ts'
 
 /*
  * The embed sanitiser (editor plan rule 1, decision 0017): a raw HTML embed's string becomes plain resolved elements,
@@ -181,6 +181,123 @@ interface Open {
   implied?: boolean
 }
 
+type StartToken = Extract<Token, { type: 'start' }>
+type Placed = NonNullable<ReturnType<typeof placeAt>>
+
+/** What a sanitising run holds while it reads tokens. */
+interface Embed {
+  removed: string[]
+  root: ResolvedElement
+  open: Open[]
+  /** The elements and texts kept so far, against `MAX_EMBED_NODES`. */
+  count: number
+  /** Inside a tag removed with its content: the tag and how many of it are open. */
+  dropping: { tag: string, depth: number } | null
+}
+
+const top = (embed: Embed) => embed.open.at(-1)!
+const depth = (embed: Embed) => embed.open.filter(entry => entry.element).length - 1
+
+/** The element what comes next goes in (an unwrapped tag's content goes to the element around it). */
+function target(embed: Embed): ResolvedElement {
+  for (let index = embed.open.length - 1; index >= 0; index--) if (embed.open[index]!.element) return embed.open[index]!.element!
+  return embed.root
+}
+
+/** A token inside a tag removed with its content: counts that tag opening and closing, until its own end tag. */
+function followDropped(embed: Embed, dropping: { tag: string, depth: number }, token: Token): void {
+  if (token.type === 'start' && token.name === dropping.tag && !VOID.has(token.name)) dropping.depth++
+  if (token.type === 'end' && token.name === dropping.tag && --dropping.depth === 0) embed.dropping = null
+}
+
+/** Keeps a text; true when the limit of nodes is reached and reading stops. */
+function addText(embed: Embed, text: string): boolean {
+  const content = top(embed).place.content
+  if (content === 'none' || content === 'text' || typeof content === 'object') {
+    // Between a list's items or a table's rows: whitespace is nothing there, and other text can't stand there.
+    if (text.trim()) embed.removed.push('text where it can\'t stand')
+    return false
+  }
+  if (++embed.count > MAX_EMBED_NODES) return true
+  const parent = target(embed)
+  const last = parent.children.at(-1)
+  if (last?.kind === 'text') last.text += text
+  else parent.children.push({ kind: 'text', text })
+  return false
+}
+
+/** A tag that stays out as an element: its content goes where it is (void tags have none). */
+function unwrap(embed: Embed, tag: string): void {
+  if (!VOID.has(tag)) embed.open.push({ tag, element: null, place: top(embed).place })
+}
+
+/**
+ * Where `node` may stand, as a browser places it: where it is, or in the row group and row a browser adds, or after
+ * closing what a browser closes for it (an open `p`, `li` or cell, a row group the sanitiser added, an unwrapped
+ * tag). Nowhere: null.
+ */
+function findPlace(open: readonly Open[], tag: string, node: TreeNode): Placed | null {
+  for (let index = open.length - 1; index >= 0; index--) {
+    const found = placeAt(open[index]!.place, tag, node, index)
+    if (found) return found
+    const entry = open[index]!
+    if (index === 0 || !(entry.implied || !entry.element || CLOSED_BY_BLOCKS.has(entry.tag))) break
+  }
+  return null
+}
+
+/** Opens the element at its place, with the wrappers a browser adds; true when the limit of nodes is reached. */
+function openElement(embed: Embed, tag: string, attributes: AttributeValues, node: TreeNode, placed: Placed): boolean {
+  embed.open.length = placed.index + 1
+  for (const wrapper of placed.wrappers) {
+    if (++embed.count > MAX_EMBED_NODES) return true
+    const element: ResolvedElement = { kind: 'element', tag: wrapper, attributes: {}, children: [] }
+    const at = top(embed)
+    target(embed).children.push(element)
+    embed.open.push({ tag: wrapper, element, place: placeInside(at.place, asNode(wrapper, {}), 'children'), implied: true })
+  }
+  if (++embed.count > MAX_EMBED_NODES) return true
+  const element: ResolvedElement = { kind: 'element', tag, attributes, children: [] }
+  const at = top(embed)
+  target(embed).children.push(element)
+  if (!VOID.has(tag)) embed.open.push({ tag, element, place: placeInside(at.place, node, 'children') })
+  return false
+}
+
+/** A start tag: removed with its content, unwrapped, or kept as an element; true when the limit of nodes is reached. */
+function startTag(embed: Embed, token: StartToken): boolean {
+  if (DROP_WITH_CONTENT.has(token.name)) {
+    embed.removed.push(token.name)
+    if (!VOID.has(token.name)) embed.dropping = { tag: token.name, depth: 1 }
+    return false
+  }
+  for (const [name] of token.attributes) if (/^on/i.test(name) && !Object.hasOwn(TAGS, token.name)) embed.removed.push(name)
+  if (!Object.hasOwn(TAGS, token.name) || depth(embed) >= MAX_EMBED_DEPTH) {
+    if (!['html', 'body', 'font', 'center'].includes(token.name)) embed.removed.push(`<${token.name}>`)
+    unwrap(embed, token.name)
+    return false
+  }
+  const attributes = attributesOf(token.name, token.attributes, embed.removed)
+  const node = asNode(token.name, attributes)
+  const placed = findPlace(embed.open, token.name, node)
+  if (!placed) {
+    embed.removed.push(`<${token.name}> where it can't stand`)
+    unwrap(embed, token.name)
+    return false
+  }
+  return openElement(embed, token.name, attributes, node, placed)
+}
+
+/** An end tag closes the nearest open element of its name and everything opened inside it; one that closes nothing is left out. */
+function closeElement(open: Open[], name: string): void {
+  for (let index = open.length - 1; index > 0; index--) {
+    if (open[index]!.tag === name) {
+      open.length = index
+      return
+    }
+  }
+}
+
 /**
  * Sanitises an embed's HTML into elements and texts (see the top of this file). Never throws for any input: what it
  * can't keep, it removes and lists in `removed`.
@@ -191,92 +308,23 @@ export function sanitizeEmbed(html: string, options: SanitizeOptions = {}): Sani
   const input = html.length > MAX_EMBED ? html.slice(0, MAX_EMBED) : html
   if (input.length < html.length) removed.push('the text past 20,000 characters')
   const root: ResolvedElement = { kind: 'element', tag: '#root', attributes: {}, children: [] }
-  const open: Open[] = [{ tag: '#root', element: root, place: options.place ?? TOP }]
-  let count = 0
-  /** Inside a tag removed with its content: the tag and how many of it are open. */
-  let dropping: { tag: string, depth: number } | null = null
-  /** The element what comes next goes in (an unwrapped tag's content goes to the element around it). */
-  const target = (): ResolvedElement => {
-    for (let index = open.length - 1; index >= 0; index--) if (open[index]!.element) return open[index]!.element!
-    return root
-  }
-  const depth = () => open.filter(entry => entry.element).length - 1
-  const top = () => open.at(-1)!
+  const embed: Embed = { removed, root, open: [{ tag: '#root', element: root, place: options.place ?? TOP }], count: 0, dropping: null }
 
   for (const token of tokenize(input)) {
-    if (dropping) {
-      if (token.type === 'start' && token.name === dropping.tag && !VOID.has(token.name)) dropping.depth++
-      if (token.type === 'end' && token.name === dropping.tag && --dropping.depth === 0) dropping = null
+    if (embed.dropping) {
+      followDropped(embed, embed.dropping, token)
       continue
     }
     if (token.type === 'text') {
-      if (!token.text) continue
-      const content = top().place.content
-      if (content === 'none' || content === 'text' || typeof content === 'object') {
-        // Between a list's items or a table's rows: whitespace is nothing there, and other text can't stand there.
-        if (token.text.trim()) removed.push('text where it can\'t stand')
-        continue
-      }
-      if (++count > MAX_EMBED_NODES) break
-      const parent = target()
-      const last = parent.children.at(-1)
-      if (last?.kind === 'text') last.text += token.text
-      else parent.children.push({ kind: 'text', text: token.text })
+      if (token.text && addText(embed, token.text)) break
       continue
     }
     if (token.type === 'start') {
-      if (DROP_WITH_CONTENT.has(token.name)) {
-        removed.push(token.name)
-        if (!VOID.has(token.name)) dropping = { tag: token.name, depth: 1 }
-        continue
-      }
-      for (const [name] of token.attributes) if (/^on/i.test(name) && !Object.hasOwn(TAGS, token.name)) removed.push(name)
-      if (!Object.hasOwn(TAGS, token.name) || depth() >= MAX_EMBED_DEPTH) {
-        if (!['html', 'body', 'font', 'center'].includes(token.name)) removed.push(`<${token.name}>`)
-        if (!VOID.has(token.name)) open.push({ tag: token.name, element: null, place: top().place })
-        continue
-      }
-      const attributes = attributesOf(token.name, token.attributes, removed)
-      const node = asNode(token.name, attributes)
-      // Where it may stand, as a browser places it: where it is, or in the row group and row a browser adds, or after
-      // closing what a browser closes for it (an open `p`, `li` or cell, a row group the sanitiser added, an
-      // unwrapped tag). Nowhere: it is unwrapped, its content kept where it is.
-      let found: { index: number, wrappers: string[] } | null = null
-      for (let index = open.length - 1; index >= 0; index--) {
-        found = placeAt(open[index]!.place, token.name, node, index)
-        if (found) break
-        const entry = open[index]!
-        if (index === 0 || !(entry.implied || !entry.element || CLOSED_BY_BLOCKS.has(entry.tag))) break
-      }
-      if (!found) {
-        removed.push(`<${token.name}> where it can't stand`)
-        if (!VOID.has(token.name)) open.push({ tag: token.name, element: null, place: top().place })
-        continue
-      }
-      open.length = found.index + 1
-      for (const wrapper of found.wrappers) {
-        if (++count > MAX_EMBED_NODES) break
-        const element: ResolvedElement = { kind: 'element', tag: wrapper, attributes: {}, children: [] }
-        const at = top()
-        target().children.push(element)
-        open.push({ tag: wrapper, element, place: placeInside(at.place, asNode(wrapper, {}), 'children'), implied: true })
-      }
-      if (++count > MAX_EMBED_NODES) break
-      const element: ResolvedElement = { kind: 'element', tag: token.name, attributes, children: [] }
-      const at = top()
-      target().children.push(element)
-      if (!VOID.has(token.name)) open.push({ tag: token.name, element, place: placeInside(at.place, node, 'children') })
+      if (startTag(embed, token)) break
       continue
     }
-    // An end tag closes the nearest open element of its name and everything opened inside it; one that closes nothing
-    // is left out.
-    for (let index = open.length - 1; index > 0; index--) {
-      if (open[index]!.tag === token.name) {
-        open.length = index
-        break
-      }
-    }
+    closeElement(embed.open, token.name)
   }
-  if (count > MAX_EMBED_NODES) removed.push(`everything past ${MAX_EMBED_NODES} elements and texts`)
+  if (embed.count > MAX_EMBED_NODES) removed.push(`everything past ${MAX_EMBED_NODES} elements and texts`)
   return { nodes: root.children, removed: [...new Set(removed)] }
 }
