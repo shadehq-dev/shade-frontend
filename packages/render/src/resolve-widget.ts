@@ -91,11 +91,18 @@ function resolveDialog(call: WidgetCall): TemplateNode[] {
   return [dialogMarkup(r.nextId(), nodeMarks, label('label'), label('title'), closeLabel, level, slot('content'))]
 }
 
+/** A condition or a repeat that holds nothing: its parts were refused (and reported) where they stand. */
+function holdsNothing(node: TemplateNode): boolean {
+  if (node.kind === 'if') return [...node.then, ...node.else].every(holdsNothing)
+  if (node.kind === 'each') return [...node.children, ...node.empty].every(holdsNothing)
+  return false
+}
+
 /** What a tabs or a menu gathers from its slot: its own parts, with a report of anything else it was given. */
 function ownParts(call: WidgetCall, slotName: 'tabs' | 'items', want: WidgetPart['widget']): WidgetPart[] {
   const parts: WidgetPart[] = []
   const rest = call.slot(slotName, { collect: parts })
-  if (rest.length) refuse(call, `${call.name} holds only its ${slotName}`)
+  if (!rest.every(holdsNothing)) refuse(call, `${call.name} holds only its ${slotName}`)
   return parts.filter(part => part.widget === want)
 }
 
