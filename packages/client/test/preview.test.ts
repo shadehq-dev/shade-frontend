@@ -6,7 +6,7 @@ import { isPreviewPath, previewHeaders, previewPolicyFromEnv, previewTheme, read
 
 const page = { id: 'p1', title: 'About' } as unknown as PublishedPage
 
-describe('a frontend\'s preview route (decision 0017)', () => {
+describe('a frontend\'s preview route (decision 0016)', () => {
   it('reads the draft for a token, as SHADE\'s own site does', async () => {
     const preview = vi.fn(async () => page)
     expect(await readPreview({ preview }, 'signed')).toEqual({ page })

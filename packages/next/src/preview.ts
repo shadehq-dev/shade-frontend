@@ -2,7 +2,7 @@ import { PREVIEW_MESSAGES, previewHeaders, previewPolicyFromEnv } from '@shadest
 import { readRebuildRequest } from '@shadestack/client/rebuild'
 
 /*
- * The preview route and the revalidate route of a Next.js site (decision 0017), with the contract SHADE's own site
+ * The preview route and the revalidate route of a Next.js site (decision 0016), with the contract SHADE's own site
  * keeps: `@shadestack/client/preview` and `@shadestack/client/rebuild`. Next's own modules are loaded only when a
  * request needs them, so the package stays importable wherever `ShadeTree` is, by their files' names (Next has no
  * `exports` map), so plain Node loads them too.

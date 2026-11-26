@@ -5,7 +5,7 @@ import { previewPageHeaders } from '../src/preview-policy.ts'
 const sha = (text: string) => `'sha256-${createHash('sha256').update(text).digest('base64')}'`
 const ENV = { SHADE_API_URL: 'https://admin.example' }
 
-describe('the preview page\'s headers in Nuxt (decision 0017)', () => {
+describe('the preview page\'s headers in Nuxt (decision 0016)', () => {
   it('hashes only what Nuxt and the app\'s head wrote, never the page\'s body, and lets only the admin frame it', () => {
     const headers = previewPageHeaders({
       head: ['<style>:root{--a:1}</style><script>mode()</script><script type="application/ld+json">{}</script>'],

@@ -36,6 +36,6 @@ coverage
 .claude/launch.json
 .claude/worktrees/
 
-# No lockfile until @shadestack/core is on npm: the SHADE workspace's lockfile installs the kit (decision 0020 point 5).
+# No lockfile until @shadestack/core is on npm: the SHADE workspace's lockfile installs the kit (decision 0016 point 12).
 # pnpm still writes its own version into one when a script runs here.
 pnpm-lock.yaml

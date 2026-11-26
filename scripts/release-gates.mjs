@@ -1,4 +1,4 @@
-// The release gates of the frontend kit (decision 0019 point 9 and decision 0020 point 5): the checks that must pass
+// The release gates of the frontend kit (decision 0018 point 9 and decision 0016 point 12): the checks that must pass
 // before the kit is released, as one command.
 //
 //   pnpm release:gates [--out <folder>] [--only <gate,…>] [--skip <gate,…>] [--list]

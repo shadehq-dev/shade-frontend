@@ -17,7 +17,7 @@ const handle = (id: string | null, answer: Response, dev = false) => {
   return { resolve, answer: shadePreviewHandle(ENV, dev)({ event: { route: { id } }, resolve }) }
 }
 
-describe('the preview\'s handle in SvelteKit (decision 0017)', () => {
+describe('the preview\'s handle in SvelteKit (decision 0016)', () => {
   it('gives the preview SvelteKit\'s own script sources and the head\'s hashes, never the body\'s, framed only by the admin', async () => {
     const { answer } = handle('/preview', page('<p>Draft</p><script>evil()</script>'))
     const response = await answer

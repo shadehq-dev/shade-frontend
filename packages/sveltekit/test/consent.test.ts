@@ -5,7 +5,7 @@ import { CONSENT_FIXTURE_BANNER, CONSENT_FIXTURE_CATEGORIES, CONSENT_FIXTURE_WOR
 import ConsentBanner from '../src/ConsentBanner.svelte'
 import ConsentSettingsLink from '../src/ConsentSettingsLink.svelte'
 
-describe('the consent banner for SvelteKit: the conformance fixture (decision 0018 point 6)', () => {
+describe('the consent banner for SvelteKit: the conformance fixture (decision 0017 point 6)', () => {
   it('renders the banner and the settings link as every framework does', () => {
     expect(normalizeHtml(render(ConsentBanner, { props: { categories: CONSENT_FIXTURE_CATEGORIES, words: CONSENT_FIXTURE_WORDS, ...CONSENT_FIXTURE_OPTIONS } }).body)).toBe(normalizeHtml(CONSENT_FIXTURE_BANNER))
     expect(normalizeHtml(render(ConsentSettingsLink, { props: { words: CONSENT_FIXTURE_WORDS } }).body)).toBe(normalizeHtml(CONSENT_FIXTURE_SETTINGS_LINK))

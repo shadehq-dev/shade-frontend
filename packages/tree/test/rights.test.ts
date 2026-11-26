@@ -5,7 +5,7 @@ import { editProblems, isFieldLocked, mayAddTo, mayChangeField, mayMoveOrRemove 
 import { bound, el, lit, text, tree } from './testing/helpers.ts'
 
 /*
- * What each editor role may change (editor plan C6, decision 0022): a page of two sections from the library, with a
+ * What each editor role may change (editor plan C6, decision website:0003): a page of two sections from the library, with a
  * heading and a link of its own; one section locked in place, the link's address locked.
  */
 const instance = (id: string, extra: Partial<ComponentNode> = {}): ComponentNode =>

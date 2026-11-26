@@ -2,8 +2,8 @@ import { deferServerIslands as defer, findPage as findPageAt, serverIslandRoute 
 import type { RenderResult } from '@shadestack/render'
 
 /**
- * `@shadestack/next`: SHADE for a Next.js site (decision 0017).
- * - `ShadeTree`: a page of the new website editor, resolved by `@shadestack/render`'s `resolvePage` (decision 0017), with
+ * `@shadestack/next`: SHADE for a Next.js site (decision 0016).
+ * - `ShadeTree`: a page of the new website editor, resolved by `@shadestack/render`'s `resolvePage` (decision 0016), with
  *   its client islands as client components; `shadeMetadata(headData(…))` for `generateMetadata`, `ShadeJsonLd` for
  *   its structured data, `await shadeNoStore(result)` for a page that is the visitor's own.
  * - `shadeFromEnv()` and `findPage()`: the read client and a page for a catch-all route.
@@ -11,7 +11,7 @@ import type { RenderResult } from '@shadestack/render'
  *   the site's own route (`app/shade-island/route.ts`).
  * - The preview route: `shadePreviewProxy` in `proxy.ts`, `readPreview` and `shadePreviewNonce` in `app/preview`;
  *   and `revalidateRoute()` for SHADE's build hook (`app/shade-rebuild/route.ts`).
- * - `ConsentBanner` and `ConsentSettingsLink`: the consent banner (decision 0018 point 6) and the footer's link to it;
+ * - `ConsentBanner` and `ConsentSettingsLink`: the consent banner (decision 0017 point 6) and the footer's link to it;
  *   import `@shadestack/client/consent.css` once.
  * - The read client's own API (`createShadeClient`, `ShadeApiError` and the types of what it answers). The rest of
  *   `@shadestack/client` (`createSiteClient`, `slugOfSegments`, the theme as CSS and the rest) comes from `@shadestack/client`

@@ -1,7 +1,7 @@
 import type { ComponentInterface } from './components.ts'
 
 /*
- * SHADE's accessible widgets' interfaces (decision 0017): components a tree names by a reserved id (`shade:dialog`),
+ * SHADE's accessible widgets' interfaces (decision 0016): components a tree names by a reserved id (`shade:dialog`),
  * so editors choose what something is and never write ARIA. Their markup and behaviour are `@shadestack/render`'s
  * (widgets.ts, dom/widgets.ts); their interfaces are here, so whoever checks trees (the website plugin's component
  * lookup, `validateTree`'s `components`) answers for them without the renderer.
@@ -134,7 +134,7 @@ export const WIDGETS: Readonly<Record<WidgetName, ComponentInterface>> = {
     interactive: false,
     tags: ['pre']
   },
-  // An outside player or map behind the visitor's consent (decision 0018 point 6): `category` is a plugin's consent
+  // An outside player or map behind the visitor's consent (decision 0017 point 6): `category` is a plugin's consent
   // category (`<plugin>.<key>`) whose hosts include `url`'s; until the visitor allows it, a notice with the provider,
   // its privacy statement, "load this one" and "always allow" stands in its place, and the frame is only made then.
   'shade:embed': {

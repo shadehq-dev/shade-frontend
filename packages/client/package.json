@@ -13,7 +13,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "SHADE for any framework: the typed read client (decision 0017); with the website editor's packages, a site's pages, the theme as CSS and the editor's canvas (decision 0021).",
+  "description": "SHADE for any framework: the typed read client (decision 0016); with the website editor's packages, a site's pages, the theme as CSS and the editor's canvas (decision website:0002).",
   "exports": {
     ".": "./src/index.ts",
     "./canvas": "./src/canvas.ts",

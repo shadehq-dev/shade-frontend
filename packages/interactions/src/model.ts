@@ -22,7 +22,7 @@ import type { Direction, Easing, PointerLeave, ReducedMotion } from './page-form
 /** What starts an interaction. A trigger's `node` is in the interaction's tree. */
 export type Trigger
   = | { on: 'load' }
-    /** Played only by an island's `playInteraction` (decision 0014). */
+    /** Played only by an island's `playInteraction` (decision 0015). */
     | { on: 'action' }
     /** Plays while the pointer is over the node or focus is inside it; leaving plays it back. */
     | { on: 'hover', node: string }

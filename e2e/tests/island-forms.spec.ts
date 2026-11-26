@@ -8,7 +8,7 @@ import { bound, el, ex, lit, text, tree } from '../../packages/render/src/test-h
 import type { EventHandler, TreeNode } from '../../packages/tree/src/index.ts'
 
 /*
- * The islands' form arms in a real browser (decision 0017): what `createIsland` runs only where there is a DOM. A form
+ * The islands' form arms in a real browser (decision 0016): what `createIsland` runs only where there is a DOM. A form
  * of an island sent by a `callRoute` (its values, the honeypot, how long it was open, the consent text; checked first,
  * sent once at a time, each way the route can answer), a form submitted by `submitForm`, and the account steps that read
  * a form's fields (`signIn`, `signUp`, `forgotPassword`, `resetPassword`, `confirm`, `signOut`). The pages are served
@@ -145,7 +145,7 @@ const states = {
 const then = { action: 'setState', state: 'done', value: ex('state.done + 1') }
 const status = bound('\'Status: \' + state.how')
 
-test.describe('a form of an island sent by a route call, in the browser (decision 0017)', () => {
+test.describe('a form of an island sent by a route call, in the browser (decision 0016)', () => {
   test.use({ storageState: { cookies: [], origins: [] } })
 
   // The submit is the form's own: the browser checks it first, so an invalid form never reaches the island.
@@ -369,7 +369,7 @@ function accountPage(): RenderInput {
   )
 }
 
-test.describe('the account steps of an island that read a form, in the browser (decision 0006)', () => {
+test.describe('the account steps of an island that read a form, in the browser (decision 0010)', () => {
   test.use({ storageState: { cookies: [], origins: [] } })
 
   const API = '/api/v1/account'

@@ -22,7 +22,7 @@ async function renderHook(): Promise<Hook> {
   return found!
 }
 
-describe('the module\'s preview policy plugin (decision 0017)', () => {
+describe('the module\'s preview policy plugin (decision 0016)', () => {
   afterEach(() => {
     setResponseHeader.mockClear()
     vi.unstubAllEnvs()

@@ -1,7 +1,7 @@
 import type { AccountStatus, AccountStep } from '@shadestack/tree'
 
 /*
- * The account action in the browser (decision 0006): SHADE's own account routes, on a fixed list. The tree never sees
+ * The account action in the browser (decision 0010): SHADE's own account routes, on a fixed list. The tree never sees
  * a password or a token: a step reads its form's fields itself, and an email link's token (`#confirm=`, `#reset=`) is
  * read once, taken off the address bar and used only by its step. The tree learns how a step went and who is signed in.
  */

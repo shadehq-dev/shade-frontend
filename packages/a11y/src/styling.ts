@@ -59,7 +59,7 @@ import { isHidden, literal, textIn, type Language } from './text.ts'
  * An **opacity** below 1 paints the element and what is inside it as one layer that shows at that opacity over what
  * is behind the element (`Fade`), so opacities around one another multiply; text faded out completely isn't checked.
  * A **filter**, backdrop filter or blend mode on the text or around it can't be computed: a warning to check it by
- * hand. A colour the checker can't resolve is a warning (decision 0016): its
+ * hand. A colour the checker can't resolve is a warning (decision 0015): its
  * contrast is checked by hand, and it never passes silently.
  * Large text (24px, or 18.66px bold; WCAG's definition) needs 3:1, other text 4.5:1. A font size the checker can't
  * turn into pixels (a viewport unit) counts as normal text, the stricter case, and a fluid size counts as its smallest.
@@ -83,7 +83,7 @@ import { isHidden, literal, textIn, type Language } from './text.ts'
  * interactive element whose styles change on hover, or that holds something whose styles change on hover (a card link
  * with a title that changes colour), should change visibly on focus too (the editor plan's rule: a designer who styles
  * hover should style focus); while the browser's focus ring stays, WCAG passes, so that is a warning (`focus-style`,
- * decision 0016).
+ * decision 0015).
  * A focus style counts only for what it changes and shows, compared with the same element without focus, in every
  * mode and under every condition: a transparent outline, a colour set to the one it already has, a border without a
  * style, a shadow with no colour, a gradient that shows only the colours already behind (or nothing: see-through), or

@@ -25,7 +25,7 @@ function wrapper(token: string) {
 const root = (...elements: unknown[]) => ({ querySelectorAll: vi.fn(() => elements) }) as unknown as ParentNode
 const answer = (html: string, status = 200, type = 'text/html; charset=utf-8') => vi.fn(async () => new Response(html, { status, headers: { 'content-type': type } }))
 
-describe('loadServerIslands (decision 0017)', () => {
+describe('loadServerIslands (decision 0016)', () => {
   it('asks the site\'s own island route for each placeholder, with the visitor\'s cookie, and puts the answer in it', async () => {
     const one = wrapper('tok-1')
     const two = wrapper('tok-2')

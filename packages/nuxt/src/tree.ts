@@ -4,7 +4,7 @@ import { connectIsland, createIsland, deferredIslands, isIconSvg, isScriptJson, 
 import { defineComponent, h, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useSSRContext, watch, type Component, type PropType, type VNodeChild } from 'vue'
 
 /*
- * A page of the new website editor (decision 0017) in Vue and Nuxt, as render functions: the resolved tree of
+ * A page of the new website editor (decision 0016) in Vue and Nuxt, as render functions: the resolved tree of
  * `resolvePage` (`@shadestack/render`) as Vue elements, its client islands as components holding their state in a ref,
  * hydrated by Vue with the rest of the page. Text goes in as children, which Vue escapes; attributes as they were
  * checked; `innerHTML` only for an icon's SVG that passes `isIconSvg` (the icon set's own). An element whose tag can't
@@ -29,7 +29,7 @@ function vueAttributes(node: ResolvedNode & { kind: 'element' }): Record<string,
 }
 
 /**
- * The frontend's code components (decision 0021), by name: the same names the page gives `resolvePage` as
+ * The frontend's code components (decision website:0002), by name: the same names the page gives `resolvePage` as
  * `codeComponents`. Each is the frontend's own Vue component, given `node` (its properties) as a prop and its slots'
  * content as Vue slots of the same names.
  */
@@ -65,7 +65,7 @@ function renderNode(node: ResolvedNode, key: string | number, code?: CodeCompone
 /**
  * A client island: its state in a ref, its view rendered by Vue, its events caught on its wrapper and run by
  * `@shadestack/render`'s islands' runtime (`@shadestack/render/island`: the runtime alone, never the resolver), its plugin
- * routes called with `callAccountRoute` (decision 0011, a chunk of its own loaded on the first call). New data for the same component (a refresh after a publish)
+ * routes called with `callAccountRoute` (decision 0009, a chunk of its own loaded on the first call). New data for the same component (a refresh after a publish)
  * makes a new island: the old one stops listening, the new one starts.
  */
 export const ShadeClientIsland = defineComponent({
@@ -147,7 +147,7 @@ const ShadeInteractions = defineComponent({
 
 /**
  * The page: `<ShadeTree :result="resolvePage(…)" />`. Link `@shadestack/render/render.css` once. Code components
- * (decision 0021): pass the frontend's components by name as `code`.
+ * (decision website:0002): pass the frontend's components by name as `code`.
  */
 export const ShadeTree = defineComponent({
   name: 'ShadeTree',
@@ -163,7 +163,7 @@ export const ShadeTree = defineComponent({
     if (typeof window === 'undefined' && props.result.personal) noStore()
     // What the render left out and why, for whoever runs the site (on the server, once per issue).
     reportRenderIssues(props.result)
-    // Deferred server islands (decision 0017): filled once mounted, and again for a new result, under the app's base path.
+    // Deferred server islands (decision 0016): filled once mounted, and again for a new result, under the app's base path.
     const base = inject<string>(SHADE_BASE, '')
     const loadIslands = () => {
       if (deferredIslands(props.result.nodes).length) void import('@shadestack/render/server-islands').then(loader => loader.loadServerIslands({ base }))

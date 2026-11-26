@@ -3,7 +3,7 @@ import type { PublishedPageSummary, PublishedSiteData } from '@shadestack/core/s
 import type { PublishedLayout, PublishedPage, PublishedTheme } from '@shadestack/render'
 
 /*
- * A site's pages, which a plugin keeps (decision 0013: the website plugin's read models under
+ * A site's pages, which a plugin keeps (decision 0012: the website plugin's read models under
  * `/api/v1/content/<plugin>/…`), and what a framework's catch-all route needs, once for every framework package
  * (`@shadestack/next`, `@shadestack/nuxt`, `@shadestack/sveltekit`): the site client from the environment and the page
  * at a path. Core's read client knows no plugin; this one reads the plugin that gives the site's pages, in the shapes
@@ -28,7 +28,7 @@ export interface SiteReads {
   /** Draft page for a signed preview token. Throws 401 when the token is invalid or expired. */
   preview(token: string): Promise<PublishedPage>
   /**
-   * The same draft with its stored node tree, for the website editor's canvas (decision 0021): the site's edit route
+   * The same draft with its stored node tree, for the website editor's canvas (decision website:0002): the site's edit route
    * renders `tree` with `@shadestack/render`. Throws 401 when the token is invalid or expired.
    */
   canvas(token: string): Promise<PublishedPage>

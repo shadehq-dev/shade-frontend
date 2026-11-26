@@ -1,9 +1,9 @@
 name: Full
 
-# What a pull request does not run (decision 0020 point 5.6), weekly, by hand, and before a release (release.yml calls
+# What a pull request does not run (decision 0016 point 12.6), weekly, by hand, and before a release (release.yml calls
 # this workflow): the render bundles' browser tests (e2e/, no SHADE instance needed), the starters, built
 # (`pnpm test:starters`), and the framework adapters against their framework's current major and its next one
-# (`pnpm test:frameworks`, decision 0009 point 7); by hand, one adapter with `framework` and `version`. Never on a pull
+# (`pnpm test:frameworks`, decision 0012 point 7); by hand, one adapter with `framework` and `version`. Never on a pull
 # request. Off while the repository is private.
 on:
   schedule:

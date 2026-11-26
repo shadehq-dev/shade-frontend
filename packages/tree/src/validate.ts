@@ -45,7 +45,7 @@ export interface TreeIssue {
   /** The node it concerns; absent for problems of the whole tree. */
   nodeId?: NodeId | undefined
   message: string
-  /** The message's translation key (decision 0004 point 19), for the admin; absent for a message with a value in it. */
+  /** The message's translation key (decision 0003 point 19), for the admin; absent for a message with a value in it. */
   key?: string
 }
 
@@ -56,7 +56,7 @@ export interface VisitorRouteInfo {
 
 export interface ValidateTreeOptions extends TreeRules {
   /**
-   * The site's languages (decision 0005). With them, every text must have the default language's and may only have
+   * The site's languages (decision 0008). With them, every text must have the default language's and may only have
    * these languages'; without them, a text needs at least one language.
    */
   languages?: { default: LanguageCode, others?: readonly LanguageCode[] }
@@ -66,14 +66,14 @@ export interface ValidateTreeOptions extends TreeRules {
    */
   expressions?: ExpressionChecker
   /**
-   * A plugin's visitor route (decision 0011), for `callRoute` actions and `answer` states: undefined when the plugin
+   * A plugin's visitor route (decision 0014), for `callRoute` actions and `answer` states: undefined when the plugin
    * has no such route, otherwise what it declares it answers (`answer`, for bindings into its answer state; none when
    * it declares nothing, and then no state keeps its answer). The API passes the installed plugins' routes with
    * `auth: 'account'` or `'public'`. Without it, every route call is refused (deny by default).
    */
   visitorRoutes?: (plugin: string, method: RouteMethod, route: string) => VisitorRouteInfo | undefined
   /**
-   * A plugin's socket for visitors at `path` (decision 0011 point 21), for `listenSocket` and `sendSocket`: undefined
+   * A plugin's socket for visitors at `path` (decision 0014 point 15), for `listenSocket` and `sendSocket`: undefined
    * when the plugin has none, otherwise the message types the visitor may send on it. Without it, every socket action
    * is refused (deny by default).
    */
@@ -101,7 +101,7 @@ const listPath = (list: ListName) => list.startsWith('slot:') ? `slots.${list.sl
 
 const ID_TOKEN = /^[A-Za-z][\w-]{0,63}$/
 
-/** A refinement's translation key (`params: { key }`, decision 0004 point 19), carried onto its issue. */
+/** A refinement's translation key (`params: { key }`, decision 0003 point 19), carried onto its issue. */
 function keyOf(issue: { code: string, params?: unknown }): { key?: string } {
   const key = issue.code === 'custom' ? (issue.params as { key?: unknown } | undefined)?.key : undefined
   return typeof key === 'string' ? { key } : {}
@@ -935,7 +935,7 @@ export function propertyProblem(property: ComponentProperty, value: JsonValue): 
     case 'class':
       return ClassId.safeParse(value).success ? null : 'takes a style class'
     case 'data':
-      // A registered node type's own value (decision 0014): its JSON shape was checked by the node's schema; the type's
+      // A registered node type's own value (decision 0015): its JSON shape was checked by the node's schema; the type's
       // own schema (core's block registry) checks the rest.
       return null
   }

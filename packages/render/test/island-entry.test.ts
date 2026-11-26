@@ -6,7 +6,7 @@ import { minifySync, transformWithOxc } from 'vite'
 import { describe, expect, it } from 'vitest'
 
 /*
- * What a page's browser bundle carries for SHADE's client islands and widgets (decision 0017). Client islands are
+ * What a page's browser bundle carries for SHADE's client islands and widgets (decision 0016). Client islands are
  * interpreted in the browser, so their runtime ships there; the resolver, the embed sanitiser, the tree's schemas
  * (and zod), the type checker and the compilers must not. This follows every import a browser loads from the
  * islands' entries and the four renderers' island components, and holds them to a budget of what a visitor
@@ -17,7 +17,7 @@ const PACKAGES = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 
 /**
  * The `exports` of the kit's packages, to resolve `@shadestack/<package>/<entry>`; core's as the client installs it
- * (SHADE's `shade/` in the workspace, decision 0020 point 5).
+ * (SHADE's `shade/` in the workspace, decision 0016 point 12).
  */
 function workspaceEntry(specifier: string): string | null {
   const [, name, sub] = /^@shadestack\/([a-z-]+)(\/.+)?$/.exec(specifier) ?? []
@@ -101,7 +101,7 @@ async function downloadSize(files: Map<string, string>): Promise<number> {
   return gzipSync(parts.join('\n'), { level: 9 }).length
 }
 
-describe('the client islands\' browser bundle (decision 0017)', () => {
+describe('the client islands\' browser bundle (decision 0016)', () => {
   const entries = {
     'the islands\' runtime': ['render/src/island-entry.ts'],
     'the DOM runtime and widgets (Astro)': ['render/src/dom/index.ts', 'astro/src/tree/ShadeClientIsland.astro', 'astro/src/tree/ShadeTree.astro'],
@@ -116,7 +116,7 @@ describe('the client islands\' browser bundle (decision 0017)', () => {
     'the route calls\' client': ['client/src/account.ts'],
     'the proof-of-work solver': ['client/src/challenge.ts'],
     'the account action': ['render/src/account.ts'],
-    // Its own chunk, loaded only when an island listens to a socket (decision 0011 point 21.6).
+    // Its own chunk, loaded only when an island listens to a socket (decision 0014 point 15.6).
     'the sockets chunk': ['render/src/socket.ts']
   }
 

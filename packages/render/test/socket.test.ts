@@ -9,7 +9,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('an island listening to a socket (decision 0011 point 21.6)', () => {
+describe('an island listening to a socket (decision 0014 point 15.6)', () => {
   const islandData = () => {
     const result = resolvePage({
       tree: tree({

@@ -1,4 +1,4 @@
-// The mode a visitor chose (`shade:mode-switch`, decision 0017); no imports, for the browser's part (`dom/`).
+// The mode a visitor chose (`shade:mode-switch`, decision 0016); no imports, for the browser's part (`dom/`).
 
 /** The attribute a chosen mode sets on `<html>`: `@shadestack/styles`' `MODE_ATTRIBUTE`. */
 export const MODE_ATTRIBUTE = 'data-shade-mode'

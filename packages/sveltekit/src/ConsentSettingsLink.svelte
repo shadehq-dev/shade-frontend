@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * The footer's link that reopens the consent banner (decision 0018 point 6), hidden until the banner's runtime finds a
+   * The footer's link that reopens the consent banner (decision 0017 point 6), hidden until the banner's runtime finds a
    * banner on the page. While a page has it, the floating *Privacy settings* button stays hidden.
    */
   import type { ConsentWords } from '@shadestack/client/consent'

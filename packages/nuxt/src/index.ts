@@ -2,10 +2,10 @@ import { deferServerIslands as defer, findPage as findPageAt, shadeFromEnv as fr
 import { cacheHeaders, type RenderResult } from '@shadestack/render'
 
 /**
- * `@shadestack/nuxt`: SHADE for a Nuxt site (decision 0017).
+ * `@shadestack/nuxt`: SHADE for a Nuxt site (decision 0016).
  * - `@shadestack/nuxt/module`: registers `<ShadeTree>`, `<ShadeConsentBanner>` and `<ShadeConsentSettingsLink>` (the
- *   consent banner, decision 0018 point 6), the rendering core's and the banner's stylesheets.
- * - `ShadeTree`: a page of the new website editor, resolved by `@shadestack/render`'s `resolvePage` (decision 0017), with
+ *   consent banner, decision 0017 point 6), the rendering core's and the banner's stylesheets.
+ * - `ShadeTree`: a page of the new website editor, resolved by `@shadestack/render`'s `resolvePage` (decision 0016), with
  *   its client islands hydrated by Vue; `useHead(shadeHead(headData(…)))` for its head.
  * - `shadeFromEnv()` and `findPage()` for a catch-all page (`pages/[...slug].vue`), on the server; `shadeNoStore(event,
  *   result)` in the server route for a page that is the visitor's own.

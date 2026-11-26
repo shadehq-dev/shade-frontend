@@ -45,7 +45,7 @@ export interface CompileOptions {
 export interface CompileWarning {
   path: string
   message: string
-  /** The message's translation key (decision 0004 point 19), for the admin; absent for a message with a value in it. */
+  /** The message's translation key (decision 0003 point 19), for the admin; absent for a message with a value in it. */
   key?: string
 }
 

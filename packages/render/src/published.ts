@@ -3,7 +3,7 @@ import type { PlainValue } from '@shadestack/expressions'
 import type { FontFace, ThemeInput } from '@shadestack/styles'
 
 /*
- * The shapes of a site's pages as the content API gives them (decision 0013): the read models of the plugin that keeps
+ * The shapes of a site's pages as the content API gives them (decision 0012): the read models of the plugin that keeps
  * the site (the website plugin, under `/api/v1/content/website/…`), which this package resolves (`resolvePage`). They
  * live here, beside the renderer that reads them, and not in core: core serves a plugin's read models without knowing
  * their shapes, and keeps only the shapes of its own content API (`PublishedMedia`, `PublishedSiteData`,
@@ -74,7 +74,7 @@ export interface PublishedPage {
   alternates: Record<string, string>
   title: string
   seo: PublishedSeo
-  /** The page's node tree as it was saved (decision 0014), which `resolvePage` resolves. An empty tree for a page with none. */
+  /** The page's node tree as it was saved (decision 0015), which `resolvePage` resolves. An empty tree for a page with none. */
   tree: NodeTree
   /**
    * The ids of `tree`'s nodes that have local styles (decision 0015), keyed by the page's `id` as their tree id: give
@@ -99,7 +99,7 @@ export interface PublishedPage {
    */
   components: Record<string, PublishedComponent>
   /**
-   * On the editor's canvas only: `tree` is this component's own (decision 0021, C5), previewed alone with these
+   * On the editor's canvas only: `tree` is this component's own (decision website:0002, C5), previewed alone with these
    * property values (`resolvePage`'s `component`, `treeId: component-<name>`).
    */
   component?: { name: string, props: Record<string, unknown> } | undefined
@@ -119,7 +119,7 @@ export interface PublishedPage {
   media: Record<string, PageMedia>
   /** Path (`/about`) of every page referenced by a `LinkValue` in `tree`, keyed by page id. */
   links: Record<string, string>
-  /** An item page (decision 0013): the item its template was built for, which the tree's bindings read as `entry`. */
+  /** An item page (decision 0012): the item its template was built for, which the tree's bindings read as `entry`. */
   item?: { id: string, collection: string, data: Record<string, unknown>, media: Record<string, PageMedia>, links: Record<string, string> } | undefined
   publishedAt: string
   updatedAt: string

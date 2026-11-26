@@ -1,6 +1,6 @@
 # SHADE's frontend kit
 
-The kit's packages share one version line (decision 0020 point 5 in `shadehq-dev/shade`); each release here says which
+The kit's packages share one version line (decision 0016 point 12 in `shadehq-dev/shade`); each release here says which
 SHADE versions it works with. The adapters (`next`, `nuxt`, `sveltekit`) keep changelogs of their own in their folders.
 
 ## 0.1.0

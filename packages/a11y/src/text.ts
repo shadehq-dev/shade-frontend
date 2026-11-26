@@ -2,7 +2,7 @@ import { exclusive, MAYBE, NO, presence, YES, type Presence } from './branches.t
 import type { Known, RenderedElement, RenderedNode, RenderedPage } from './render.ts'
 
 /*
- * Texts per language (decision 0005) and accessible names. A language's page shows a text in that language, or the
+ * Texts per language (decision 0008) and accessible names. A language's page shows a text in that language, or the
  * default language's when it has none. A bound text the checker can't resolve is taken to show something: the
  * checker can't know what an entry holds, and the renderer escapes it whatever it is.
  */

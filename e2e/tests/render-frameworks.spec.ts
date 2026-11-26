@@ -8,7 +8,7 @@ import { bound, el, ex, lit, text, tree } from '../../packages/render/src/test-h
 import { compileStyles, emptyStyleSheet } from '../../packages/styles/src/index.ts'
 
 /*
- * The four renderers' client islands in a real browser (decision 0017): each framework renders the page on its
+ * The four renderers' client islands in a real browser (decision 0016): each framework renders the page on its
  * server and hydrates it in the browser as it would on a site (React for Next, Vue for Nuxt, Svelte for SvelteKit,
  * and the DOM runtime Astro's islands use), then the same clicks and typing go through each one. They must hydrate
  * without a mismatch, run the islands' actions the same way, keep what the island's state doesn't hold (a disclosure
@@ -110,7 +110,7 @@ async function open(page: Page, framework: Framework | 'dom'): Promise<string[]>
 for (const framework of ['react', 'vue', 'svelte', 'dom'] as const) {
   const name = { react: 'React (Next)', vue: 'Vue (Nuxt)', svelte: 'Svelte (SvelteKit)', dom: 'the DOM runtime (Astro)' }[framework]
 
-  test.describe(`a client island hydrated by ${name} (decision 0017)`, () => {
+  test.describe(`a client island hydrated by ${name} (decision 0016)`, () => {
     // Bundling the framework's pages (esbuild, and Svelte's compiler) takes seconds, and up to half a minute beside
     // other suites: done once before the tests, under a time of its own, rather than in the first test's 30 seconds.
     test.beforeAll(async () => {

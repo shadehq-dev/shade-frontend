@@ -3,7 +3,7 @@ import type { DeclaredCookie } from './cookies.ts'
 import type { ConsentCategoryVersion } from './store.ts'
 
 /*
- * The consent banner's markup (decision 0018 point 6), written once for every framework: the Astro, React, Vue and
+ * The consent banner's markup (decision 0017 point 6), written once for every framework: the Astro, React, Vue and
  * Svelte wrappers put this HTML in the page as it is, and the conformance fixture (`conformance.ts`) holds each of
  * them to it. Plain strings, no DOM: rendered on the server. What it says comes from the plugins' categories, escaped.
  * - The three buttons look the same: *Only necessary* is as easy to see and reach as *Allow all*.

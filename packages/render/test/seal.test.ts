@@ -23,7 +23,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe('sealServerIslands and openServerIsland (decision 0017)', () => {
+describe('sealServerIslands and openServerIsland (decision 0016)', () => {
   it('seals each deferred island\'s payload into its placeholder, readable by nobody, and opens it with the secret', async () => {
     const result = deferred(members())
     const sealed = await sealServerIslands(result, SECRET)

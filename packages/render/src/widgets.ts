@@ -1,7 +1,7 @@
 import type { AttributeValues, TemplateNode } from './resolved.ts'
 
 /*
- * SHADE's accessible widgets (decision 0017, editor plan "What the web packages own"): components a tree names by a
+ * SHADE's accessible widgets (decision 0016, editor plan "What the web packages own"): components a tree names by a
  * reserved id (`shade:dialog`), so editors choose what something is (a dialog, tabs, a menu) and never write ARIA.
  * The rendering core writes their markup with the roles, states and relations ARIA's patterns ask for; behaviour that
  * needs script (opening a dialog, moving between tabs, a menu's keys) is one framework-free set of custom elements
@@ -75,7 +75,7 @@ export function embedOrigin(url: string, hosts: readonly string[]): string | nul
 export const embedRatioClass = (ratio: string) => `shade-embed--${ratio.replace(':', 'x')}`
 
 /**
- * An outside frame's place until the visitor allows its consent category (decision 0018 point 6): its title, where it
+ * An outside frame's place until the visitor allows its consent category (decision 0017 point 6): its title, where it
  * loads from, the provider's privacy statement, and buttons to load this one or always allow the category. The frame's
  * address and title are carried in data attributes; `@shadestack/client/consent`'s runtime makes the frame (and checks
  * the address again). The same markup as `consentEmbedHtml`, held to it by the conformance suite.

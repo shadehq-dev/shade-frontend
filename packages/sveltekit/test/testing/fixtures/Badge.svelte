@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The conformance suite's code component `badge` (decision 0021) in Svelte.
+  // The conformance suite's code component `badge` (decision website:0002) in Svelte.
   import type { ResolvedCode } from '@shadestack/render/island'
   import ShadeNode from '../../../src/ShadeNode.svelte'
 

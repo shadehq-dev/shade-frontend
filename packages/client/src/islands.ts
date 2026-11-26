@@ -2,7 +2,7 @@ import { MIN_ISLAND_SECRET, openServerIsland, renderServerIsland, reportRenderIs
 import { visitorProjection, type AccountApi } from './visitor.ts'
 
 /*
- * Deferred server islands for Next, Nuxt and SvelteKit (decision 0017), on the server, the same for the three: a static
+ * Deferred server islands for Next, Nuxt and SvelteKit (decision 0016), on the server, the same for the three: a static
  * page's islands sealed into their placeholders when it is built (`deferServerIslands`), and the site's own route
  * that renders one for the visitor asking (`answerServerIsland`, as a handler `serverIslandRoute`). Astro keeps its
  * own `server:defer`.
@@ -33,7 +33,7 @@ export function deferServerIslands(result: RenderResult, env: IslandEnv): Promis
 /** What the island route needs. */
 export interface ServerIslandRouteOptions {
   secret: string
-  /** Where the visitor's session is asked (decision 0011), with their cookie. */
+  /** Where the visitor's session is asked (decision 0009), with their cookie. */
   accountApi: AccountApi
   /**
    * The site's origin, when the route runs at another address of the same site than the pages (a static host's site

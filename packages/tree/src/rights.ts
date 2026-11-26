@@ -3,7 +3,7 @@ import { diffTrees, type Parent } from './diff.ts'
 import { childLists, type NodeTree, type NodeType, type TreeNode } from './nodes.ts'
 
 /*
- * What each editor role may change in a tree (editor plan C6, decision 0022), checked against the stored version when a
+ * What each editor role may change in a tree (editor plan C6, decision website:0003), checked against the stored version when a
  * tree is saved, so the admin, the API and MCP are held to the same rules. Who has which role is the tree's owner's (the
  * website plugin's actions); this file only knows the three roles:
  * - `design`: everything, locks included: a designer sets and lifts them, so locks never stop one;

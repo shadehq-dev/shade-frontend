@@ -5,7 +5,7 @@ import { LINK_SCHEMES, urlProblem } from './urls.ts'
 import { valueOf, type Value } from './values.ts'
 
 /*
- * Events and actions (decision 0014, editor plan "Logic"): what a client island does when its visitor clicks, types or
+ * Events and actions (decision 0015, editor plan "Logic"): what a client island does when its visitor clicks, types or
  * submits. Never code and never an `on*` attribute: an element inside a client island lists the events it answers
  * and, for each, the actions to run in order, as data the islands' runtime (B4) runs.
  *
@@ -16,10 +16,10 @@ import { valueOf, type Value } from './values.ts'
  * | `navigate`        | goes to a URL, through the same scheme allow-list as links             |
  * | `submitForm`      | submits a form of the island, by its id                                |
  * | `searchSite`      | searches the site's index (the build's), its results in state          |
- * | `callRoute`       | calls a plugin's public or account route (decision 0011, `callAccountRoute`)     |
+ * | `callRoute`       | calls a plugin's public or account route (decision 0014, `callAccountRoute`)     |
  * | `playInteraction` | plays one of the page's interactions (B5)                              |
  * | `copyText`        | copies what an expression gives to the clipboard, how it went in state |
- * | `listenSocket`    | opens a plugin's socket (decision 0011 point 21.6), its messages in a socket state |
+ * | `listenSocket`    | opens a plugin's socket (decision 0014 point 15.6), its messages in a socket state |
  * | `sendSocket`      | sends a message on that socket, when the plugin's socket takes its type |
  *
  * Actions run one after the other; one that fails (a route that answers an error, a URL refused when it is known)
@@ -40,15 +40,15 @@ import { valueOf, type Value } from './values.ts'
  * the island has been open, against bots) and a ticked `consent` box's label as `consent`; `body`'s fields come on top.
  * A form the browser finds invalid isn't sent: the status says `refused`. With `idempotent`, it sends an
  * `Idempotency-Key` the runtime keeps for that action until a call of it is done, so a visitor clicking twice, or
- * trying again after a failure, never pays twice (a route with `idempotent`, decision 0010). With `challenge`, before
+ * trying again after a failure, never pays twice (a route with `idempotent`, decision 0014). With `challenge`, before
  * sending, it asks the same plugin's `GET /challenge` route for a proof-of-work challenge (ALTCHA), solves it in the
  * browser and sends the answer as `altcha`, so a bot pays in CPU time; only on a POST, PUT or PATCH. With `repeat`, a GET call
  * that went well is made again every `every` seconds (2 to 60) while `while` holds, for at most `MAX_REPEAT_MS` from
  * the first: a payment's status the page waits for. With `realtime` too, it is also made again as soon as SHADE says
- * the answer changed (a route with `realtime`, decision 0010 point 24): `every` is then only the safety net, for a page
+ * the answer changed (a route with `realtime`, decision 0014 point 11): `every` is then only the safety net, for a page
  * whose connection dropped.
  *
- * `listenSocket` (decision 0011 point 21.6) opens a plugin's WebSocket route (`path`, its `:params` given by `params`'
+ * `listenSocket` (decision 0014 point 15.6) opens a plugin's WebSocket route (`path`, its `:params` given by `params`'
  * expressions, read when the island starts) and keeps what it hears in a `socket` state: `{ status, count, type }`, `status`
  * being `connecting`, `open`, `closed` or `failed`, `count` the messages heard and `type` the last one's type (a plugin's
  * outbound data has no declared type, so it is not bound: a message means "look again"). `then` runs, as on `load`, after each message (so a message can mean "read the route again"); it
@@ -97,13 +97,13 @@ export const MAX_REPEAT_MS = 120_000
 
 /**
  * What `callRoute` puts in its status state, in order: `sending`, then one of the others. `closed`: SHADE is in
- * maintenance mode (decision 0002 point 16), so the page can say "back soon" instead of "something went wrong".
+ * maintenance mode (decision 0004 point 14), so the page can say "back soon" instead of "something went wrong".
  */
 export const CALL_ROUTE_STATUSES = ['sending', 'done', 'refused', 'busy', 'closed', 'failed'] as const
 export type CallRouteStatus = typeof CALL_ROUTE_STATUSES[number]
 
 /**
- * The account action's steps (decision 0006, layout plan step 2): what an interactive part may ask SHADE's own account
+ * The account action's steps (decision 0010, layout plan step 2): what an interactive part may ask SHADE's own account
  * routes, and nothing else. `session` reads who is signed in, and whether the page was opened from an account email's
  * link; the others change the account in the visitor's name, so only a visitor starts them (never `load`).
  */

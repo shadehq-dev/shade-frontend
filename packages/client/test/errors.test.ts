@@ -17,7 +17,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('reportErrors (decision 0019)', () => {
+describe('reportErrors (decision 0018)', () => {
   it('does nothing until the site turns it on, and nothing outside a browser', () => {
     const calls: unknown[] = []
     const fetch = (async (...args: unknown[]) => {

@@ -1,10 +1,10 @@
 <script lang="ts">
   /**
-   * One resolved node of `@shadestack/render` (decision 0017) and its children, as Svelte elements. Recursive. Text is
+   * One resolved node of `@shadestack/render` (decision 0016) and its children, as Svelte elements. Recursive. Text is
    * written as text, which Svelte escapes; attributes as the core checked them, never an `on…` one; `{@html}` only for
    * an icon's SVG that passes `isIconSvg` (the icon set's own). An element whose tag can't be written, an attribute
    * whose name can't, or an icon that isn't the set's, is left out (`isWritableTag`, `writableAttributes`,
-   * `isIconSvg`), as in every renderer. A code component (decision 0021) is the frontend's own component of
+   * `isIconSvg`), as in every renderer. A code component (decision website:0002) is the frontend's own component of
    * that name, from the context `ShadeTree` set; one it lacks renders nothing. In edit mode it stands in its
    * `shade-code` wrapper with its markers.
    */

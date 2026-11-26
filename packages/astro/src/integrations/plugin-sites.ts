@@ -9,7 +9,7 @@ interface PluginSitesOptions {
   apiUrl: string
   /** A read- or build-scope API token (`SHADE_API_TOKEN`). */
   token?: string
-  /** Plugin folders in development mode (decision 0007, `SHADE_DEV_PLUGINS`): their site parts, used by `astro dev` only. */
+  /** Plugin folders in development mode (decision 0011, `SHADE_DEV_PLUGINS`): their site parts, used by `astro dev` only. */
   devPlugins?: readonly string[]
   /** For tests. */
   fetch?: typeof fetch
@@ -55,7 +55,7 @@ export function writePluginSites(sites: readonly PluginPackageSite[], dir: strin
 
 /**
  * The virtual module: each plugin's `site/index.ts` may export `head`, an Astro component the layout renders in every
- * page's `<head>` while the plugin is on (decision 0009).
+ * page's `<head>` while the plugin is on (decision 0012).
  */
 export function pluginSitesModule(entries: readonly { name: string, entry: string }[]): string {
   const imports = entries.map((item, index) => `import * as site${index} from ${JSON.stringify(item.entry.split(sep).join('/'))}`)
@@ -64,7 +64,7 @@ export function pluginSitesModule(entries: readonly { name: string, entry: strin
 }
 
 /**
- * The site parts of the server packages installed on SHADE (decision 0007, roadmap 15.3), compiled with the site: before the build their site parts are fetched from SHADE into `.shade/plugins/` and offered to the site as
+ * The site parts of the server packages installed on SHADE (decision 0011, roadmap 15.3), compiled with the site: before the build their site parts are fetched from SHADE into `.shade/plugins/` and offered to the site as
  * `virtual:shade/plugin-sites`. A build fails when SHADE can't say which there are; other commands go on without.
  */
 export function pluginSites(options: PluginSitesOptions): AstroIntegration {

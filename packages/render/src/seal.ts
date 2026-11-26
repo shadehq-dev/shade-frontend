@@ -3,7 +3,7 @@ import type { ResolvedNode, ServerIslandPayload } from './resolved.ts'
 import { serverIslandPayload, type RenderIssue, type RenderResult } from './resolve.ts'
 
 /*
- * A deferred server island's payload sealed into its placeholder (decision 0017), for frameworks that render a static
+ * A deferred server island's payload sealed into its placeholder (decision 0016), for frameworks that render a static
  * page without Astro's `server:defer`: the site's own route opens it per request and renders it for the visitor asking.
  * The payload holds what only some visitors may see (both branches of a condition on the visitor), so it is sealed,
  * not only signed: AES-256-GCM (authenticated: a payload changed in the browser is refused, and none can be read

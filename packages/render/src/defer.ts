@@ -1,7 +1,7 @@
 import type { ResolvedNode } from './resolved.ts'
 
 /*
- * Deferred server islands outside Astro (decision 0017): a static page's placeholder carries its payload sealed
+ * Deferred server islands outside Astro (decision 0016): a static page's placeholder carries its payload sealed
  * (seal.ts, server), filled in the browser from the site's own route (`@shadestack/render/server-islands`).
  */
 

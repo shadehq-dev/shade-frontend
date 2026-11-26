@@ -112,7 +112,7 @@ const CONSENT_PAIRS = [
 ] as const
 
 /**
- * The consent banner's colours (decision 0018: a site restyles it, never hides it): once the site sets any of its
+ * The consent banner's colours (decision 0017: a site restyles it, never hides it): once the site sets any of its
  * variables (`consent-*`), each falling back to the theme's colour, its text keeps WCAG AA's 4.5:1 in every mode, so
  * visitors can read what they consent to. A colour that can't be known (a broken variable) isn't judged. The theme's
  * own colours alone are the theme's concern.

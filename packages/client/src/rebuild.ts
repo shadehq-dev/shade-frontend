@@ -1,5 +1,5 @@
 /*
- * A frontend's rebuild route: the address SHADE's build hook calls after a publish (decision 0017 point 4: a POST
+ * A frontend's rebuild route: the address SHADE's build hook calls after a publish (decision 0016 point 4: a POST
  * with no body, the secret in the address, never following a redirect, within 10 seconds). The route takes only the
  * token the site was given (`SHADE_REBUILD_TOKEN`), as SHADE's own site runner does, and then does what its framework
  * does for new content (Next.js revalidates, Nuxt clears its cache). The token is server-only: never logged, never in

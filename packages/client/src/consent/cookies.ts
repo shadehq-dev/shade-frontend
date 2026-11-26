@@ -1,5 +1,5 @@
 /*
- * The first-party cookies a withdrawn category declared (decision 0018 point 6), expired when the visitor takes their
+ * The first-party cookies a withdrawn category declared (decision 0017 point 6), expired when the visitor takes their
  * consent back. Free of the DOM: the runtime gives `document.cookie` and the page's host name.
  */
 

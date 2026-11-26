@@ -86,7 +86,7 @@ describe('contrast through variables, in every mode', () => {
   })
 })
 
-describe('the consent banner\'s colours (decision 0018)', () => {
+describe('the consent banner\'s colours (decision 0017)', () => {
   const theme = { id: 'theme', modes: ['light' as const], variables: [
     { name: 'color-text', type: 'color' as const, values: { light: hex('#111111') } },
     { name: 'color-background', type: 'color' as const, values: { light: hex('#ffffff') } },

@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * The consent banner (decision 0018 point 6) for a SvelteKit site: the markup of `@shadestack/client/consent`, the
+   * The consent banner (decision 0017 point 6) for a SvelteKit site: the markup of `@shadestack/client/consent`, the
    * same in every framework (its conformance fixture holds this to it), with its runtime started once mounted. Nothing
    * renders without categories. Import `@shadestack/client/consent.css` once.
    */

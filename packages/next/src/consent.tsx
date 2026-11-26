@@ -4,7 +4,7 @@ import { createElement, useEffect, useMemo, type ReactNode } from 'react'
 import { consentBannerHtml, CONSENT_ROOT_CLASS, startConsent, type ConsentWords, type PublishedConsentCategory } from '@shadestack/client/consent'
 
 /*
- * The consent banner (decision 0018 point 6) for a Next.js site: the markup of `@shadestack/client/consent`, the same in
+ * The consent banner (decision 0017 point 6) for a Next.js site: the markup of `@shadestack/client/consent`, the same in
  * every framework (its conformance fixture holds this to it), with its runtime started once mounted. Put
  * `<ConsentBanner categories={site.consent} words={site.words.consent} />` in the root layout (nothing renders
  * without categories) and `<ConsentSettingsLink words={site.words.consent} />` in the footer; import `@shadestack/client/consent.css` once.

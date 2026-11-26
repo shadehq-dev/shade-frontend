@@ -1,5 +1,5 @@
 /*
- * The names a tree's ids and names may never be (decision 0014 point 5), apart from the tag table in `html.ts`, so the
+ * The names a tree's ids and names may never be (decision 0015 point 5), apart from the tag table in `html.ts`, so the
  * islands' runtime checks a bound control name without carrying every tag's rules (`@shadestack/tree/dom-names`).
  */
 

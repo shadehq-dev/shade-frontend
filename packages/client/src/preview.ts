@@ -5,7 +5,7 @@ import { policyDirectives, policyText } from './policy.ts'
 import type { SiteReads } from './pages.ts'
 
 /*
- * A frontend's preview route (decision 0017): the website plugin's Preview links every frontend to
+ * A frontend's preview route (decision 0016): the website plugin's Preview links every frontend to
  * `<Preview address>/preview?token=…`, a signed token of ten minutes, and the admin may show it in a frame. The route
  * reads the draft with the token (SHADE checks it) and renders it like a page, with the contract SHADE's own Astro site
  * keeps: 400 without a token, the expiry message for a token SHADE refuses, never cached, indexed or sent on as a

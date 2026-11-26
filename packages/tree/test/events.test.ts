@@ -9,7 +9,7 @@ import { el, ex, lit, text, tree } from './testing/helpers.ts'
 import { validateTree, type IssueCode, type ValidateTreeOptions } from '../src/validate.ts'
 
 /*
- * Events and actions (decision 0014): only inside client islands, only on elements that answer them, naming only the
+ * Events and actions (decision 0015): only inside client islands, only on elements that answer them, naming only the
  * island's state, its forms, visitor routes and interactions that exist. Each check is proven to refuse here.
  */
 
@@ -383,7 +383,7 @@ describe('actions', () => {
   })
 })
 
-describe('sockets (decision 0011 point 21.6)', () => {
+describe('sockets (decision 0014 point 15.6)', () => {
   const sockets: ValidateTreeOptions = { visitorSockets: (plugin, path) => plugin === 'chat' && path === '/rooms/:room' ? { messages: ['say'] } : undefined }
   const state = { ...STATE, live: { type: 'socket', initial: lit(null) } } as Record<string, StateDeclaration>
   const listen: Action = { action: 'listenSocket', plugin: 'chat', path: '/rooms/:room', socket: 'live', params: { room: ex('"lobby"') } }

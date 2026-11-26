@@ -12,7 +12,7 @@ import { bound, el, ex, lit, text, tree } from '../../packages/render/src/test-h
 import type { TreeNode } from '../../packages/tree/src/index.ts'
 
 /*
- * The rendering core's browser side in a real browser (decision 0017): SHADE's widgets' keyboard behaviour and focus
+ * The rendering core's browser side in a real browser (decision 0016): SHADE's widgets' keyboard behaviour and focus
  * (`defineWidgets`), and a client island patched in place by `@shadestack/render/dom` (Astro's renderer), its actions
  * run by the same islands' runtime the other frameworks use. No server: the page and the package's own TypeScript
  * modules are served from the repository by the test, types stripped, so the browser runs exactly this source.
@@ -95,7 +95,7 @@ async function open(page: Page, input: RenderInput, css = '', { scripts = true }
 
 const widgets = FIXTURES.find(fixture => fixture.name === 'widgets')!.input
 
-test.describe('SHADE\'s widgets in the browser (decision 0017)', () => {
+test.describe('SHADE\'s widgets in the browser (decision 0016)', () => {
   test('without the widget script every tab panel and menu link can be reached', async ({ page }) => {
     await open(page, widgets, '', { scripts: false })
     await expect(page.getByRole('tabpanel', { name: 'Summer' })).toBeVisible()
@@ -199,7 +199,7 @@ test.describe('SHADE\'s widgets in the browser (decision 0017)', () => {
   })
 })
 
-test.describe('a client island in the browser (decision 0017)', () => {
+test.describe('a client island in the browser (decision 0016)', () => {
   const island = (): RenderInput => ({
     locale: 'en',
     tree: tree({

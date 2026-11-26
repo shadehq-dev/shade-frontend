@@ -12,7 +12,7 @@ const loaded = (): CanvasDraft => {
   return change.draft
 }
 
-describe('the canvas\'s draft (decision 0021)', () => {
+describe('the canvas\'s draft (decision website:0002)', () => {
   it('takes the whole tree, and applies patches on the revision it has', () => {
     const draft = loaded()
     expect(draft).toMatchObject({ revision: 3, given: tree })
@@ -53,7 +53,7 @@ describe('the canvas\'s draft (decision 0021)', () => {
   })
 })
 
-describe('the canvas protocol (decision 0021)', () => {
+describe('the canvas protocol (decision website:0002)', () => {
   it('takes only messages of its own version and shape, from either side', () => {
     expect(EditorToCanvasMessage.safeParse({ ...envelope, type: 'select', id: 'a', instance: 'hero/button', label: 'h2' }).success).toBe(true)
     expect(EditorToCanvasMessage.safeParse({ source: 'shade', v: 1, type: 'select', id: 'a' }).success).toBe(false)
@@ -85,7 +85,7 @@ describe('the canvas protocol (decision 0021)', () => {
   })
 })
 
-describe('the edit route\'s render request (decision 0021)', () => {
+describe('the edit route\'s render request (decision website:0002)', () => {
   const request = (body: string, headers: Record<string, string> = {}, method = 'POST') =>
     new Request('https://site.example/preview/canvas/render', { method, headers: { host: 'site.example', ...headers }, ...(method === 'POST' ? { body } : {}) })
 

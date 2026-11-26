@@ -1,5 +1,5 @@
 /**
- * The website editor's canvas (decision 0021), for a frontend in any framework: its edit route renders the draft with
+ * The website editor's canvas (decision website:0002), for a frontend in any framework: its edit route renders the draft with
  * `@shadestack/render` in edit mode (every element marked with `data-shade-node`) and starts `connectCanvas` in the
  * browser; its render route takes the draft from the canvas (`readCanvasRequest`) and answers with the same page's
  * HTML. The protocol is `EditorToCanvasMessage` / `CanvasToEditorMessage` (`@shadestack/tree/canvas`).

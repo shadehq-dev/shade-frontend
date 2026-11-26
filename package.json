@@ -4,7 +4,7 @@
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
-  "description": "SHADE's frontend kit: the read client, the renderers, the framework adapters, the website editor's engine and the starters (decision 0020 point 5). The version is the kit's.",
+  "description": "SHADE's frontend kit: the read client, the renderers, the framework adapters, the website editor's engine and the starters (decision 0016 point 12). The version is the kit's.",
   "packageManager": "pnpm@12.18.0",
   "engines": {
     "node": ">=26.0.0"

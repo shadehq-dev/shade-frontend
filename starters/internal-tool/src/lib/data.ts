@@ -3,7 +3,7 @@ import { SHADE_API_URL, SHADE_DATA_TOKEN, STOCK_COLLECTION } from 'astro:env/ser
 /*
  * SHADE's data API (`/api/v1/data`) with the tool's data token, on the server only. A data token reaches only the
  * collections it was given, and holds no more than the team member who made it may do now: take a right away from
- * them, and the tool loses it at its next request (decision 0050).
+ * them, and the tool loses it at its next request (decision 0010).
  */
 
 /** One stock item as the data API gives it: its fields, and what a save is checked against. */

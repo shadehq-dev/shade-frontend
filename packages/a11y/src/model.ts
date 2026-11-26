@@ -3,7 +3,7 @@ import type { JsonValue, NodeTree } from '@shadestack/tree'
 import type { RuleId, Severity } from './rules.ts'
 
 /*
- * What the checker takes and what it gives back (decision 0016).
+ * What the checker takes and what it gives back (decision 0015).
  *
  * It takes a page as the website plugin will publish it: the page's tree, the layout parts around it, the component
  * library its instances name, the site's styles and its languages. It gives back `{ errors, warnings }`; errors block
@@ -68,7 +68,7 @@ export interface CheckInput {
   /** The page (or template) being published. */
   page: TreePart
   /**
-   * The layout around it (decision 0013: the header and footer are component instances in the layout): its parts
+   * The layout around it (decision 0012: the header and footer are component instances in the layout): its parts
    * before and after the page, and whether the layout wraps the page in `<main>`. Without it, only the page is
    * checked, and a missing `<main>` may be the layout's.
    */
@@ -86,12 +86,12 @@ export interface CheckInput {
    * of the page with one of them is a `duplicate-id` error, instead of a link that silently leads elsewhere.
    */
   reservedIds?: readonly string[] | undefined
-  /** The site's languages (decision 0005): every text is checked in each, as each language's page shows it. */
+  /** The site's languages (decision 0008): every text is checked in each, as each language's page shows it. */
   languages?: { default: string, others?: readonly string[] | undefined } | undefined
   /**
    * The page's own colours, what text and background are where no style sets them: a hex colour (`#111111`) or a
    * colour value of the styles (`{ kind: 'var', name: 'ink' }`); anything else is an `input` error, and one that doesn't
-   * resolve in every mode a `contrast-unresolved` warning (decision 0016).
+   * resolve in every mode a `contrast-unresolved` warning (decision 0015).
    * Default: the variables `color-text` and `color-background` when the styles have them (the theme's), else black
    * on white.
    */

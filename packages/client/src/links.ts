@@ -2,7 +2,7 @@ import { ShadeApiError } from '@shadestack/core/sdk'
 import type { ApiErrorBody, LinkView } from '@shadestack/core/schema'
 
 /*
- * A frontend's own page for SHADE's signed links (decision 0055 point 7.8): a link to confirm, cancel or move
+ * A frontend's own page for SHADE's signed links (decision 0002 point 21.8): a link to confirm, cancel or move
  * something lands on `<links page>?owner=…&purpose=…&token=…` when the frontend declares its links page (Settings, Other
  * frontends). The page reads the link from its address (`linkFromAddress`), asks what it shows (`peekLink`) and, when the
  * person presses its button, uses it (`redeemLink`, with the option chosen). Both answer a `LinkView`: data to render

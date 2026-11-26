@@ -1,6 +1,6 @@
 /**
- * Where the site's server asks who the visitor is: the account API's session route (decision 0011), at `SHADE_ACCOUNT_URL`
- * when the deployment is split (decision 0006), else at `SHADE_API_URL`.
+ * Where the site's server asks who the visitor is: the account API's session route (decision 0009), at `SHADE_ACCOUNT_URL`
+ * when the deployment is split (decision 0010), else at `SHADE_API_URL`.
  */
 export function accountSessionUrl(env: { SHADE_API_URL: string, SHADE_ACCOUNT_URL?: string }): string {
   return `${(env.SHADE_ACCOUNT_URL || env.SHADE_API_URL).replace(/\/+$/, '')}/api/v1/account/session`

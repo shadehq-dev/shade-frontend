@@ -1,4 +1,4 @@
-// Publishes the frontend kit to npm, public, under @shadestack (decision 0020 point 5):
+// Publishes the frontend kit to npm, public, under @shadestack (decision 0016 point 12):
 //
 //   pnpm release:packages [--dry-run]                       → packs every package and checks it, publishes nothing
 //   pnpm release:packages --publish [--registry <https URL>] → the same, then publishes the kit's packages (the release
@@ -7,15 +7,15 @@
 //                                                              framework adapters, at their own versions
 //
 // SHADE's repository has the same script for core, the plugin SDK and svg; this is its copy for the kit, without SHADE's
-// contract checks. Two version lines (decision 0009 point 7, decision 0020 point 5): the kit's packages carry the kit's
+// contract checks. Two version lines (decision 0012 point 7, decision 0016 point 12): the kit's packages carry the kit's
 // version (this repository's package.json) and are published together; the framework adapters (a package.json with
 // `versioning: 'own'`: `@shadestack/next`, `nuxt`, `sveltekit`) have versions of their own and are published alone,
 // so a framework's new major can ship as an adapter release without a kit release. An adapter takes the kit's packages
 // as peers, with one range of kit versions (`^0.1.0`), which must hold the kit's version in the repository (the one its
 // tests ran against), and its CHANGELOG.md has a section for its version. Every run packs and checks every package, so
 // a kit release whose version an adapter's range leaves out stops until that adapter has a release that takes it. The
-// kit depends on SHADE's published core within one range (`workspace:^0.1.0`, packed as `^0.1.0`; decision 0020
-// point 5.4).
+// kit depends on SHADE's published core within one range (`workspace:^0.1.0`, packed as `^0.1.0`; decision 0016
+// point 12.4).
 //
 // Nothing is published without --publish. The registry is npm's public one unless --registry names another (https
 // only); its token comes from the npm configuration the release runner has (`//registry.npmjs.org/:_authToken=…` in
@@ -28,7 +28,7 @@
 // - a file it imports from another published package (the plugin SDK, which is made of core's files, importing them)
 //   is imported through that package, never copied: the relative import becomes `<package>/<subpath>`, by that
 //   package's `exports`, else `<package>/internal/<path>` (`INTERNAL_EXPORT`, which that package then has as published,
-//   with the files it gives so), and the package is a dependency at the kit's exact version (decision 0020);
+//   with the files it gives so), and the package is a dependency at the kit's exact version (decision 0016);
 // - a file of no published package (a repository script the SDK's test database uses) is copied in, at its path in
 //   the repository, and the imports between the files are rewritten to their places;
 // - its dependencies are what its files import, at the versions their own package.json gives (`workspace:` → that
@@ -37,9 +37,9 @@
 //   `workspace:` is left, every relative import resolves inside the package and every other import is a dependency, a
 //   peer, Node's own or the framework's (`astro:`, `$app/`, `#imports`); it holds no file of another published package, and every file it
 //   imports from one is given by that package as published, which it depends on at the kit's exact version;
-// - and it carries SHADE's licence (decision 0020): the repository's LICENSE (Apache-2.0) and NOTICE, with
+// - and it carries SHADE's licence (decision 0016): the repository's LICENSE (Apache-2.0) and NOTICE, with
 //   `license: Apache-2.0`.
-// Each package goes out built (decision 0020): its TypeScript compiled where it is staged to JavaScript and declaration
+// Each package goes out built (decision 0016): its TypeScript compiled where it is staged to JavaScript and declaration
 // files (`buildStaged`), its exports pointing at them (`builtExports`), no TypeScript source left, since Node runs none
 // from node_modules. Last, the packages as packed are unpacked into a scratch project and every entry imported, and every
 // bin run, on plain Node (`nodeLoadProblems`): what a plugin or a site gets from npm.
@@ -56,7 +56,7 @@ import { isVersionRange, satisfiesVersion } from './version-range.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 
-/** Whether a package has a version line of its own (a framework adapter, decision 0009 point 7), not the kit's. */
+/** Whether a package has a version line of its own (a framework adapter, decision 0012 point 7), not the kit's. */
 export const ownVersionLine = manifest => manifest.versioning === 'own'
 
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
@@ -98,7 +98,7 @@ export const NPM_REGISTRY = 'https://registry.npmjs.org/'
 const readJson = file => JSON.parse(readFileSync(file, 'utf8'))
 const posix = path => path.split(sep).join('/')
 
-/** The kit's version: this repository's package.json's (decision 0020 point 5.3). Every package but an adapter moves with it. */
+/** The kit's version: this repository's package.json's (decision 0016 point 12.3). Every package but an adapter moves with it. */
 export function kitVersion(repo = root) {
   const { version } = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'))
   if (!VERSION.test(version ?? '')) throw new Error(`No kit version in package.json (${JSON.stringify(version)})`)
@@ -106,7 +106,7 @@ export function kitVersion(repo = root) {
 }
 
 /**
- * SHADE's licence (decision 0020, amended 28 October 2026): every package Apache-2.0, under the repository's LICENSE
+ * SHADE's licence (decision 0016, amended 28 October 2026): every package Apache-2.0, under the repository's LICENSE
  * (the Apache License's text) and NOTICE (which a fork keeps, section 4(d)), packed into each package as they are.
  */
 export const LICENCE = 'Apache-2.0'
@@ -126,7 +126,7 @@ export function allPackageFolders(repo = root) {
 }
 
 /**
- * What is wrong with the packages' licence (decision 0020): no LICENSE at the root, or one that isn't the Apache
+ * What is wrong with the packages' licence (decision 0016): no LICENSE at the root, or one that isn't the Apache
  * License; no NOTICE, or one that isn't SHADE's; a `license` field other than Apache-2.0; a package with a licence file
  * of its own, which would go out instead of the repository's.
  */
@@ -341,7 +341,7 @@ export function exportTarget(exports, subpath) {
  * How a package that another package of the release reaches into gives the files its `exports` don't:
  * `<name>/internal/<path>`, a TypeScript file by its path without `.ts` (`@shadestack/core/internal/kernel/context`).
  * Only in the package as published, and only when another package imports it so: the plugin SDK, made of core's files
- * (decision 0009). Never a name to rely on: the SDK's own entry points are the contract.
+ * (decision 0012). Never a name to rely on: the SDK's own entry points are the contract.
  */
 export const INTERNAL_EXPORT = { './internal/*': './*.ts' }
 
@@ -572,7 +572,7 @@ export function stagedProblems(stage, packageJson) {
 
 /**
  * What is wrong with a package as packed (its tarball's paths, `listed`), besides its imports (`stagedProblems`): a
- * file of another published workspace package in it (the SDK holding core's files, decision 0020), a package it
+ * file of another published workspace package in it (the SDK holding core's files, decision 0016), a package it
  * imports files of that is not a dependency at the kit's exact version, and an import of another package's file that
  * the other package as published doesn't give (its exports lead to no file it holds).
  */
@@ -706,7 +706,7 @@ function unlink(links) {
 }
 
 /**
- * Builds a staged package's TypeScript where it stands (decision 0020): JavaScript, whose relative imports end in
+ * Builds a staged package's TypeScript where it stands (decision 0016): JavaScript, whose relative imports end in
  * `.js` (`rewriteRelativeImportExtensions`), and declaration files, from one TypeScript program over the staged files
  * with the package's own compiler options. Bare imports resolve as Node would from the package's folder in the
  * repository; another package's `internal/*` files (`INTERNAL_EXPORT`) from its folder there. Then the TypeScript
@@ -859,9 +859,9 @@ export function releasePackages({ dryRun = true, registry = NPM_REGISTRY, repo =
         if (rewrites) writeFileSync(join(stage, to), rewritten(readFileSync(from, 'utf8'), rewrites))
         else copyFileSync(from, join(stage, to))
       }
-      // SHADE's licence (decision 0020): the repository's LICENSE and NOTICE.
+      // SHADE's licence (decision 0016): the repository's LICENSE and NOTICE.
       for (const file of ['LICENSE', 'NOTICE']) if (existsSync(join(repo, file))) copyFileSync(join(repo, file), join(stage, file))
-      // Built: JavaScript and declarations, never TypeScript source, which Node won't run from node_modules (decision 0020).
+      // Built: JavaScript and declarations, never TypeScript source, which Node won't run from node_modules (decision 0016).
       problems.push(...buildStaged(stage, each.folder, each.manifest.name, workspace, repo))
       const published = { ...plan.packageJson, exports: builtExports(plan.packageJson.exports), ...(plan.packageJson.bin ? { bin: builtBin(plan.packageJson.bin) } : {}) }
       writeFileSync(join(stage, 'package.json'), `${JSON.stringify(published, null, 2)}\n`)
@@ -900,7 +900,7 @@ export function releasePackages({ dryRun = true, registry = NPM_REGISTRY, repo =
   }
 }
 
-/** The licence a packed package carries (decision 0020): its `license` field, its LICENSE and whether it has SHADE's NOTICE. */
+/** The licence a packed package carries (decision 0016): its `license` field, its LICENSE and whether it has SHADE's NOTICE. */
 export function tarballLicence(packed) {
   return {
     field: JSON.parse(packed.get('package/package.json') ?? '{}').license ?? null,
@@ -911,14 +911,14 @@ export function tarballLicence(packed) {
 
 /**
  * What is wrong with a packed package's files (`packed`, from `tarballEntries`): a licence other than SHADE's, its
- * LICENSE or NOTICE missing, and TypeScript source left in it, which Node won't run from node_modules (decision 0020).
+ * LICENSE or NOTICE missing, and TypeScript source left in it, which Node won't run from node_modules (decision 0016).
  */
 export function tarballProblems(name, packed) {
   const problems = []
   const licence = tarballLicence(packed)
-  if (licence.field !== LICENCE || licence.file !== LICENCE || !licence.notice) problems.push(`${name}: packed with license ${licence.field}, LICENSE ${licence.file ?? 'missing or not the Apache License'} and ${licence.notice ? 'NOTICE' : 'no NOTICE of SHADE\'s'}, not ${LICENCE} with both (decision 0020)`)
+  if (licence.field !== LICENCE || licence.file !== LICENCE || !licence.notice) problems.push(`${name}: packed with license ${licence.field}, LICENSE ${licence.file ?? 'missing or not the Apache License'} and ${licence.notice ? 'NOTICE' : 'no NOTICE of SHADE\'s'}, not ${LICENCE} with both (decision 0016)`)
   const sources = [...packed.keys()].map(path => path.replace(/^package\//, '')).filter(isTypeScript)
-  if (sources.length) problems.push(`${name}: packed with TypeScript source (${sources.join(', ')}), not built JavaScript (decision 0020)`)
+  if (sources.length) problems.push(`${name}: packed with TypeScript source (${sources.join(', ')}), not built JavaScript (decision 0016)`)
   return problems
 }
 

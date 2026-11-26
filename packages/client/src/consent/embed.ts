@@ -2,7 +2,7 @@ import type { PublishedConsentCategory, PublishedSiteWords } from '@shadestack/c
 import { fillWord } from './banner.ts'
 
 /*
- * An outside player or map behind the visitor's consent (decision 0018 point 6), for a page written by hand: the same
+ * An outside player or map behind the visitor's consent (decision 0017 point 6), for a page written by hand: the same
  * markup the rendering core gives the `shade:embed` widget (held to it by `@shadestack/render`'s conformance suite).
  * Until the visitor allows its category, a notice stands in the frame's place: its title, the host it loads from, the
  * provider's privacy statement, *Load this one* and *Always allow*. The banner's runtime (`startConsent`) makes the

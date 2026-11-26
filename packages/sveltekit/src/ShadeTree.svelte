@@ -1,11 +1,11 @@
 <script lang="ts">
   /**
-   * A page of the new website editor (decision 0017): the resolved tree of `resolvePage` (`@shadestack/render`), its
+   * A page of the new website editor (decision 0016): the resolved tree of `resolvePage` (`@shadestack/render`), its
    * client islands hydrated by Svelte, server islands rendered inline with the visitor the page passed to
    * `resolvePage` (in a `load` function, on the server: there `shadeNoStore(result, setHeaders)` keeps a page that is
    * the visitor's own out of shared caches, and one it never saw is told once on the server), or on a prerendered page as placeholders filled in the browser from the
    * site's island route (`deferServerIslands`, `serverIslandRoute`) under the app's base path (`resolve('/')`). Link `@shadestack/render/render.css` once. Code components (decision
-   * 0021): pass the frontend's components by name as `code`. A page's interactions (`interactions`, as the content API
+   * website:0002): pass the frontend's components by name as `code`. A page's interactions (`interactions`, as the content API
    * gives them) run in the browser.
    */
   import { hasPageInteractions } from '@shadestack/interactions/present'
@@ -37,7 +37,7 @@
     void import('@shadestack/render/dom').then(dom => dom.defineWidgets())
   })
 
-  // A static page's deferred server islands (decision 0017): filled from the site's island route (`<base>/shade-island`)
+  // A static page's deferred server islands (decision 0016): filled from the site's island route (`<base>/shade-island`)
   // once the page is shown, and again for the next page's when SvelteKit keeps the component.
   $effect(() => {
     if (!deferredIslands(result.nodes).length) return

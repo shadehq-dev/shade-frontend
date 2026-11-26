@@ -16,7 +16,7 @@ function islandOf(children: TreeNode[], state: Record<string, unknown>, input: R
 
 const click = (actions: unknown[]) => [{ on: 'click' as const, actions: actions as never }]
 
-describe('client islands (decision 0017)', () => {
+describe('client islands (decision 0016)', () => {
   it('changes state on events and shows it, with values of exactly the state\'s type', async () => {
     const data = islandOf([
       el('b', 'button', { type: 'button' }, [text('t', bound('formatNumber(state.count)'))], { events: click([{ action: 'setState', state: 'count', value: ex('state.count + 1') }]) }),
@@ -156,7 +156,7 @@ describe('client islands (decision 0017)', () => {
       await island.dispatch(0, 'click', { value: '', checked: false })
       expect(island.state()).toMatchObject({ offset: 7, how })
     }
-    // SHADE in maintenance mode (decision 0002 point 16): closed, not failed; another 503 is still failed.
+    // SHADE in maintenance mode (decision 0004 point 14): closed, not failed; another 503 is still failed.
     fail = 503
     await island.dispatch(0, 'click', { value: '', checked: false })
     expect(island.state()).toMatchObject({ how: 'failed' })

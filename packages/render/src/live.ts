@@ -1,7 +1,7 @@
 /*
  * A copy of `@shadestack/client/live`, which `@shadestack/render` cannot import (the client depends on it for its own entries): `test/scripts/copies.test.ts` holds the two equal.
  *
- * What a page hears live from a plugin's visitor routes, in the browser, framework-free (decision 0017: the kit knows no
+ * What a page hears live from a plugin's visitor routes, in the browser, framework-free (decision 0016: the kit knows no
  * plugin): the route's server-sent events (`listenForChanges`) and a plugin's WebSocket route of the account API
  * (`/api/v1/account/<plugin><path>`, opened with the visitor's cookies by `openSocket`). The islands' runtime and the
  * plugins' client packages use the same code. Neither touches a browser API until it is called, and where there is no
@@ -17,7 +17,7 @@
 export type SocketStatus = 'connecting' | 'open' | 'closed' | 'failed'
 
 /**
- * A route's realtime updates as server-sent events (decision 0010 point 24), with the visitor's cookies. Each `changed`
+ * A route's realtime updates as server-sent events (decision 0014 point 11), with the visitor's cookies. Each `changed`
  * event only says "ask again", never what changed: the route's own check decides what the page sees. The browser
  * reconnects by itself; once it is back, something may have changed meanwhile. Returns the function that stops listening.
  */

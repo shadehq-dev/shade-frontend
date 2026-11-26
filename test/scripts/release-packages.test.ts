@@ -7,7 +7,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { builtExports, builtPath, closureOf, exportedAs, exportTarget, importedModules, kitVersion, LICENCE, licenceProblems, NPM_REGISTRY, packedProblems, publishSelection, releaseOptions, releasePackages, stagePlan, stagePlans, stagedProblems, tarballLicence, tarballPaths, tarballProblems, workspacePackages } from '../../scripts/release-packages.mjs'
 
 /*
- * The release of the frontend kit (decisions 0009, 0020 point 5; `pnpm release:packages`). Publishing needs npm's
+ * The release of the frontend kit (decisions 0012, 0016 point 12; `pnpm release:packages`). Publishing needs npm's
  * token, so what is tested is how a package is staged and checked: on a small repository of its own here, and on the
  * kit's own packages by the dry run (`pnpm release:packages --dry-run`).
  */
@@ -62,7 +62,7 @@ describe('staging a package to publish', () => {
     expect(importedModules(code).sort()).toEqual(['./a', '@x/b/sub', 'c', 'g', 'h'])
   })
 
-  it('publishes built JavaScript with its declarations, never TypeScript source (decision 0020)', () => {
+  it('publishes built JavaScript with its declarations, never TypeScript source (decision 0016)', () => {
     expect(['src/index.ts', 'src/tree.tsx', 'bin/cli.mts'].map(builtPath)).toEqual(['src/index.js', 'src/tree.js', 'bin/cli.mjs'])
     expect(builtExports({
       '.': './src/index.ts',
@@ -242,7 +242,7 @@ describe('staging a package to publish', () => {
   })
 })
 
-describe('a framework adapter\'s own version line (decision 0009 point 7)', () => {
+describe('a framework adapter\'s own version line (decision 0012 point 7)', () => {
   const adapter = (fields: Record<string, unknown>) => json({ name: '@x/next', version: '2.3.0', versioning: 'own', license: 'Apache-2.0', private: true, type: 'module', exports: { '.': './src/index.ts' }, publishConfig: { access: 'public' }, peerDependencies: { '@x/tree': '^0.4.0', 'fw': '^1.0.0' }, devDependencies: { '@x/tree': 'workspace:*' }, ...fields })
   const plan = (version = '0.4.0') => {
     const workspace = workspacePackages(repo)
@@ -297,7 +297,7 @@ describe('a framework adapter\'s own version line (decision 0009 point 7)', () =
   })
 })
 
-describe('licences (decision 0020)', () => {
+describe('licences (decision 0016)', () => {
   const kitRepo = fileURLToPath(new URL('../..', import.meta.url))
   // A workspace of its own: the root and two packages.
   const licensed = mkdtempSync(join(tmpdir(), 'kit-licence-test-'))
@@ -350,10 +350,10 @@ describe('licences (decision 0020)', () => {
     expect(tarballProblems('@x/client', packed(good))).toEqual([])
     const { LICENSE: _licence, NOTICE: _notice, ...bare } = good
     expect(tarballProblems('@x/client', packed({ ...bare, 'package.json': json({ name: '@x/client', license: 'MIT' }) }))).toEqual([
-      '@x/client: packed with license MIT, LICENSE missing or not the Apache License and no NOTICE of SHADE\'s, not Apache-2.0 with both (decision 0020)'
+      '@x/client: packed with license MIT, LICENSE missing or not the Apache License and no NOTICE of SHADE\'s, not Apache-2.0 with both (decision 0016)'
     ])
     expect(tarballProblems('@x/client', packed({ ...good, 'src/index.ts': '', 'cli.mts': '' }))).toEqual([
-      '@x/client: packed with TypeScript source (src/index.ts, cli.mts), not built JavaScript (decision 0020)'
+      '@x/client: packed with TypeScript source (src/index.ts, cli.mts), not built JavaScript (decision 0016)'
     ])
   })
 })

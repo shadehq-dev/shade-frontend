@@ -5,7 +5,7 @@ import { scriptHashes, styleHashes } from '../src/content-security.ts'
 
 const sha = (text: string) => `'sha256-${createHash('sha256').update(text).digest('base64')}'`
 
-describe('the hashes of what a page wrote itself (decision 0017 point 6)', () => {
+describe('the hashes of what a page wrote itself (decision 0016 point 6)', () => {
   it('hashes the inline scripts and style blocks in the markup it is given, never JSON data or a script file', () => {
     const markup = '<script>mode()</script><script type="module">go()</script><script src="/a.js"></script><script type="application/ld+json">{}</script><script type="application/json">[]</script><style>:root{}</style>'
     expect(scriptHashes(markup)).toEqual([sha('mode()'), sha('go()')])

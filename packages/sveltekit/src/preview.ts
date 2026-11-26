@@ -2,7 +2,7 @@ import { headOf, scriptHashes, styleHashes } from '@shadestack/client/content-se
 import { previewHeaders, previewPolicyFromEnv } from '@shadestack/client/preview'
 
 /*
- * The preview route of a SvelteKit site (decision 0017), with the contract SHADE's own site keeps
+ * The preview route of a SvelteKit site (decision 0016), with the contract SHADE's own site keeps
  * (`@shadestack/client/preview`): the route's `load` reads the draft (`readPreview`), and this handle gives the
  * answer its headers and Content-Security-Policy.
  */

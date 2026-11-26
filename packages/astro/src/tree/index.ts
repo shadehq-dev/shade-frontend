@@ -1,4 +1,4 @@
-// `@shadestack/astro/tree`: the new website editor's pages in Astro (decision 0017), on `@shadestack/render`.
+// `@shadestack/astro/tree`: the new website editor's pages in Astro (decision 0016), on `@shadestack/render`.
 import ShadeHead from './ShadeHead.astro'
 import ShadeNodes from './ShadeNodes.astro'
 import ShadeTree from './ShadeTree.astro'

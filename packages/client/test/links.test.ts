@@ -15,7 +15,7 @@ function recording(answer: () => Response) {
 const view = { status: 'open', language: 'en', title: 'Cancel booking', text: ['Cancel it?'], action: { button: 'Cancel' } }
 const link = { owner: 'bookings', purpose: 'booking-cancel', token: 'abc' }
 
-describe('signed links on a frontend\'s own page (decision 0055 point 7.8)', () => {
+describe('signed links on a frontend\'s own page (decision 0002 point 21.8)', () => {
   it('reads the link from the page\'s address', () => {
     expect(linkFromAddress('https://www.example.org/links?owner=bookings&purpose=booking-cancel&token=abc')).toEqual(link)
     expect(linkFromAddress('/links?owner=bookings&purpose=booking-cancel&token=abc')).toEqual(link)

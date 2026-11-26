@@ -1,6 +1,6 @@
 packages:
   - packages/*
-  # Template sites Desk copies into a new site (decision 0017); built by `pnpm test:starters` so they never drift.
+  # Template sites Desk copies into a new site (decision 0016); built by `pnpm test:starters` so they never drift.
   - starters/*
   - e2e
 

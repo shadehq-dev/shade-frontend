@@ -1,5 +1,5 @@
 /**
- * `@shadestack/client/consent`: the consent banner for every framework (decision 0018 point 6), framework-free.
+ * `@shadestack/client/consent`: the consent banner for every framework (decision 0017 point 6), framework-free.
  * - `consentBannerHtml(categories, words)`: the banner's markup, which the Astro, Next, Nuxt and SvelteKit wrappers
  *   put in a `<div class="shade-consent-root">`; `consentSettingsLinkHtml(words)` the footer's settings link. The words
  *   are the site data's `words.consent`, in the page's language (core's language files): the banner says what it's given.
