@@ -28,6 +28,9 @@ const NEEDS_ID: ReadonlySet<string> = new Set(['shade:dialog', 'shade:tabs', 'sh
 /** The widgets whose properties may change in the browser: the rest are fixed when they render. */
 const LIVE_PROPS: ReadonlySet<string> = new Set(['shade:disclosure', 'shade:dialog', 'shade:tab', 'shade:menu-item', 'shade:skip-link'])
 
+/** The widgets that report fixed properties themselves, in words that name the widget: the general check leaves them out. */
+const REPORTS_OWN_LIVE_PROPS: ReadonlySet<string> = new Set(['shade:navigation', 'shade:icon', 'shade:code', 'shade:embed'])
+
 /** What one widget's resolver is given: the widget's node, its properties and the closures every widget uses. */
 interface WidgetCall {
   r: Resolver
@@ -310,7 +313,7 @@ export function resolveWidget(r: Resolver, node: ComponentNode, ctx: Ctx): Templ
     report(ctx, node.id, { code: 'widget', reason: `${name} can't stand in a part that repeats or changes in the browser` })
     return []
   }
-  if (Object.keys(live).length && !LIVE_PROPS.has(name)) {
+  if (Object.keys(live).length && !LIVE_PROPS.has(name) && !REPORTS_OWN_LIVE_PROPS.has(name)) {
     report(ctx, node.id, { code: 'widget', reason: `${name}'s properties are fixed when it renders` })
   }
   const words = input.words

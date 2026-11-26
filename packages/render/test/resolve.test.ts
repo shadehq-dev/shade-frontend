@@ -859,9 +859,9 @@ describe('resolvePage: widget refusals, live properties and ids', () => {
 
   it('reports a property that is fixed when a widget renders, and says nothing of one that may change', () => {
     const fixed = (node: TreeNode) => perRequest(node).issues.map(issue => issue.reason)
-    // The icon, the code sample and the navigation say it twice: the general check and their own.
-    expect(fixed(widget('i', 'shade:icon', { name: lit('mail'), label: visitor }))).toEqual(['shade:icon\'s properties are fixed when it renders', 'An icon\'s properties are fixed when it renders'])
-    expect(fixed(widget('c', 'shade:code', { code: lit({ en: 'x' }), language: visitor }))).toEqual(['shade:code\'s properties are fixed when it renders', 'A code sample\'s properties are fixed when it renders'])
+    // The icon, the code sample, the navigation and the embed say it once, in their own words.
+    expect(fixed(widget('i', 'shade:icon', { name: lit('mail'), label: visitor }))).toEqual(['An icon\'s properties are fixed when it renders'])
+    expect(fixed(widget('c', 'shade:code', { code: lit({ en: 'x' }), language: visitor }))).toEqual(['A code sample\'s properties are fixed when it renders'])
     expect(fixed(widget('s', 'shade:accordion', { exclusive: visitor }))).toEqual(['shade:accordion\'s properties are fixed when it renders'])
     // Allowed: a disclosure's summary, a dialog's texts, a skip link's label (not whether a disclosure starts open).
     expect(fixed(widget('d', 'shade:disclosure', { summary: visitor }))).toEqual([])
