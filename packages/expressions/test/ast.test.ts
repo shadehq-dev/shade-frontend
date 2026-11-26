@@ -39,6 +39,41 @@ describe('readExpression', () => {
     expect(codes({ type: 'path', root: 'entry', keys: 'title' })).toEqual(['structure@keys'])
   })
 
+  const hiddenProto = Object.defineProperty({ type: 'literal', value: 1 }, '__proto__', { value: {}, enumerable: false })
+  const refusals: { name: string, input: unknown, issues: string[] }[] = [
+    { name: 'a part with an unknown type', input: { type: 7 }, issues: ['structure@type: Unknown expression part 7'] },
+    { name: 'a part with no type', input: {}, issues: ['structure@type: Unknown expression part undefined'] },
+    { name: 'a part with a key it has no use for', input: { type: 'path', root: 'entry', keys: [], value: 1 }, issues: ['structure@value: A path has no value'] },
+    { name: 'a part with its own hidden __proto__', input: hiddenProto, issues: ['structure@__proto__: A literal has no __proto__'] },
+    { name: 'a part missing a key', input: { type: 'conditional', test: lit(true), then: lit(1) }, issues: ['structure@else: A conditional needs its else'] },
+    { name: 'a literal of another type', input: { type: 'literal', value: 1n }, issues: ['structure@value: A literal is a text, a number, true, false or null'] },
+    { name: 'a -0 literal', input: lit(-0), issues: ['structure@value: Write 0, not -0'] },
+    { name: 'a literal that is not finite', input: lit(Number.NaN), issues: ['structure@value: A number must be finite'] },
+    { name: 'a path with keys that are no list', input: { type: 'path', root: 'entry', keys: null }, issues: [`structure@keys: Read 0 to ${LIMITS.keys} fields`] },
+    { name: 'a path with an invalid root and key', input: path('1x', '2y'), issues: ['structure@root', 'structure@keys.0'] },
+    { name: 'a member with no keys', input: { type: 'member', object: call('first', path('xs')), keys: [] }, issues: [`structure@keys: Read 1 to ${LIMITS.keys} fields`] },
+    { name: 'a member of too many keys', input: { type: 'member', object: call('first', path('xs')), keys: Array.from({ length: LIMITS.keys + 1 }, (_, index) => `k${index}`) }, issues: [`too-large@keys: Read 1 to ${LIMITS.keys} fields`] },
+    { name: 'a member of something that is not an object', input: { type: 'member', object: null, keys: ['a'] }, issues: ['structure@object: An expression part is an object with a type'] },
+    { name: 'a unary with an unknown operator, of its operand too', input: { type: 'unary', operator: 'void', operand: null }, issues: ['structure@operator: Unknown operator void', 'structure@operand: An expression part is an object with a type'] },
+    { name: 'a binary, left part before right', input: { type: 'binary', operator: '+', left: null, right: 5 }, issues: ['structure@left: An expression part is an object with a type', 'structure@right: An expression part is an object with a type'] },
+    { name: 'a conditional, test then then then else', input: { type: 'conditional', test: 1, then: 2, else: 3 }, issues: ['structure@test', 'structure@then', 'structure@else'] },
+    { name: 'a call with a bad name and arguments in order', input: { type: 'call', name: '1x', args: [1, 2] }, issues: ['structure@name', 'structure@args.0', 'structure@args.1'] },
+    { name: 'a call of too many arguments', input: call('min', ...Array.from({ length: LIMITS.args + 1 }, () => lit(1))), issues: [`too-large@args: A call takes 0 to ${LIMITS.args} arguments`] }
+  ]
+
+  it.each(refusals)('refuses $name, with its issues in order', ({ input, issues }) => {
+    const result = readExpression(input)
+    expect(result.ok).toBe(false)
+    const found = result.ok ? [] : result.issues.map(issue => `${issue.code}@${issue.path}: ${issue.message}`)
+    expect(found.map((line, index) => issues[index]!.includes(': ') ? line : line.slice(0, line.indexOf(': ')))).toEqual(issues)
+  })
+
+  it('accepts true, false and null literals', () => {
+    expect(codes(lit(true))).toEqual([])
+    expect(codes(lit(false))).toEqual([])
+    expect(codes(lit(null))).toEqual([])
+  })
+
   it('refuses a class instance or an object with another prototype as a node', () => {
     class Node { type = 'literal'; value = 1 }
     expect(codes(new Node())).toEqual(['structure@'])
