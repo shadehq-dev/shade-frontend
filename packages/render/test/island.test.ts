@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { TreeNode } from '@shadestack/tree'
 import { toHtml } from '../src/html.ts'
-import { createIsland, type IslandError } from '../src/island.ts'
+import { createIsland, type IslandError, type IslandOptions } from '../src/island.ts'
 import { resolvePage, type LibraryComponent } from '../src/resolve.ts'
 import type { ClientIslandData } from '../src/resolved.ts'
 import { bound, el, ex, lit, text, tree } from '../src/test-helpers.ts'
@@ -555,6 +555,164 @@ describe('client islands (decision 0017)', () => {
       expect(vi.getTimerCount()).toBe(0)
     } finally {
       vi.useRealTimers()
+    }
+  })
+})
+
+describe('client island actions that fail, stop or fall back to the browser', () => {
+  const press = { value: '', checked: false }
+  /** An island with one button running these actions, and the errors it reports. */
+  const button = (actions: unknown[], state: Record<string, unknown> = {}, options: IslandOptions = {}) => {
+    const errors: IslandError[] = []
+    const island = createIsland(islandOf([el('b', 'button', { type: 'button' }, [text('t', 'Go')], { events: click(actions) })], state), { onError: error => errors.push(error), ...options })
+    return { island, errors }
+  }
+  const status = { status: { type: 'text', initial: lit('') } }
+  const socket = { live: { type: 'socket', initial: lit(null) } }
+
+  it.each([
+    ['going nowhere', [{ action: 'navigate', to: bound('null') }], {}, { navigate: vi.fn() }, 'navigate', 'empty'],
+    ['a route call on a page that can\'t call routes', [{ action: 'callRoute', plugin: 'shop', route: '/cart', method: 'GET' }], {}, {}, 'callRoute', 'context'],
+    ['a challenge on a page that can\'t solve one', [{ action: 'callRoute', plugin: 'forms', route: '/send', method: 'POST', challenge: true }], {}, { callRoute: vi.fn(async () => null) }, 'callRoute', 'context'],
+    ['a copy the browser refuses, without a status', [{ action: 'copyText', text: ex('\'x\'') }], {}, { copy: () => Promise.reject(new Error('denied')) }, 'copyText', 'failed'],
+    ['sending on a socket that isn\'t open', [{ action: 'sendSocket', socket: 'live', type: 'refresh', data: {} }], socket, {}, 'sendSocket', 'structure']
+  ] as const)('reports %s, and the actions after it don\'t run', async (_name, actions, state, options, place, code) => {
+    const { island, errors } = button([...actions, { action: 'setState', state: 'after', value: ex('true') }], { ...state, after: { type: 'boolean', initial: lit(false) } }, options)
+    await island.dispatch(0, 'click', press)
+    expect(errors).toEqual([{ island: 'ci', place, code }])
+    expect(island.state().after).toBe(false)
+  })
+
+  it('reports, from island data that was tampered with, a toggle of what isn\'t on/off and where in its expression an action failed', async () => {
+    const forged = (action: unknown): ClientIslandData => ({
+      key: 'x',
+      locale: 'en',
+      state: { name: 'Ann', count: 0, results: [] },
+      types: { name: { type: 'text' }, count: { type: 'number' }, results: { type: 'list', items: 'searchResult' } },
+      template: [{ kind: 'element', tag: 'button', attributes: {}, events: [{ on: 'click', actions: [action as never] }], children: [] }]
+    })
+    const errors: IslandError[] = []
+    await createIsland(forged({ action: 'toggleState', state: 'name' }), { onError: error => errors.push(error) }).dispatch(0, 'click', press)
+    await createIsland(forged({ action: 'setState', state: 'count', value: { live: ex('-\'a\' + 1') } }), { onError: error => errors.push(error) }).dispatch(0, 'click', press)
+    expect(errors).toEqual([{ island: 'x', place: 'toggleState', code: 'type' }, { island: 'x', place: 'setState', code: 'type', path: 'left' }])
+    // A search for what isn't text searches nothing; a copy of nothing copies empty text.
+    const search = vi.fn(async () => [])
+    const copy = vi.fn(async () => {})
+    await createIsland(forged({ action: 'searchSite', query: { live: ex('42') }, results: 'results' }), { search, onError: error => errors.push(error) }).dispatch(0, 'click', press)
+    await createIsland(forged({ action: 'copyText', text: { live: ex('null') } }), { copy, onError: error => errors.push(error) }).dispatch(0, 'click', press)
+    expect(search).not.toHaveBeenCalled()
+    expect(copy).toHaveBeenCalledWith('')
+    expect(errors).toHaveLength(2)
+  })
+
+  it('runs nothing once stopped, also when an action stops it between two actions', async () => {
+    const navigate = vi.fn()
+    const { island } = button([{ action: 'navigate', to: bound('\'/a\'') }, { action: 'navigate', to: bound('\'/b\'') }], {}, { navigate: (url: string) => (navigate(url), island.stop()) })
+    await island.dispatch(0, 'click', press)
+    expect(navigate.mock.calls).toEqual([['/a']])
+  })
+
+  const failure = (status: number) => Object.assign(new Error('down'), { status })
+  it.each<[string, unknown[], Record<string, unknown>, (halt: () => void) => IslandOptions, Record<string, unknown>]>([
+    ['a search', [{ action: 'searchSite', query: ex('\'rope\''), results: 'results' }], { results: { type: 'list', items: 'searchResult', initial: lit([]) } }, halt => ({ search: async () => (halt(), [{ title: 'x', url: '/x', excerpt: '' }]) }), { results: [] }],
+    ['a challenge being solved', [{ action: 'callRoute', plugin: 'forms', route: '/send', method: 'POST', challenge: true, status: 'status' }], status, halt => ({ callRoute: async (_plugin, route) => (route === '/challenge' ? null : halt()), solveChallenge: async () => (halt(), 'answer') }), { status: 'sending' }],
+    ['a route call that fails', [{ action: 'callRoute', plugin: 'shop', route: '/cart', method: 'POST' }], {}, halt => ({ callRoute: async () => {
+      halt()
+      throw failure(503)
+    } }), {}],
+    ['an account step', [{ action: 'account', step: 'signOut', status: 'status' }], status, halt => ({ account: async () => (halt(), { status: 'signedOut' }) }), { status: 'sending' }],
+    ['a copy', [{ action: 'copyText', text: ex('\'x\''), status: 'status' }], status, halt => ({ copy: async () => halt() }), { status: '' }],
+    ['a copy that fails, without a status', [{ action: 'copyText', text: ex('\'x\'') }], {}, halt => ({ copy: async () => {
+      halt()
+      throw new Error('denied')
+    } }), {}]
+  ])('changes nothing and reports nothing when it stops during %s', async (_name, actions, state, options, expected) => {
+    const made = button([...actions, { action: 'setState', state: 'after', value: ex('true') }], { ...state, after: { type: 'boolean', initial: lit(false) } }, options(() => made.island.stop()))
+    await made.island.dispatch(0, 'click', press)
+    expect(made.errors).toEqual([])
+    expect(made.island.state()).toEqual({ ...expected, after: false })
+  })
+
+  it('takes no account step, and opens no socket, when it stops while their code loads', async () => {
+    vi.stubGlobal('location', { href: 'http://localhost/' })
+    try {
+      const account = vi.fn(async () => ({ status: 'signedOut' as const }))
+      const signing = button([{ action: 'account', step: 'signOut', status: 'status' }], status, { account })
+      const signed = signing.island.dispatch(0, 'click', press)
+      signing.island.stop()
+      await signed
+      expect(account).not.toHaveBeenCalled()
+      const opened = vi.fn(() => ({ send: () => true, close: () => {} }))
+      const listen = [{ action: 'listenSocket', plugin: 'chat', path: '/rooms', socket: 'live' }]
+      const stopping = button(listen, socket, { socket: opened })
+      const running = stopping.island.dispatch(0, 'click', press)
+      stopping.island.stop()
+      await running
+      expect(opened).not.toHaveBeenCalled()
+      // Listening twice keeps the one socket.
+      const { island } = button(listen, socket, { socket: opened })
+      await island.dispatch(0, 'click', press)
+      await island.dispatch(0, 'click', press)
+      expect(opened).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('ignores a realtime update that comes after it stopped', async () => {
+    const data = islandOf([
+      el('p', 'p', {}, [text('t', 'Order')], { events: [{ on: 'load', actions: [{ action: 'callRoute', plugin: 'shop', route: '/status', method: 'GET', result: 'order', repeat: { every: 30, while: ex('state.order.status == \'pending\''), realtime: true } }] }] })
+    ], { order: { type: 'answer', route: { plugin: 'shop', method: 'GET', route: '/status' }, initial: lit(null) } })
+    const callRoute = vi.fn(async () => ({ status: 'pending' }))
+    const changes: (() => void)[] = []
+    const island = createIsland(data, { callRoute, schedule: () => {}, listen: (_address, changed) => (changes.push(changed), () => {}) })
+    await island.start()
+    island.stop()
+    changes[0]!()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(callRoute).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps an answer of nothing as null', async () => {
+    const answers: unknown[] = [{ items: 1 }, undefined]
+    const { island } = button([{ action: 'callRoute', plugin: 'shop', route: '/cart', method: 'GET', result: 'cart' }], { cart: { type: 'answer', route: { plugin: 'shop', method: 'GET', route: '/cart' }, initial: lit(null) } }, { callRoute: async () => answers.shift() })
+    await island.dispatch(0, 'click', press)
+    expect(island.state().cart).toEqual({ items: 1 })
+    await island.dispatch(0, 'click', press)
+    expect(island.state().cart).toBeNull()
+  })
+
+  it('falls back to the browser\'s own navigation, clipboard, account API, search and realtime updates', async () => {
+    const assign = vi.fn()
+    const writeText = vi.fn(async () => {})
+    vi.stubGlobal('location', { assign, origin: 'https://example.org', pathname: '/', href: 'https://example.org/', search: '', hash: '' })
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })))
+    vi.stubGlobal('EventSource', undefined)
+    try {
+      const going = button([{ action: 'navigate', to: bound('\'/next\'') }])
+      await going.island.dispatch(0, 'click', press)
+      expect(assign).toHaveBeenCalledWith('/next')
+      const copying = button([{ action: 'copyText', text: ex('\'SHADE\''), status: 'status' }], status)
+      await copying.island.dispatch(0, 'click', press)
+      expect(writeText).toHaveBeenCalledWith('SHADE')
+      expect(copying.island.state().status).toBe('copied')
+      const asking = button([{ action: 'account', step: 'session', status: 'status' }], status)
+      await asking.island.dispatch(0, 'click', press)
+      expect(asking.island.state().status).toBe('unavailable')
+      // Without a Pagefind index (as here) the search fails like any action.
+      const searching = button([{ action: 'searchSite', query: ex('\'rope\''), results: 'results' }], { results: { type: 'list', items: 'searchResult', initial: lit([]) } })
+      await searching.island.dispatch(0, 'click', press)
+      expect(searching.errors).toEqual([{ island: 'ci', place: 'searchSite', code: 'failed' }])
+      // Without EventSource it listens to nothing; the repeat still asks.
+      const waits: (() => void)[] = []
+      const repeating = button([{ action: 'callRoute', plugin: 'shop', route: '/status', method: 'GET', result: 'order', repeat: { every: 30, while: ex('true'), realtime: true } }], { order: { type: 'answer', route: { plugin: 'shop', method: 'GET', route: '/status' }, initial: lit(null) } }, { callRoute: async () => ({ status: 'pending' }), schedule: run => void waits.push(run) })
+      await repeating.island.dispatch(0, 'click', press)
+      expect(waits).toHaveLength(1)
+      expect(repeating.errors).toEqual([])
+      repeating.island.stop()
+    } finally {
+      vi.unstubAllGlobals()
     }
   })
 })
