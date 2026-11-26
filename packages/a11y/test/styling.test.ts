@@ -661,3 +661,50 @@ describe('visitors\' settings and feature tests', () => {
     expect(issues[0]!.message).toContain('in forced colours (high contrast)')
   })
 })
+
+describe('what an element takes from the one around it', () => {
+  interface Case {
+    name: string
+    outer: Declarations
+    inner: Declarations
+    tag?: string
+    /** The page's own background is not a colour, so nothing behind the texts can be read. */
+    unreadablePage?: true
+    failing: string[]
+    unresolved: string[]
+    thin: string[]
+  }
+  const white = { 'background-color': hex('#ffffff'), 'color': hex('#000000') }
+  const faint = hex('#eeeeee')
+  const wide = { kind: 'length' as const, value: 10, unit: 'vw' as const }
+  const gradient = (...colors: string[]) => ({ kind: 'gradient' as const, angle: 180, stops: colors.map(color => ({ color: hex(color) })) })
+  const outline = { 'color': keyword('transparent'), 'text-stroke-width': px(1), 'text-stroke-color': hex('#111111') }
+
+  const cases: Case[] = [
+    { name: 'a text colour of initial is black', outer: { 'background-color': hex('#000000'), 'color': hex('#ffffff') }, inner: { color: keyword('initial') }, failing: ['text'], unresolved: [], thin: [] },
+    { name: 'an opacity of inherit comes to no number, so it can\'t be computed', outer: white, inner: { opacity: keyword('inherit') }, failing: [], unresolved: ['text'], thin: [] },
+    { name: 'a background colour over a page background that can\'t be read can\'t be computed', outer: white, inner: {}, unreadablePage: true, failing: [], unresolved: ['text'], thin: [] },
+    { name: 'a gradient over a page background that can\'t be read can\'t be computed', outer: { color: hex('#000000') }, inner: { 'background-image': gradient('#ffffff', '#eeeeee') }, unreadablePage: true, failing: [], unresolved: ['text'], thin: [] },
+    { name: 'a heading reads as large text when the size around it is known', outer: { ...white, 'font-size': px(16) }, inner: { color: hex('#949494') }, tag: 'h1', failing: [], unresolved: [], thin: [] },
+    { name: 'a heading is not large text when the size around it comes to no length', outer: { ...white, 'font-size': wide }, inner: { color: hex('#949494') }, tag: 'h1', failing: ['text'], unresolved: [], thin: [] },
+    { name: 'an outline is read where the size around it comes to no length', outer: { ...white, 'font-size': wide }, inner: outline, failing: [], unresolved: [], thin: ['text'] },
+    { name: 'an outline width is inherited', outer: { ...white, ...outline }, inner: {}, failing: [], unresolved: [], thin: ['text'] },
+    { name: 'an outline width of initial is none, which leaves a transparent fill unreadable', outer: { ...white, ...outline }, inner: { 'text-stroke-width': keyword('initial') }, failing: ['text'], unresolved: [], thin: [] },
+    { name: 'text under visibility hidden is skipped', outer: { ...white, visibility: keyword('hidden') }, inner: { color: faint }, failing: [], unresolved: [], thin: [] },
+    { name: 'visibility visible shows what is inside a hidden element again', outer: { ...white, visibility: keyword('hidden') }, inner: { color: faint, visibility: keyword('visible') }, failing: ['text'], unresolved: [], thin: [] },
+    { name: 'visibility inherit takes the hidden state of the element around it', outer: { ...white, visibility: keyword('hidden') }, inner: { color: faint, visibility: keyword('inherit') }, failing: [], unresolved: [], thin: [] },
+    { name: 'visibility collapse hides like hidden', outer: white, inner: { color: faint, visibility: keyword('collapse') }, failing: [], unresolved: [], thin: [] },
+    { name: 'visibility unset takes the visible state of the element around it', outer: white, inner: { color: faint, visibility: keyword('unset') }, failing: ['text'], unresolved: [], thin: [] }
+  ]
+
+  it.each(cases)('$name', ({ outer, inner, tag, unreadablePage, failing: failed, unresolved, thin }) => {
+    const text = txt('Text', 'text')
+    const around = el('div', {}, [el(tag ?? 'p', {}, [text], { classes: ['inner'] })], { classes: ['outer'] })
+    // `color-background` is read as the page's background: a number is not a colour.
+    const broken = { variables: [{ id: 'theme', modes: ['light' as const], variables: [{ name: 'color-background', type: 'number' as const, values: { light: num(1) } }] }] }
+    const styles = site([style('outer', [{ declarations: outer }]), style('inner', [{ declarations: inner }])], unreadablePage ? broken : {})
+    const report = checkPage({ page: inMain(around), styles })
+    const ids = (rule: Parameters<typeof issuesOf>[1]) => [...new Set(issuesOf(report, rule).map(issue => issue.nodeId).filter(id => id === 'text'))]
+    expect({ failing: failing(report), unresolved: ids('contrast-unresolved'), thin: ids('text-outline-thin') }).toEqual({ failing: failed, unresolved, thin })
+  })
+})
