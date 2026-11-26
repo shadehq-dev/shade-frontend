@@ -453,6 +453,89 @@ describe('resolvePage: islands', () => {
     expect(codes([counter([el('d', 'div', {}, [], { events: [{ on: 'click', actions: [{ action: 'toggleState', state: 'count' }] }] })])])).toEqual(['event'])
   })
 
+  describe('an event\'s actions, one case per kind', () => {
+    const states = {
+      count: { type: 'number', initial: lit(0) },
+      open: { type: 'boolean', initial: lit(false) },
+      note: { type: 'text', initial: lit('') },
+      answer: { type: 'answer', route: { plugin: 'wishlist', method: 'GET', route: '/items' }, initial: lit(null) },
+      who: { type: 'account', initial: lit(null) },
+      heard: { type: 'socket', initial: lit(null) },
+      found: { type: 'list', items: 'searchResult', initial: lit([]) }
+    }
+    const plugin = { plugin: 'wishlist', route: '/items', method: 'GET' }
+    const socket = { plugin: 'chat', path: '/room', socket: 'heard' }
+    const nothing = ex('nope.value')
+    // The island's template holds the events the button kept; none when the handler was refused.
+    const resolved = (action: Record<string, unknown>, on = 'click') => {
+      const result = render([counter([el('b', 'button', { type: 'button' }, [], { events: [{ on, actions: [action as never] } as never] })], states)], { entry: { bad: { kind: 'url', url: 'javascript:alert(1)' }, good: { kind: 'url', url: '/shop' } } })
+      const events = ((result.islands[0]?.template as { events?: { actions: unknown[] }[] }[] | undefined)?.[0]?.events) ?? []
+      return { reasons: result.issues.map(issue => issue.reason ?? issue.error), actions: events.flatMap(event => event.actions) }
+    }
+    const refused = (reason: string) => ({ reasons: [reason], actions: [] })
+    const stopped = { reasons: [expect.any(String)], actions: [] }
+
+    it.each<[string, Record<string, unknown>, { reasons: unknown[], actions: unknown[] }]>([
+      ['setState on an undeclared state', { action: 'setState', state: 'gone', value: ex('1') }, refused('There is no state gone')],
+      ['setState on a route\'s answer', { action: 'setState', state: 'answer', value: ex('1') }, refused('answer keeps a route\'s answer')],
+      ['setState on who is signed in', { action: 'setState', state: 'who', value: ex('1') }, refused('who keeps who is signed in')],
+      ['setState on what a socket heard', { action: 'setState', state: 'heard', value: ex('1') }, refused('heard keeps what a socket heard')],
+      ['setState with a value that gives nothing', { action: 'setState', state: 'count', value: nothing }, stopped],
+      ['toggleState on a state that is not on/off', { action: 'toggleState', state: 'count' }, refused('There is no on/off state count')],
+      ['toggleState on an undeclared state', { action: 'toggleState', state: 'gone' }, refused('There is no on/off state gone')],
+      ['navigate to an expression that gives nothing', { action: 'navigate', to: { kind: 'binding', expression: nothing } }, stopped],
+      ['navigate to a link field with an address that is not allowed', { action: 'navigate', to: { kind: 'binding', expression: ex('entry.bad') } }, refused('The address is not allowed')],
+      ['copyText with a status that is not a text state', { action: 'copyText', text: ex('1'), status: 'count' }, refused('There is no text state count')],
+      ['copyText with a text that gives nothing', { action: 'copyText', text: nothing }, stopped],
+      ['searchSite with results that are not a list of search results', { action: 'searchSite', query: ex('1'), results: 'note' }, refused('There is no list of search results note')],
+      ['searchSite with undeclared results', { action: 'searchSite', query: ex('1'), results: 'gone' }, refused('There is no list of search results gone')],
+      ['searchSite with a query that gives nothing', { action: 'searchSite', query: nothing, results: 'found' }, stopped],
+      ['callRoute with an undeclared result', { ...plugin, action: 'callRoute', result: 'gone' }, refused('There is no answer state gone')],
+      ['callRoute with a result that is not an answer state', { ...plugin, action: 'callRoute', result: 'note' }, refused('There is no answer state note')],
+      ['callRoute with a status that is not a text state', { ...plugin, action: 'callRoute', status: 'count' }, refused('There is no text state count')],
+      ['callRoute with a repeat condition that gives nothing', { ...plugin, action: 'callRoute', repeat: { every: 5, while: nothing } }, stopped],
+      ['callRoute with a query field that gives nothing', { ...plugin, action: 'callRoute', query: { q: nothing } }, stopped],
+      ['callRoute with a body field that gives nothing', { ...plugin, action: 'callRoute', body: { q: nothing } }, stopped],
+      ['account with an undeclared status', { action: 'account', step: 'session', status: 'gone' }, refused('There is no text state gone')],
+      ['account with a status that is not a text state', { action: 'account', step: 'session', status: 'count' }, refused('There is no text state count')],
+      ['account with an account that is not an account state', { action: 'account', step: 'session', status: 'note', account: 'note' }, refused('There is no account state note')],
+      ['listenSocket with an undeclared socket', { ...socket, action: 'listenSocket', socket: 'gone' }, refused('There is no socket state gone')],
+      ['listenSocket with a socket that is not a socket state', { ...socket, action: 'listenSocket', socket: 'note' }, refused('There is no socket state note')],
+      ['listenSocket with a param that gives nothing', { ...socket, action: 'listenSocket', params: { room: nothing } }, stopped],
+      ['listenSocket that opens a socket after a message', { ...socket, action: 'listenSocket', then: [{ action: 'listenSocket', ...socket }] }, refused('A socket does not open or send on a socket after a message')],
+      ['listenSocket that sends on a socket after a message', { ...socket, action: 'listenSocket', then: [{ action: 'sendSocket', socket: 'heard', type: 'hi' }] }, refused('A socket does not open or send on a socket after a message')],
+      ['listenSocket whose next action is refused', { ...socket, action: 'listenSocket', then: [{ action: 'toggleState', state: 'count' }] }, refused('There is no on/off state count')],
+      ['listenSocket whose next action gives nothing', { ...socket, action: 'listenSocket', then: [{ action: 'setState', state: 'count', value: nothing }] }, stopped],
+      ['sendSocket on a state that is not a socket', { action: 'sendSocket', socket: 'note', type: 'hi' }, refused('There is no socket state note')],
+      ['sendSocket on an undeclared state', { action: 'sendSocket', socket: 'gone', type: 'hi' }, refused('There is no socket state gone')],
+      ['sendSocket with a data field that gives nothing', { action: 'sendSocket', socket: 'heard', type: 'hi', data: { text: nothing } }, stopped]
+    ])('refuses %s', (_name, action, expected) => {
+      expect(resolved(action)).toEqual(expected)
+    })
+
+    it('keeps what it can run, with the optional parts only when they are given', () => {
+      const own = { status: 'note' }
+      expect(resolved({ action: 'navigate', to: { kind: 'literal', value: '/shop' } }).actions).toEqual([{ action: 'navigate', to: { value: '/shop' } }])
+      expect(resolved({ action: 'navigate', to: { kind: 'binding', expression: ex('entry.good') } }).actions).toEqual([{ action: 'navigate', to: { value: '/shop' } }])
+      expect(resolved({ action: 'copyText', text: ex('1'), ...own }).actions).toEqual([{ action: 'copyText', text: { value: 1 }, status: 'note' }])
+      expect(resolved({ action: 'copyText', text: ex('1') }).actions).toEqual([{ action: 'copyText', text: { value: 1 } }])
+      expect(resolved({ action: 'searchSite', query: ex('1'), results: 'found' }).actions).toEqual([{ action: 'searchSite', query: { value: 1 }, results: 'found' }])
+      expect(resolved({ ...plugin, action: 'callRoute', result: 'answer', ...own, query: { q: ex('1') } }).actions).toEqual([{ action: 'callRoute', plugin: 'wishlist', route: '/items', method: 'GET', query: { q: { value: 1 } }, body: {}, result: 'answer', status: 'note' }])
+      expect(resolved({ action: 'account', step: 'session', ...own, account: 'who', form: 'login' }).actions).toEqual([{ action: 'account', step: 'session', status: 'note', account: 'who', form: 'login' }])
+      expect(resolved({ action: 'account', step: 'session', ...own }).actions).toEqual([{ action: 'account', step: 'session', status: 'note' }])
+      expect(resolved({ ...socket, action: 'listenSocket', params: { room: ex('1') }, then: [{ action: 'toggleState', state: 'open' }] }).actions).toEqual([{ action: 'listenSocket', plugin: 'chat', path: '/room', socket: 'heard', params: { room: { value: 1 } }, then: [{ action: 'toggleState', state: 'open' }] }])
+      expect(resolved({ ...socket, action: 'listenSocket' }).actions).toEqual([{ action: 'listenSocket', plugin: 'chat', path: '/room', socket: 'heard', params: {}, then: [] }])
+      expect(resolved({ action: 'sendSocket', socket: 'heard', type: 'hi', data: { text: ex('1') } }).actions).toEqual([{ action: 'sendSocket', socket: 'heard', type: 'hi', data: { text: { value: 1 } } }])
+      expect(resolved({ action: 'sendSocket', socket: 'heard', type: 'hi' }).actions).toEqual([{ action: 'sendSocket', socket: 'heard', type: 'hi', data: {} }])
+    })
+
+    it('stops every action of a handler at the first one that is refused', () => {
+      const result = render([counter([el('b', 'button', { type: 'button' }, [], { events: [{ on: 'click', actions: [{ action: 'toggleState', state: 'open' }, { action: 'toggleState', state: 'count' }] }] })], states)])
+      expect(result.issues.map(issue => issue.reason)).toEqual(['There is no on/off state count'])
+      expect(result.issues[0]).toMatchObject({ code: 'event', place: 'events.click' })
+    })
+  })
+
   it('refuses a load event that would act in the visitor\'s name', () => {
     const load = (action: Record<string, unknown>) => counter([el('p', 'p', {}, [], { events: [{ on: 'load', actions: [action as never] }] })], { open: { type: 'boolean', initial: lit(false) } })
     expect(codes([load({ action: 'navigate', to: lit('/elsewhere') })])).toEqual(['event'])
