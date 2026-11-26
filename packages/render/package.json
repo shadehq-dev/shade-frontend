@@ -34,7 +34,6 @@
   },
   "dependencies": {
     "@iconify-json/lucide": "^1.2.151",
-    "@shadestack/client": "workspace:*",
     "@shadestack/expressions": "workspace:*",
     "@shadestack/styles": "workspace:*",
     "@shadestack/tree": "workspace:*",

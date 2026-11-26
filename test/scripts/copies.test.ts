@@ -115,3 +115,17 @@ describe('the inline scripts the Content-Security-Policy hashes, as SHADE decide
     expect(ours).toEqual(theirs)
   })
 })
+
+describe('the live and kept code `@shadestack/render` keeps its own copy of', () => {
+  // The client's entries are for the plugins' client packages; the islands' runtime cannot import them (the client has
+  // `@shadestack/render` as a dev dependency), so it holds the same code, kept equal here.
+  it('has the live updates and sockets as the client has them', () => {
+    const names = ['listenForChanges', 'FINAL', 'FIRST_WAIT_MS', 'MAX_WAIT_MS', 'MAX_ATTEMPTS', 'backoff', 'socketAddress', 'openSocket']
+    expect(differences(resolve(root, 'packages/client/src/live.ts'), resolve(root, 'packages/render/src/live.ts'), names)).toEqual([])
+  })
+
+  it('has the kept state\'s keys, storage and event as the client has them', () => {
+    const names = ['KEPT_EVENT', 'PREFIX', 'keptKey', 'keptStorage', 'readKept', 'writeKept', 'announceKept', 'isChange', 'listenKept']
+    expect(differences(resolve(root, 'packages/client/src/kept.ts'), resolve(root, 'packages/render/src/kept.ts'), names)).toEqual([])
+  })
+})

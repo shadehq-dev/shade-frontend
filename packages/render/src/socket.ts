@@ -1,4 +1,4 @@
-import { openSocket, socketAddress, type SocketEvents, type SocketLink, type SocketStatus } from '@shadestack/client/live'
+import { openSocket, socketAddress, type SocketEvents, type SocketLink, type SocketStatus } from './live.ts'
 
 export { socketAddress, type SocketEvents, type SocketLink }
 
