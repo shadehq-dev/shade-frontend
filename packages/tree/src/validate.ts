@@ -6,7 +6,7 @@ import { attributeSpec, bindingType, isDomPropertyName, isEventAttribute, isVoid
 import { inputProblem, DEFAULT_MAX_DEPTH, DEFAULT_MAX_EXPRESSION_PARTS, DEFAULT_MAX_NODES } from './limits.ts'
 import { ClassId, LanguageCode, Name, type NodeId } from './names.ts'
 import { placeInside, placementProblem, TOP, type Place, type TreeRules } from './nesting.ts'
-import { childLists, NodeTree, SCHEMA_VERSION, type ElementNode, type ListName, type NodeType, type StateDeclaration, type TreeNode } from './nodes.ts'
+import { childLists, NodeTree, SCHEMA_VERSION, type ComponentNode, type EachNode, type ElementNode, type IslandNode, type ListName, type NodeType, type SlotNode, type StateDeclaration, type TreeNode } from './nodes.ts'
 import { LINK_SCHEMES, MEDIA_SCHEMES, SITE_ONLY, urlProblem } from './urls.ts'
 import type { ExpressionType } from '@shadestack/expressions'
 import { EntryLink, ImageLiteral, isBinding, LinkLiteral, SourceLiteral, type JsonValue, type Translated, type Value, type ValueType } from './values.ts'
@@ -558,96 +558,123 @@ export function validateTree(input: unknown, options: ValidateTreeOptions = {}):
   /** Names an Each may not take here: the roots and the items and indexes already in scope. */
   const takenNames = (scope: Scope) => new Set<string>([...RESERVED_NAMES, ...scope.items.flatMap(item => item.index ? [item.name, item.index] : [item.name])])
 
+  /** What every node is checked for: a repeated id, its depth, where it stands and its locks. */
+  const checkNode = (node: TreeNode, path: string, place: Place): void => {
+    const first = seenIds.get(node.id)
+    if (first !== undefined) report('duplicate-id', `${path}.id`, node.id, `The id "${node.id}" is used twice (also at ${first})`)
+    else seenIds.set(node.id, path)
+
+    if (place.depth > maxDepth) report('too-deep', path, node.id, `Nodes may be nested at most ${maxDepth} levels deep`)
+
+    const problem = placementProblem(place, node, options)
+    if (problem) report(problem.code, path, node.id, problem.message, problem.key)
+    checkLocks(node, path)
+  }
+
+  /** An element: its password rule, attributes and events. Null when its children are not visited. */
+  const enterElement = (node: ElementNode, path: string, scope: Scope, island: IslandContext | null): Inside | null => {
+    if (!tagSpec(node.tag)) return null
+    // A password goes to SHADE's account routes only: in a form of a client island, which only the account action
+    // sends, never read by an event of its own (whose formulas could copy it elsewhere).
+    if (isPassword(node)) {
+      if (!island?.form) report('password', path, node.id, 'A password field stands only in a form of an interactive part, for the account action')
+      if (node.events?.length) report('password', `${path}.events`, node.id, 'A password field answers no events: only the account action reads it, from its form')
+    }
+    for (const [name, value] of Object.entries(node.attributes ?? {})) checkAttribute(node.tag, name, value, scope, `${path}.attributes.${name}`, node.id)
+    if (Object.keys(node.attributes ?? {}).length > MAX_ATTRIBUTES) report('attribute', `${path}.attributes`, node.id, `An element may have at most ${MAX_ATTRIBUTES} attributes`)
+    // Inside a form of a client island, a `callRoute` with `form` sends that form.
+    const inner = island && node.tag === 'form' ? { ...island, form: node } : island
+    if (node.events) checkEvents(node.events, inner, scope, `${path}.events`, node.id)
+    if (isVoid(node.tag) && node.children?.length) {
+      report('void', `${path}.children`, node.id, `<${node.tag}> cannot contain anything`)
+      return null
+    }
+    return { scope, island: inner }
+  }
+
+  const enterComponent = (node: ComponentNode, path: string, scope: Scope): void => {
+    // Without the components there is nothing to check an instance's properties against: refused (deny by default).
+    if (!options.components) report('component', path, node.id, `Component "${node.component}" cannot be checked: no components were given`)
+    const found = options.components?.(node.component)
+    if (found) checkComponent(node, found, scope, path)
+  }
+
+  /** An Each: its source, its names and, for its items, the scope with the item in it. */
+  const enterEach = (node: EachNode, path: string, scope: Scope): Scope => {
+    // A data source written in the tree has been checked by its schema; a binding must give a list or a source.
+    if (isBinding(node.source)) checkExpression(node.source.expression, 'list', scope, `${path}.source.expression`, node.id)
+    const taken = takenNames(scope)
+    if (taken.has(node.item)) report('name', `${path}.item`, node.id, `The name ${node.item} is already in use here; choose another for the items`)
+    if (node.index !== undefined && (taken.has(node.index) || node.index === node.item)) report('name', `${path}.index`, node.id, `The name ${node.index} is already in use here; choose another for the position`)
+    // The Each's own scope goes with its item, so the checker types the item once, where the Each stands.
+    const inner: Scope = { ...scope, items: [...scope.items, { name: node.item, index: node.index, nodeId: node.id, from: node.source, scope }] }
+    checkExpression(node.key, 'key', inner, `${path}.key`, node.id)
+    return inner
+  }
+
+  const enterSlot = (node: SlotNode, path: string): void => {
+    const firstSlot = slotNames.get(node.name)
+    if (firstSlot !== undefined) report('slot', `${path}.name`, node.id, `The slot ${node.name} is placed twice (also at ${firstSlot})`)
+    else slotNames.set(node.name, path)
+  }
+
+  /** An island: its state, and the scope and island context of its content. */
+  const enterIsland = (node: IslandNode, path: string, scope: Scope): Inside => {
+    const state = Object.entries(node.state ?? {})
+    if (node.render === 'server' && state.length) report('state', `${path}.state`, node.id, 'Only a client island holds state')
+    for (const [name, declaration] of state) checkState(name, declaration, scope, `${path}.state.${name}`, node.id)
+    // A server island renders per visitor on the server: it may read the visitor. A client island's content
+    // reaches the browser as it is: it reads its state, never the visitor.
+    const roots: ScopeRoot[] = [...scope.roots, node.render === 'server' ? 'visitor' : 'state']
+    const declared: ScopeState[] = node.render === 'client'
+      ? state.map(([name, { type, items, route, options: choices }]) => ({ name, type, items, route, options: choices, answer: route ? options.visitorRoutes?.(route.plugin, route.method, route.route)?.answer : undefined }))
+      : []
+    return {
+      scope: { ...scope, roots, state: declared },
+      island: node.render === 'client' ? { forms: formsIn(node), form: null, sockets: socketsIn(node) } : null
+    }
+  }
+
+  /** What a node's own fields are checked for, and the scope and island its children are in; null when they are not visited. */
+  const enter = (node: TreeNode, path: string, scope: Scope, island: IslandContext | null): Inside | null => {
+    switch (node.type) {
+      case 'element':
+        return enterElement(node, path, scope, island)
+      case 'text':
+        checkValue(node.value, 'content', scope, `${path}.value`, node.id, text => checkText(text, `${path}.value.value`, node.id))
+        break
+      case 'component':
+        enterComponent(node, path, scope)
+        break
+      case 'if':
+        checkValue(node.condition, 'boolean', scope, `${path}.condition`, node.id, () => {})
+        break
+      case 'each':
+        return { scope: enterEach(node, path, scope), island }
+      case 'slot':
+        enterSlot(node, path)
+        break
+      case 'island':
+        return enterIsland(node, path, scope)
+      case 'embed':
+        if (!options.embeds) report('embed', path, node.id, 'Raw HTML embeds need the permission to embed')
+        break
+    }
+    return { scope, island }
+  }
+
   const visit = (nodes: readonly TreeNode[], place: Place, scope: Scope, island: IslandContext | null, basePath: string): void => {
     nodes.forEach((node, index) => {
       const path = `${basePath}.${index}`
       count++
-
-      const first = seenIds.get(node.id)
-      if (first !== undefined) report('duplicate-id', `${path}.id`, node.id, `The id "${node.id}" is used twice (also at ${first})`)
-      else seenIds.set(node.id, path)
-
-      if (place.depth > maxDepth) report('too-deep', path, node.id, `Nodes may be nested at most ${maxDepth} levels deep`)
-
-      const problem = placementProblem(place, node, options)
-      if (problem) report(problem.code, path, node.id, problem.message, problem.key)
-      checkLocks(node, path)
-
-      let inner = scope
-      let innerIsland = island
-      switch (node.type) {
-        case 'element': {
-          if (!tagSpec(node.tag)) return
-          // A password goes to SHADE's account routes only: in a form of a client island, which only the account action
-          // sends, never read by an event of its own (whose formulas could copy it elsewhere).
-          if (isPassword(node)) {
-            if (!island?.form) report('password', path, node.id, 'A password field stands only in a form of an interactive part, for the account action')
-            if (node.events?.length) report('password', `${path}.events`, node.id, 'A password field answers no events: only the account action reads it, from its form')
-          }
-          for (const [name, value] of Object.entries(node.attributes ?? {})) checkAttribute(node.tag, name, value, scope, `${path}.attributes.${name}`, node.id)
-          if (Object.keys(node.attributes ?? {}).length > MAX_ATTRIBUTES) report('attribute', `${path}.attributes`, node.id, `An element may have at most ${MAX_ATTRIBUTES} attributes`)
-          // Inside a form of a client island, a `callRoute` with `form` sends that form.
-          if (island && node.tag === 'form') innerIsland = { ...island, form: node }
-          if (node.events) checkEvents(node.events, innerIsland, scope, `${path}.events`, node.id)
-          if (isVoid(node.tag) && node.children?.length) {
-            report('void', `${path}.children`, node.id, `<${node.tag}> cannot contain anything`)
-            return
-          }
-          break
-        }
-        case 'text':
-          checkValue(node.value, 'content', scope, `${path}.value`, node.id, text => checkText(text, `${path}.value.value`, node.id))
-          break
-        case 'component': {
-          // Without the components there is nothing to check an instance's properties against: refused (deny by default).
-          if (!options.components) report('component', path, node.id, `Component "${node.component}" cannot be checked: no components were given`)
-          const found = options.components?.(node.component)
-          if (found) checkComponent(node, found, scope, path)
-          break
-        }
-        case 'if':
-          checkValue(node.condition, 'boolean', scope, `${path}.condition`, node.id, () => {})
-          break
-        case 'each': {
-          // A data source written in the tree has been checked by its schema; a binding must give a list or a source.
-          if (isBinding(node.source)) checkExpression(node.source.expression, 'list', scope, `${path}.source.expression`, node.id)
-          const taken = takenNames(scope)
-          if (taken.has(node.item)) report('name', `${path}.item`, node.id, `The name ${node.item} is already in use here; choose another for the items`)
-          if (node.index !== undefined && (taken.has(node.index) || node.index === node.item)) report('name', `${path}.index`, node.id, `The name ${node.index} is already in use here; choose another for the position`)
-          // The Each's own scope goes with its item, so the checker types the item once, where the Each stands.
-          inner = { ...scope, items: [...scope.items, { name: node.item, index: node.index, nodeId: node.id, from: node.source, scope }] }
-          checkExpression(node.key, 'key', inner, `${path}.key`, node.id)
-          break
-        }
-        case 'slot': {
-          const firstSlot = slotNames.get(node.name)
-          if (firstSlot !== undefined) report('slot', `${path}.name`, node.id, `The slot ${node.name} is placed twice (also at ${firstSlot})`)
-          else slotNames.set(node.name, path)
-          break
-        }
-        case 'island': {
-          const state = Object.entries(node.state ?? {})
-          if (node.render === 'server' && state.length) report('state', `${path}.state`, node.id, 'Only a client island holds state')
-          for (const [name, declaration] of state) checkState(name, declaration, scope, `${path}.state.${name}`, node.id)
-          // A server island renders per visitor on the server: it may read the visitor. A client island's content
-          // reaches the browser as it is: it reads its state, never the visitor.
-          const roots: ScopeRoot[] = [...scope.roots, node.render === 'server' ? 'visitor' : 'state']
-          const declared: ScopeState[] = node.render === 'client'
-            ? state.map(([name, { type, items, route, options: choices }]) => ({ name, type, items, route, options: choices, answer: route ? options.visitorRoutes?.(route.plugin, route.method, route.route)?.answer : undefined }))
-            : []
-          inner = { ...scope, roots, state: declared }
-          innerIsland = node.render === 'client' ? { forms: formsIn(node), form: null, sockets: socketsIn(node) } : null
-          break
-        }
-        case 'embed':
-          if (!options.embeds) report('embed', path, node.id, 'Raw HTML embeds need the permission to embed')
-          break
-      }
+      checkNode(node, path, place)
+      const inside = enter(node, path, scope, island)
+      if (!inside) return
 
       for (const [list, children] of childLists(node)) {
         // An Each's `empty` shows when there are no items: its item isn't in scope there.
-        const listScope = node.type === 'each' && list === 'empty' ? scope : inner
-        visit(children, placeInside(place, node, list, options), listScope, innerIsland, `${path}.${listPath(list)}`)
+        const listScope = node.type === 'each' && list === 'empty' ? scope : inside.scope
+        visit(children, placeInside(place, node, list, options), listScope, inside.island, `${path}.${listPath(list)}`)
       }
     })
   }
@@ -660,6 +687,12 @@ export function validateTree(input: unknown, options: ValidateTreeOptions = {}):
 }
 
 const MAX_ATTRIBUTES = 64
+
+/** The scope and island the children of a node are checked in. */
+interface Inside {
+  scope: Scope
+  island: IslandContext | null
+}
 
 /** What actions inside a client island may name: the forms it holds, by their literal ids, and the form they stand on or in. */
 interface IslandContext {
