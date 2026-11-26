@@ -19,8 +19,283 @@ function labelNodes(r: Resolver, value: unknown, live: LiveValue | undefined): T
 const insideTags = (place: Place, tags: readonly string[]): Place =>
   tags.reduce((at, tag) => placeInside(at, { id: 'widget', type: 'element', tag } as TreeNode, 'children'), place)
 
+/** A slot's content stands inside the widget's own elements (a `div` in a `details`, in a `dialog`, a tab's panel). */
+const SLOT_TAGS: Record<string, readonly string[]> = { 'shade:disclosure': ['details', 'div'], 'shade:accordion': ['div'], 'shade:dialog': ['dialog', 'div'], 'shade:tab': ['div'], 'shade:navigation': ['nav', 'div'] }
+
+/** The widgets that are given an id of the page's: they can't stand in a part that repeats or changes in the browser. */
+const NEEDS_ID: ReadonlySet<string> = new Set(['shade:dialog', 'shade:tabs', 'shade:menu', 'shade:navigation'])
+
+/** The widgets whose properties may change in the browser: the rest are fixed when they render. */
+const LIVE_PROPS: ReadonlySet<string> = new Set(['shade:disclosure', 'shade:dialog', 'shade:tab', 'shade:menu-item', 'shade:skip-link'])
+
+/** What one widget's resolver is given: the widget's node, its properties and the closures every widget uses. */
+interface WidgetCall {
+  r: Resolver
+  node: ComponentNode
+  ctx: Ctx
+  name: WidgetName
+  values: Record<string, unknown>
+  live: Record<string, LiveValue>
+  /** The edit-mode markers of the node. */
+  nodeMarks: ReturnType<Resolver['marks']>
+  /** A slot's content, resolved inside the widget's own elements. */
+  slot: (slotName: string, inner?: Partial<Ctx>) => TemplateNode[]
+  /** A text property as nodes: its live value, its text or nothing. */
+  label: (prop: string) => TemplateNode[]
+  /**
+   * The editor's text, else the word the widget says of its own: the site data's (`input.words`, in the page's
+   * language). Null when neither is there.
+   */
+  given: (value: unknown, word: (all: RenderWords) => string) => string | null
+  /** The rendering core chooses no words itself: the widget is not rendered, with an issue that says why. */
+  noWords: () => TemplateNode[]
+}
+
+type WidgetResolver = (call: WidgetCall) => TemplateNode[]
+
+/** Reports a problem of the widget's, at its node, with no place of its own. */
+const refuse = ({ r, ctx, node }: WidgetCall, reason: string): void => r.report(ctx, node.id, { code: 'widget', reason })
+
+/** Never in a client island, whose view the browser renders. */
+function refusedInClient(call: WidgetCall, reason: string): boolean {
+  if (call.ctx.island?.render !== 'client') return false
+  refuse(call, reason)
+  return true
+}
+
+/** Properties that are fixed when the widget renders can't be given a value that changes in the browser. */
+function reportLiveProps(call: WidgetCall, reason: string): void {
+  if (Object.keys(call.live).length) refuse(call, reason)
+}
+
+function resolveDisclosure(call: WidgetCall): TemplateNode[] {
+  const { r, ctx, node, values, live, nodeMarks, slot, label } = call
+  if (live.open) r.report(ctx, node.id, { code: 'widget', place: 'props.open', reason: 'Whether a disclosure starts open is fixed when it renders' })
+  return [disclosureMarkup(nodeMarks, label('summary'), slot('content'), values.open === true, ctx.accordion)]
+}
+
+function resolveAccordion({ r, values, nodeMarks, slot }: WidgetCall): TemplateNode[] {
+  return [{ kind: 'element', tag: 'div', attributes: { class: 'shade-accordion', ...nodeMarks }, children: slot('items', values.exclusive === true ? { accordion: r.nextId() } : {}) }]
+}
+
+function resolveDialog(call: WidgetCall): TemplateNode[] {
+  const { r, values, live, nodeMarks, slot, label, given, noWords } = call
+  const close = live.closeLabel ? null : given(values.closeLabel, all => all.close)
+  if (!live.closeLabel && close === null) return noWords()
+  const closeLabel = live.closeLabel ? label('closeLabel') : labelNodes(r, close, undefined)
+  // The heading's level names a tag: only one of the levels the widget declares, whatever a binding gave.
+  const level = typeof values.level === 'string' && DIALOG_LEVELS.includes(values.level) ? values.level : '2'
+  return [dialogMarkup(r.nextId(), nodeMarks, label('label'), label('title'), closeLabel, level, slot('content'))]
+}
+
+/** What a tabs or a menu gathers from its slot: its own parts, with a report of anything else it was given. */
+function ownParts(call: WidgetCall, slotName: 'tabs' | 'items', want: WidgetPart['widget']): WidgetPart[] {
+  const parts: WidgetPart[] = []
+  const rest = call.slot(slotName, { collect: parts })
+  if (rest.length) refuse(call, `${call.name} holds only its ${slotName}`)
+  return parts.filter(part => part.widget === want)
+}
+
+function resolveTabs(call: WidgetCall): TemplateNode[] {
+  const { r, values, nodeMarks } = call
+  const own = ownParts(call, 'tabs', 'shade:tab')
+  if (!own.length) return []
+  const id = r.nextId()
+  const name = typeof values.label === 'string' && values.label ? values.label : undefined
+  if (name) r.spendText(name)
+  return [tabsMarkup(id, nodeMarks, name, own)]
+}
+
+function resolveMenu(call: WidgetCall): TemplateNode[] {
+  const own = ownParts(call, 'items', 'shade:menu-item')
+  if (!own.length) return []
+  return [menuMarkup(call.r.nextId(), call.nodeMarks, call.label('label'), own)]
+}
+
+function resolveNavigation(call: WidgetCall): TemplateNode[] {
+  const { r, values, nodeMarks, slot, given, noWords } = call
+  // Its name and its button's words are fixed when it renders: a landmark's name, read before the page is.
+  reportLiveProps(call, 'A navigation\'s properties are fixed when it renders')
+  const navLabel = given(values.label, all => all.navigation)
+  const toggle = given(values.toggleLabel, all => all.menu)
+  if (navLabel === null || toggle === null) return noWords()
+  r.spendText(navLabel)
+  r.spendText(toggle)
+  return [navigationMarkup(r.nextId(), nodeMarks, navLabel, [{ kind: 'text', text: toggle }], slot('items'))]
+}
+
+function resolveIcon(call: WidgetCall): TemplateNode[] {
+  const { r, ctx, node, values, nodeMarks } = call
+  // The icon set's SVG, written on the server, in a client island's template too: its name is fixed when it renders.
+  reportLiveProps(call, 'An icon\'s properties are fixed when it renders')
+  const iconName = typeof values.name === 'string' ? values.name : ''
+  const svg = iconSvg(iconName, typeof values.label === 'string' && values.label ? values.label : undefined)
+  if (!svg) {
+    r.report(ctx, node.id, { code: 'widget', place: 'props.name', reason: `There is no icon "${iconName.slice(0, 64)}"` })
+    return []
+  }
+  r.spendText(svg)
+  return [{ kind: 'icon', name: iconName, svg, attributes: nodeMarks }]
+}
+
+function resolveYear(call: WidgetCall): TemplateNode[] {
+  const { r, nodeMarks } = call
+  // Written on the server in the site's time zone; the visitor's browser sets its own (`shade-year`). Never in a
+  // client island, whose view is rendered in the browser.
+  if (refusedInClient(call, 'A year can\'t stand in an interactive part')) return []
+  const year = new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: r.input.timeZone ?? 'UTC' }).format(r.input.now ?? new Date())
+  r.spendText(year)
+  return [yearMarkup(nodeMarks, year)]
+}
+
+function resolveModeSwitch(call: WidgetCall): TemplateNode[] {
+  const { r, values, nodeMarks, given, noWords } = call
+  // Its words are fixed when it renders; never in a client island, whose view the browser renders.
+  if (refusedInClient(call, 'A mode switch can\'t stand in an interactive part')) return []
+  const label = given(values.label, all => all.colourMode)
+  const light = given(values.light, all => all.light)
+  const dark = given(values.dark, all => all.dark)
+  if (label === null || light === null || dark === null) return noWords()
+  // Each mode's icon, the icon set's own SVG, decorative: the word names the mode.
+  const icon = (name: string): TemplateNode[] => [{ kind: 'icon', name, svg: iconSvg(name)!, attributes: {} }, { kind: 'text', text: ' ' }]
+  for (const text of [label, light, dark]) r.spendText(text)
+  return [modeSwitchMarkup(nodeMarks, label, [...icon('sun'), { kind: 'text', text: light }], [...icon('moon'), { kind: 'text', text: dark }])]
+}
+
+function resolveCode(call: WidgetCall): TemplateNode[] {
+  const { r, values, nodeMarks } = call
+  // Highlighted on the server: never in a client island, whose view the browser renders (no tokenizer goes there).
+  if (refusedInClient(call, 'A code sample can\'t stand in an interactive part')) return []
+  reportLiveProps(call, 'A code sample\'s properties are fixed when it renders')
+  const code = typeof values.code === 'string' ? values.code : ''
+  const language = typeof values.language === 'string' ? values.language : 'plain'
+  r.spendText(code)
+  return [codeMarkup(nodeMarks, language, highlightCode(code, language))]
+}
+
+/** An embed's consent category, address and title, as checked against the site's consent categories; null once reported. */
+function embedSource(call: WidgetCall): { key: string, url: string, origin: string, title: string, category: NonNullable<Resolver['input']['consent']>[number] } | null {
+  const { r, ctx, node, values } = call
+  const key = typeof values.category === 'string' ? values.category : ''
+  const category = (r.input.consent ?? []).find(candidate => candidate.key === key)
+  if (!category) {
+    r.report(ctx, node.id, { code: 'widget', place: 'props.category', reason: `There is no consent category "${key.slice(0, 64)}" of a plugin that is on` })
+    return null
+  }
+  const url = typeof values.url === 'string' ? values.url.trim() : ''
+  const origin = embedOrigin(url, category.hosts)
+  if (!origin) {
+    r.report(ctx, node.id, { code: 'widget', place: 'props.url', reason: `An embed of ${key} loads from one of its hosts: ${category.hosts.join(', ')}` })
+    return null
+  }
+  const title = typeof values.title === 'string' ? values.title : ''
+  if (!title) {
+    r.report(ctx, node.id, { code: 'widget', place: 'props.title', reason: 'An embed needs a title: its frame is named by it' })
+    return null
+  }
+  return { key, url, origin, title, category }
+}
+
+function resolveEmbed(call: WidgetCall): TemplateNode[] {
+  const { r, values, nodeMarks, noWords } = call
+  // An outside frame behind the visitor's consent (decision 0018 point 6): its category's, from one of its hosts,
+  // fixed when it renders; never in a client island, whose view the browser renders.
+  if (refusedInClient(call, 'An embed can\'t stand in an interactive part')) return []
+  reportLiveProps(call, 'An embed\'s properties are fixed when it renders')
+  const source = embedSource(call)
+  if (!source) return []
+  const { key, url, origin, title, category } = source
+  const ratio = typeof values.ratio === 'string' && EMBED_RATIOS.includes(values.ratio) ? values.ratio : '16:9'
+  const privacyUrl = category.privacyUrl ?? null
+  const words = r.input.words
+  if (!words) return noWords()
+  for (const value of [url, title, category.label]) r.spendText(value)
+  return [embedMarkup(nodeMarks, { category: key, url, host: new URL(origin).host, title, ratio, label: category.label, privacyUrl }, words.embed)]
+}
+
+function resolvePauseMotion(call: WidgetCall): TemplateNode[] {
+  const { r, values, nodeMarks, given, noWords } = call
+  // As the mode switch: its words fixed when it renders, never in a client island.
+  if (refusedInClient(call, 'A pause control can\'t stand in an interactive part')) return []
+  const pause = given(values.label, all => all.pauseMotion)
+  if (pause === null) return noWords()
+  r.spendText(pause)
+  return [pauseMotionMarkup(nodeMarks, [{ kind: 'text', text: pause }])]
+}
+
+function resolveSkipLink(call: WidgetCall): TemplateNode[] {
+  const { r, ctx, node, values, live, nodeMarks, label, given, noWords } = call
+  // To the page's main content: an id the editor gave it (`main` by default), never a URL.
+  const target = typeof values.target === 'string' && values.target ? values.target : 'main'
+  if (!/^[A-Za-z][\w-]{0,63}$/.test(target)) {
+    r.report(ctx, node.id, { code: 'widget', place: 'props.target', reason: 'A skip link goes to an id on the page' })
+    return []
+  }
+  const skip = live.label ? null : given(values.label, all => all.skipLink)
+  if (!live.label && skip === null) return noWords()
+  const text = live.label ? label('label') : labelNodes(r, skip, undefined)
+  return [skipLinkMarkup(nodeMarks, target, text)]
+}
+
+/** A menu item's link as an address the allow-list lets through; null when it can't be resolved or isn't allowed. */
+function menuItemLink({ r }: WidgetCall, value: unknown): { href: string, newTab: boolean } | null {
+  const link = LinkLiteral.safeParse(value)
+  if (!link.success) return null
+  let href: string | null
+  try {
+    const address = link.data.kind === 'url' ? link.data.url : r.input.links?.(link.data)
+    href = address === undefined ? null : r.runtime.url(address, LINK_SCHEMES)
+  } catch {
+    href = null
+  }
+  return href ? { href, newTab: link.data.newTab === true } : null
+}
+
+/** A tab or a menu item: handed to the tabs or menu around it, which writes it. */
+function resolvePart(call: WidgetCall): TemplateNode[] {
+  const { r, ctx, node, name, values, nodeMarks, slot, label } = call
+  if (!ctx.collect) {
+    refuse(call, `${name} stands only in ${name === 'shade:tab' ? 'shade:tabs' : 'shade:menu'}`)
+    return []
+  }
+  if (ctx.inLive) {
+    refuse(call, `${name} can't stand in a part that repeats or changes in the browser`)
+    return []
+  }
+  const part: WidgetPart = { widget: name === 'shade:tab' ? 'shade:tab' : 'shade:menu-item', nodeId: node.id, marks: nodeMarks, label: label('label'), content: name === 'shade:tab' ? slot('content') : [] }
+  if (name === 'shade:menu-item') {
+    const link = menuItemLink(call, values.link)
+    if (!link) {
+      r.report(ctx, node.id, { code: 'widget', place: 'props.link', reason: 'A menu item needs a link that is allowed' })
+      return []
+    }
+    part.href = link.href
+    part.newTab = link.newTab
+  }
+  ctx.collect.push(part)
+  return []
+}
+
+const WIDGET_RESOLVERS: Record<WidgetName, WidgetResolver> = {
+  'shade:disclosure': resolveDisclosure,
+  'shade:accordion': resolveAccordion,
+  'shade:dialog': resolveDialog,
+  'shade:tabs': resolveTabs,
+  'shade:menu': resolveMenu,
+  'shade:navigation': resolveNavigation,
+  'shade:icon': resolveIcon,
+  'shade:year': resolveYear,
+  'shade:mode-switch': resolveModeSwitch,
+  'shade:code': resolveCode,
+  'shade:embed': resolveEmbed,
+  'shade:pause-motion': resolvePauseMotion,
+  'shade:skip-link': resolveSkipLink,
+  'shade:tab': resolvePart,
+  'shade:menu-item': resolvePart
+}
+
 export function resolveWidget(r: Resolver, node: ComponentNode, ctx: Ctx): TemplateNode[] {
-  const { input, runtime, report, marks, nextId, spendText, resolveNodes } = r
+  const { input, report, marks, resolveNodes } = r
   const name = node.component as WidgetName
   const ui = Object.hasOwn(WIDGETS, name) ? WIDGETS[name] : undefined
   if (!ui) {
@@ -28,202 +303,22 @@ export function resolveWidget(r: Resolver, node: ComponentNode, ctx: Ctx): Templ
     return []
   }
   const { values, live } = resolveProps(r, node, ui, {}, ctx)
-  // A slot's content stands inside the widget's own elements (a `div` in a `details`, in a `dialog`, a tab's panel).
-  const container: Record<string, readonly string[]> = { 'shade:disclosure': ['details', 'div'], 'shade:accordion': ['div'], 'shade:dialog': ['dialog', 'div'], 'shade:tab': ['div'], 'shade:navigation': ['nav', 'div'] }
-  const slotPlace = insideTags(ctx.place, Object.hasOwn(container, name) ? container[name]! : [])
+  const slotPlace = insideTags(ctx.place, Object.hasOwn(SLOT_TAGS, name) ? SLOT_TAGS[name]! : [])
   const slot = (slotName: string, inner: Partial<Ctx> = {}) => resolveNodes(node.slots && Object.hasOwn(node.slots, slotName) ? node.slots[slotName]! : [], { ...ctx, accordion: undefined, collect: undefined, place: slotPlace, ...inner })
   const nodeMarks = marks(ctx, node.id)
-  const needsId = name === 'shade:dialog' || name === 'shade:tabs' || name === 'shade:menu' || name === 'shade:navigation'
-  if (needsId && ctx.inLive) {
+  if (NEEDS_ID.has(name) && ctx.inLive) {
     report(ctx, node.id, { code: 'widget', reason: `${name} can't stand in a part that repeats or changes in the browser` })
     return []
   }
-  if (Object.keys(live).length && name !== 'shade:disclosure' && name !== 'shade:dialog' && name !== 'shade:tab' && name !== 'shade:menu-item' && name !== 'shade:skip-link') {
+  if (Object.keys(live).length && !LIVE_PROPS.has(name)) {
     report(ctx, node.id, { code: 'widget', reason: `${name}'s properties are fixed when it renders` })
   }
-  const label = (prop: string) => labelNodes(r, values[prop], live[prop])
-  /**
-   * The editor's text, else the word the widget says of its own: the site data's (`input.words`, in the page's
-   * language). Null when neither is there: the rendering core chooses no words itself, so the widget is not rendered
-   * (`noWords`, with an issue that says why).
-   */
   const words = input.words
   const given = (value: unknown, word: (all: RenderWords) => string): string | null => (typeof value === 'string' && value ? value : words ? word(words) : null)
   const noWords = (): TemplateNode[] => {
     report(ctx, node.id, { code: 'widget', reason: `${name} needs the site data's words` })
     return []
   }
-  switch (name) {
-    case 'shade:disclosure':
-      if (live.open) report(ctx, node.id, { code: 'widget', place: 'props.open', reason: 'Whether a disclosure starts open is fixed when it renders' })
-      return [disclosureMarkup(nodeMarks, label('summary'), slot('content'), values.open === true, ctx.accordion)]
-    case 'shade:accordion':
-      return [{ kind: 'element', tag: 'div', attributes: { class: 'shade-accordion', ...nodeMarks }, children: slot('items', values.exclusive === true ? { accordion: nextId() } : {}) }]
-    case 'shade:dialog': {
-      const close = live.closeLabel ? null : given(values.closeLabel, all => all.close)
-      if (!live.closeLabel && close === null) return noWords()
-      const closeLabel = live.closeLabel ? label('closeLabel') : labelNodes(r, close, undefined)
-      // The heading's level names a tag: only one of the levels the widget declares, whatever a binding gave.
-      const level = typeof values.level === 'string' && DIALOG_LEVELS.includes(values.level) ? values.level : '2'
-      return [dialogMarkup(nextId(), nodeMarks, label('label'), label('title'), closeLabel, level, slot('content'))]
-    }
-    case 'shade:tabs':
-    case 'shade:menu': {
-      const parts: WidgetPart[] = []
-      const rest = slot(name === 'shade:tabs' ? 'tabs' : 'items', { collect: parts })
-      if (rest.length) report(ctx, node.id, { code: 'widget', reason: `${name} holds only its ${name === 'shade:tabs' ? 'tabs' : 'items'}` })
-      const want = name === 'shade:tabs' ? 'shade:tab' : 'shade:menu-item'
-      const own = parts.filter(part => part.widget === want)
-      if (!own.length) return []
-      return name === 'shade:tabs'
-        ? [tabsMarkup(nextId(), nodeMarks, typeof values.label === 'string' && values.label ? (spendText(values.label), values.label) : undefined, own)]
-        : [menuMarkup(nextId(), nodeMarks, label('label'), own)]
-    }
-    case 'shade:navigation': {
-      // Its name and its button's words are fixed when it renders: a landmark's name, read before the page is.
-      if (Object.keys(live).length) report(ctx, node.id, { code: 'widget', reason: 'A navigation\'s properties are fixed when it renders' })
-      const navLabel = given(values.label, all => all.navigation)
-      const toggle = given(values.toggleLabel, all => all.menu)
-      if (navLabel === null || toggle === null) return noWords()
-      spendText(navLabel)
-      spendText(toggle)
-      return [navigationMarkup(nextId(), nodeMarks, navLabel, [{ kind: 'text', text: toggle }], slot('items'))]
-    }
-    case 'shade:icon': {
-      // The icon set's SVG, written on the server, in a client island's template too: its name is fixed when it renders.
-      if (Object.keys(live).length) report(ctx, node.id, { code: 'widget', reason: 'An icon\'s properties are fixed when it renders' })
-      const iconName = typeof values.name === 'string' ? values.name : ''
-      const svg = iconSvg(iconName, typeof values.label === 'string' && values.label ? values.label : undefined)
-      if (!svg) {
-        report(ctx, node.id, { code: 'widget', place: 'props.name', reason: `There is no icon "${iconName.slice(0, 64)}"` })
-        return []
-      }
-      spendText(svg)
-      return [{ kind: 'icon', name: iconName, svg, attributes: nodeMarks }]
-    }
-    case 'shade:year': {
-      // Written on the server in the site's time zone; the visitor's browser sets its own (`shade-year`). Never in a
-      // client island, whose view is rendered in the browser.
-      if (ctx.island?.render === 'client') {
-        report(ctx, node.id, { code: 'widget', reason: 'A year can\'t stand in an interactive part' })
-        return []
-      }
-      const year = new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: input.timeZone ?? 'UTC' }).format(input.now ?? new Date())
-      spendText(year)
-      return [yearMarkup(nodeMarks, year)]
-    }
-    case 'shade:mode-switch': {
-      // Its words are fixed when it renders; never in a client island, whose view the browser renders.
-      if (ctx.island?.render === 'client') {
-        report(ctx, node.id, { code: 'widget', reason: 'A mode switch can\'t stand in an interactive part' })
-        return []
-      }
-      const label = given(values.label, all => all.colourMode)
-      const light = given(values.light, all => all.light)
-      const dark = given(values.dark, all => all.dark)
-      if (label === null || light === null || dark === null) return noWords()
-      // Each mode's icon, the icon set's own SVG, decorative: the word names the mode.
-      const icon = (name: string): TemplateNode[] => [{ kind: 'icon', name, svg: iconSvg(name)!, attributes: {} }, { kind: 'text', text: ' ' }]
-      for (const text of [label, light, dark]) spendText(text)
-      return [modeSwitchMarkup(nodeMarks, label, [...icon('sun'), { kind: 'text', text: light }], [...icon('moon'), { kind: 'text', text: dark }])]
-    }
-    case 'shade:code': {
-      // Highlighted on the server: never in a client island, whose view the browser renders (no tokenizer goes there).
-      if (ctx.island?.render === 'client') {
-        report(ctx, node.id, { code: 'widget', reason: 'A code sample can\'t stand in an interactive part' })
-        return []
-      }
-      if (Object.keys(live).length) report(ctx, node.id, { code: 'widget', reason: 'A code sample\'s properties are fixed when it renders' })
-      const code = typeof values.code === 'string' ? values.code : ''
-      const language = typeof values.language === 'string' ? values.language : 'plain'
-      spendText(code)
-      return [codeMarkup(nodeMarks, language, highlightCode(code, language))]
-    }
-    case 'shade:embed': {
-      // An outside frame behind the visitor's consent (decision 0018 point 6): its category's, from one of its hosts,
-      // fixed when it renders; never in a client island, whose view the browser renders.
-      if (ctx.island?.render === 'client') {
-        report(ctx, node.id, { code: 'widget', reason: 'An embed can\'t stand in an interactive part' })
-        return []
-      }
-      if (Object.keys(live).length) report(ctx, node.id, { code: 'widget', reason: 'An embed\'s properties are fixed when it renders' })
-      const key = typeof values.category === 'string' ? values.category : ''
-      const category = (input.consent ?? []).find(candidate => candidate.key === key)
-      if (!category) {
-        report(ctx, node.id, { code: 'widget', place: 'props.category', reason: `There is no consent category "${key.slice(0, 64)}" of a plugin that is on` })
-        return []
-      }
-      const url = typeof values.url === 'string' ? values.url.trim() : ''
-      const origin = embedOrigin(url, category.hosts)
-      if (!origin) {
-        report(ctx, node.id, { code: 'widget', place: 'props.url', reason: `An embed of ${key} loads from one of its hosts: ${category.hosts.join(', ')}` })
-        return []
-      }
-      const title = typeof values.title === 'string' ? values.title : ''
-      if (!title) {
-        report(ctx, node.id, { code: 'widget', place: 'props.title', reason: 'An embed needs a title: its frame is named by it' })
-        return []
-      }
-      const ratio = typeof values.ratio === 'string' && EMBED_RATIOS.includes(values.ratio) ? values.ratio : '16:9'
-      const privacyUrl = category.privacyUrl ?? null
-      if (!words) return noWords()
-      for (const value of [url, title, category.label]) spendText(value)
-      return [embedMarkup(nodeMarks, { category: key, url, host: new URL(origin).host, title, ratio, label: category.label, privacyUrl }, words.embed)]
-    }
-    case 'shade:pause-motion': {
-      // As the mode switch: its words fixed when it renders, never in a client island.
-      if (ctx.island?.render === 'client') {
-        report(ctx, node.id, { code: 'widget', reason: 'A pause control can\'t stand in an interactive part' })
-        return []
-      }
-      const pause = given(values.label, all => all.pauseMotion)
-      if (pause === null) return noWords()
-      spendText(pause)
-      return [pauseMotionMarkup(nodeMarks, [{ kind: 'text', text: pause }])]
-    }
-    case 'shade:skip-link': {
-      // To the page's main content: an id the editor gave it (`main` by default), never a URL.
-      const target = typeof values.target === 'string' && values.target ? values.target : 'main'
-      if (!/^[A-Za-z][\w-]{0,63}$/.test(target)) {
-        report(ctx, node.id, { code: 'widget', place: 'props.target', reason: 'A skip link goes to an id on the page' })
-        return []
-      }
-      const skip = live.label ? null : given(values.label, all => all.skipLink)
-      if (!live.label && skip === null) return noWords()
-      const text = live.label ? label('label') : labelNodes(r, skip, undefined)
-      return [skipLinkMarkup(nodeMarks, target, text)]
-    }
-    case 'shade:tab':
-    case 'shade:menu-item': {
-      if (!ctx.collect) {
-        report(ctx, node.id, { code: 'widget', reason: `${name} stands only in ${name === 'shade:tab' ? 'shade:tabs' : 'shade:menu'}` })
-        return []
-      }
-      if (ctx.inLive) {
-        report(ctx, node.id, { code: 'widget', reason: `${name} can't stand in a part that repeats or changes in the browser` })
-        return []
-      }
-      const part: WidgetPart = { widget: name, nodeId: node.id, marks: nodeMarks, label: label('label'), content: name === 'shade:tab' ? slot('content') : [] }
-      if (name === 'shade:menu-item') {
-        const link = LinkLiteral.safeParse(values.link)
-        let href: string | null = null
-        if (link.success) {
-          try {
-            const address = link.data.kind === 'url' ? link.data.url : input.links?.(link.data)
-            href = address === undefined ? null : runtime.url(address, LINK_SCHEMES)
-          } catch {
-            href = null
-          }
-        }
-        if (!href) {
-          report(ctx, node.id, { code: 'widget', place: 'props.link', reason: 'A menu item needs a link that is allowed' })
-          return []
-        }
-        part.href = href
-        part.newTab = link.success && link.data.newTab === true
-      }
-      ctx.collect.push(part)
-      return []
-    }
-  }
+  const label = (prop: string) => labelNodes(r, values[prop], live[prop])
+  return WIDGET_RESOLVERS[name]({ r, node, ctx, name, values, live, nodeMarks, slot, label, given, noWords })
 }
