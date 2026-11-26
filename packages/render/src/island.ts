@@ -1,5 +1,7 @@
 import { createRuntime, ExpressionError, LINK_SCHEMES, type PlainValue, type Runtime } from '@shadestack/expressions/evaluation'
 import { createPropertyWriter, ISLAND_STATE_ATTRIBUTE, ISLAND_VALUE_PREFIX, type StyledElement } from '@shadestack/styles/write'
+import { announceKept, keptStorage, listenKept, readKept, writeKept } from './kept.ts'
+import { listenForChanges } from './live.ts'
 import type { AccountStep, CallRouteStatus, EventName, RouteMethod } from '@shadestack/tree'
 import type { AccountAnswer } from './account.ts'
 import type { Listening, SocketEvents, SocketLink } from './socket.ts'
@@ -8,6 +10,8 @@ import { RENDER_LIMITS, RenderLimitError, type RenderBudget } from './limits.ts'
 import { HANDLER_ATTRIBUTE, type ClientIslandData, type ResolvedNode, type StateType, type TemplateAction, type TemplateEvent, type TemplateValue } from './resolved.ts'
 import { evaluateLive, evaluateTemplate, type Handler, type LiveScope, type TemplateIssue } from './template.ts'
 import { randomUuid } from './uuid.ts'
+
+export { listenForChanges }
 
 /*
  * The client islands' runtime (decision 0017), shared by the four renderers: an island's state, what it shows for that
@@ -167,33 +171,11 @@ const loadSocket = () => import('./socket.ts')
 /** How long a repeating route call repeats: `@shadestack/tree`'s `MAX_REPEAT_MS` (its schemas stay out of the browser). */
 const MAX_REPEAT_MS = 120_000
 
-/**
- * The default for `listen`: the route's realtime updates as server-sent events (decision 0010 point 24), with the
- * visitor's cookies. Each `changed` event only says "ask again", never what changed: the route's own check decides
- * what the page sees. The browser reconnects by itself; once it is back, something may have changed meanwhile.
- * Without `EventSource` (a server, an old browser) it listens to nothing: the repeat's `every` still asks.
- */
-export function listenForChanges(address: string, changed: () => void): () => void {
-  const Source = globalThis.EventSource as typeof EventSource | undefined
-  if (!Source) return () => {}
-  const source = new Source(address, { withCredentials: true })
-  let opened = false
-  source.addEventListener('changed', () => changed())
-  source.addEventListener('open', () => {
-    if (opened) changed()
-    opened = true
-  })
-  return () => source.close()
-}
-
 /** A visitor route's address, as `callAccountRoute` makes it. */
 function routeAddress(plugin: string, route: string, query: Readonly<Record<string, string | number | boolean>>): string {
   const search = new URLSearchParams(Object.entries(query).map(([key, given]) => [key, String(given)]))
   return `${accountApiBase()}/api/v1/account/${plugin}${route}${search.size ? `?${search}` : ''}`
 }
-
-/** The event a kept state's change is told to the page's other islands with. */
-const KEPT_EVENT = 'shade:kept'
 
 /** The maintenance refusal (decision 0002 point 16): 503 with the key `api.errors.maintenance`. */
 const MAINTENANCE_KEY = 'api.errors.maintenance'
@@ -417,13 +399,8 @@ export function createIsland(data: ClientIslandData, options: IslandOptions = {}
     const type = typeOf(name)
     const session = !!type && 'kept' in type && type.kept === 'session'
     if (session ? options.sessionStorage !== undefined : options.storage !== undefined) return session ? options.sessionStorage! : options.storage!
-    try {
-      return (session ? globalThis.sessionStorage : globalThis.localStorage) ?? null
-    } catch {
-      return null
-    }
+    return keptStorage(session)
   }
-  const keptName = (name: string) => `shade.kept.${name}`
   const typeOf = (name: string) => Object.hasOwn(data.types, name) ? data.types[name] : undefined
   const isKept = (name: string) => {
     const type = typeOf(name)
@@ -443,24 +420,15 @@ export function createIsland(data: ClientIslandData, options: IslandOptions = {}
     if (!fitsStateType(type, value)) throw new ExpressionError(value === null || value === undefined ? 'empty' : 'type', 'The value does not fit the state')
     change(name, value)
     if (!isKept(name)) return
-    try {
-      storage(name)?.setItem(keptName(name), JSON.stringify(value))
-    } catch {
-      // Full or turned off: it lives as long as the page.
-    }
-    globalThis.dispatchEvent?.(new CustomEvent(KEPT_EVENT, { detail: { name, type: type.type, value, from: data.key } }))
+    // Full or turned off: it lives as long as the page.
+    writeKept(storage(name), name, value)
+    announceKept({ name, type: type.type, value, from: data.key })
   }
 
   /** What the browser kept for this state, when it is of the state's type. */
   const keptValue = (name: string): { value: unknown } | null => {
-    try {
-      const raw = storage(name)?.getItem(keptName(name))
-      if (raw === null || raw === undefined) return null
-      const value: unknown = JSON.parse(raw)
-      return fitsStateType(typeOf(name)!, value) ? { value } : null
-    } catch {
-      return null
-    }
+    const found = readKept(storage(name), name)
+    return found && fitsStateType(typeOf(name)!, found.value) ? found : null
   }
 
   const value = (template: TemplateValue, scope: LiveScope): unknown => 'live' in template ? evaluateLive(template, scope, runtime) : template.value
@@ -758,14 +726,11 @@ export function createIsland(data: ClientIslandData, options: IslandOptions = {}
         if (found && found.value !== state[name]) change(name, found.value)
       }
       if (kept.length) {
-        const onKept = (event: Event) => {
-          const detail = (event as CustomEvent<{ name?: string, type?: string, value?: unknown, from?: string } | null>).detail
-          if (!detail?.name || detail.from === data.key || !isKept(detail.name)) return
+        unlistenKept = listenKept((detail) => {
+          if (detail.from === data.key || !isKept(detail.name)) return
           const type = typeOf(detail.name)!
           if (type.type === detail.type && fitsStateType(type, detail.value) && detail.value !== state[detail.name]) change(detail.name, detail.value)
-        }
-        globalThis.addEventListener?.(KEPT_EVENT, onKept)
-        unlistenKept = () => globalThis.removeEventListener?.(KEPT_EVENT, onKept)
+        })
       }
       const { handlers } = render()
       // An account step in view: its code starts loading now (a failure is reported when the step runs).
