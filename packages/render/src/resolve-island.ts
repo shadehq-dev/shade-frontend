@@ -1,13 +1,21 @@
 import type { PlainValue } from '@shadestack/expressions'
 import type { IslandNode } from '@shadestack/tree'
-import { fitsStateType } from './island.ts'
+import { fitsStateType, islandStateTokens } from './island.ts'
 import { ISLAND_ATTRIBUTE, type AttributeValues, type ClientIslandData, type ResolvedNode, type StateType, type TemplateNode } from './resolved.ts'
+import { ISLAND_STATE_ATTRIBUTE } from '@shadestack/styles/write'
 import { visitorValue, type Ctx, type IslandContext, type Resolver } from './resolver.ts'
 
 const stateTypeOf = (declaration: NonNullable<IslandNode['state']>[string]): StateType =>
   declaration.type === 'list'
     ? { type: 'list', items: declaration.items ?? 'text' }
-    : declaration.type === 'answer' || declaration.type === 'account' || declaration.type === 'socket' ? { type: declaration.type } : { type: declaration.type, ...(declaration.kept ? { kept: declaration.kept } : {}) }
+    : declaration.type === 'answer' || declaration.type === 'account' || declaration.type === 'socket'
+      ? { type: declaration.type }
+      : {
+          type: declaration.type,
+          ...(declaration.kept ? { kept: declaration.kept } : {}),
+          ...(declaration.options ? { options: declaration.options } : {}),
+          ...(declaration.range ? { range: declaration.range } : {})
+        }
 
 export function resolveIsland(r: Resolver, node: IslandNode, ctx: Ctx): TemplateNode[] {
   const { input, serverIslands, payloads, islands, report, marks, resolveValue, spendValue, resolveNodes } = r
@@ -68,7 +76,9 @@ export function resolveIsland(r: Resolver, node: IslandNode, ctx: Ctx): Template
     ...islandTranslations(r, island)
   }
   islands.push(data)
-  return [{ kind: 'client-island', key, attributes, island: data }]
+  // What styles read of the fixed sets is on the wrapper from the first view; the numbers wait for the island to run.
+  const tokens = islandStateTokens(states, state)
+  return [{ kind: 'client-island', key, attributes: tokens ? { ...attributes, [ISLAND_STATE_ATTRIBUTE]: tokens } : attributes, island: data }]
 }
 
 function islandTranslations(r: Resolver, island: IslandContext): { translations?: Record<string, string> } {

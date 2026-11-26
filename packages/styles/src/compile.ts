@@ -9,7 +9,7 @@ import {
 import { validateStyles, type StyleIssue } from './validate.ts'
 import type { StyleValue } from './values.ts'
 import { resolveValue, variableValue } from './variables.ts'
-import { POINTER_PROPERTIES } from './write.ts'
+import { ISLAND_STATE_ATTRIBUTE, ISLAND_VALUE_PREFIX, POINTER_PROPERTIES } from './write.ts'
 
 /*
  * The compiler: a site's styles in, one ordered, minified CSS file out, written once at publish (decision 0015).
@@ -195,7 +195,7 @@ function rulesCss(styles: StyleSheet, options: CompileOptions, warnings: Compile
   // A container class without a base rule still needs one for its container declaration.
   for (const [id] of containers) {
     const style = styles.classes.find(item => item.id === id)!
-    if (!style.rules.some(rule => !rule.breakpoint && !rule.container && !rule.media && !rule.supports && !rule.state && !rule.pseudo)) {
+    if (!style.rules.some(rule => !rule.breakpoint && !rule.container && !rule.media && !rule.supports && !rule.island && !rule.state && !rule.pseudo)) {
       const index = styles.classes.indexOf(style)
       placed.push({ source: { kind: 'class', id }, rule: { declarations: {} }, rank: [0, 0, index, 0] })
     }
@@ -207,7 +207,7 @@ function rulesCss(styles: StyleSheet, options: CompileOptions, warnings: Compile
   for (const item of placed) {
     const { source, rule } = item
     const declarations: string[] = []
-    const isBase = !rule.breakpoint && !rule.container && !rule.media && !rule.supports && !rule.state && !rule.pseudo
+    const isBase = !rule.breakpoint && !rule.container && !rule.media && !rule.supports && !rule.island && !rule.state && !rule.pseudo
     if (source.kind === 'class' && isBase && containers.has(source.id)) declarations.push(`container:${containerName(source.id)}/${containers.get(source.id)}`)
     const properties = Object.keys(rule.declarations).sort((a, b) => PROPERTY_ORDER.get(a)! - PROPERTY_ORDER.get(b)!)
     for (const property of properties) {
@@ -218,7 +218,7 @@ function rulesCss(styles: StyleSheet, options: CompileOptions, warnings: Compile
       }
       declarations.push(`${cssName(property)}:${value}`)
     }
-    const selector = ruleSelector(source.kind === 'class' ? classSelector(source.id) : localSelector(source.treeId, source.nodeId), rule.state, rule.pseudo)
+    const selector = ruleSelector(source.kind === 'class' ? classSelector(source.id) : localSelector(source.treeId, source.nodeId), rule.state, rule.pseudo, rule.island)
     const written = block(selector, declarations)
     if (!written) continue
     const condition = conditionOf(styles, item, options, context)
@@ -235,7 +235,7 @@ function rulesCss(styles: StyleSheet, options: CompileOptions, warnings: Compile
 
 /*
  * The grammar of what the compiler writes, for the last check. Block heads: the variables' (`:root`, the
- * `prefers-color-scheme` one, a mode's), a rule's (a class or a node's local styles, a state's `STATE_SELECTORS` in `:where()`, a
+ * `prefers-color-scheme` one, a mode's), a rule's (an island's state in `:where()` before it, a class or a node's local styles, a state's `STATE_SELECTORS` in `:where()`, a
  * pseudo-element), and the `@media` and `@container` queries and `@supports` tests rules stand under, one level deep. Declarations: custom
  * properties on the variables' heads; on a rule's, a property from the allow-list (by the name it is written with, its
  * `css` where it has one) or a container class's `container`.
@@ -247,7 +247,8 @@ const CLASS_HEAD = String.raw`\.(?:-?\\3[0-9] ${IDENT_CHARS}*|\\2d |-[A-Za-z_-]$
 const LOCAL_HEAD = String.raw`\[data-s="[0-9a-z]{1,7}:${IDENT_CHARS}{1,64}"\]`
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const STATE_HEAD = Object.values(STATE_SELECTORS).map(escaped).join('|')
-const RULE_HEAD = new RegExp(String.raw`^(?:${CLASS_HEAD}|${LOCAL_HEAD})(?::where\((?:${STATE_HEAD})\))?(?:::(?:${PSEUDO_ELEMENTS.join('|')}))?$`)
+const ISLAND_HEAD = String.raw`:where\(\[${ISLAND_STATE_ATTRIBUTE}~="[a-z][A-Za-z0-9]{0,63}:[a-z][a-z0-9-]{0,31}"\]\) `
+const RULE_HEAD = new RegExp(String.raw`^(?:${ISLAND_HEAD})?(?:${CLASS_HEAD}|${LOCAL_HEAD})(?::where\((?:${STATE_HEAD})\))?(?:::(?:${PSEUDO_ELEMENTS.join('|')}))?$`)
 const VARIABLE_HEADS: ReadonlySet<string> = new Set([':root', `:root:not([${MODE_ATTRIBUTE}])`, ...MODES.map(mode => `[${MODE_ATTRIBUTE}=${mode}]`)])
 const WIDTH = String.raw`\((?:min|max)-width:\d{1,5}px\)`
 const AT_HEAD = new RegExp(String.raw`^(?:@media (?:${WIDTH}|\(prefers-color-scheme:(?:${MODES.join('|')})\)|\(forced-colors:active\)|\(prefers-reduced-motion:reduce\))|@container c-${IDENT_CHARS}{1,64} ${WIDTH}(?: and ${WIDTH})?)$`)
@@ -271,9 +272,10 @@ const CUSTOM_PROPERTY = /^--[a-z][a-z0-9-]{0,63}$/
 const COLOR_PROPERTY = /^@property (--[a-z][a-z0-9-]{0,63})\{syntax:"\\3c color\\3e ";inherits:true;initial-value:#[0-9a-f]{3,8}\}/
 /**
  * A `var()` reading a custom property under SHADE's variable prefixes, in any case (declaring one is `grammarProblem`'s),
- * but for the pointer's place as a radial gradient's centre that follows it reads it: with its rest, in percent.
+ * but for the pointer's place as a radial gradient's centre that follows it reads it (with its rest, in percent) and
+ * an island's number as a number from an island reads it (with its rest, a plain number).
  */
-const RESERVED_REFERENCE = new RegExp(String.raw`var\(--(?!(?:${POINTER_PROPERTIES.x}|${POINTER_PROPERTIES.y}),\d{1,3}(?:\.\d+)?%\))(?:${RESERVED_VARIABLE_PREFIXES.join('|')})`, 'i')
+const RESERVED_REFERENCE = new RegExp(String.raw`var\(--(?!(?:${POINTER_PROPERTIES.x}|${POINTER_PROPERTIES.y}),\d{1,3}(?:\.\d+)?%\)|${ISLAND_VALUE_PREFIX}[a-z][A-Za-z0-9]{0,63},-?(?:\d{1,6}(?:\.\d+)?|\.\d+)\))(?:${RESERVED_VARIABLE_PREFIXES.join('|')})`, 'i')
 /** A quoted safe address, as `valueCss` writes one (`isSafeImageUrl`). */
 const SAFE_URL = /url\("(?:\/(?!\/)|https?:\/\/)[A-Za-z0-9._~!$&*+,;=:@/%?#-]*"\)/g
 

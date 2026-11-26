@@ -132,9 +132,11 @@ export {
   childrenIn,
   emptyTree,
   listNames,
+  MAX_STATE_OPTIONS,
   NodeLocks,
   NodeTree,
   SCHEMA_VERSION,
+  StateOption,
   TreeNode,
   type AttributeLiteral,
   type ComponentNode,
@@ -148,6 +150,7 @@ export {
   type RouteRef,
   type SlotNode,
   type StateDeclaration,
+  type StateRange,
   type TextNode
 } from './nodes.ts'
 // Components

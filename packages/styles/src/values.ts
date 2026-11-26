@@ -170,13 +170,30 @@ export type ClipValue
     | { kind: 'clip', shape: 'polygon', points: ClipPoint[] }
 export const CLIP_SHAPES = ['inset', 'circle', 'ellipse', 'polygon'] as const
 
+/** The units a number from an island may be written in: a length's (not `fr`) or degrees. */
+export const STATE_NUMBER_UNITS = [...LENGTH_UNITS.filter(unit => unit !== 'fr'), 'deg'] as const
+/**
+ * A number state of the island around the element (`@shadestack/tree`'s `range`), which the island writes to its
+ * wrapper as `--shade-value-<state>`: `clamp(<min>,var(--shade-value-<state>,<rest>),<max>)`, times one `unit`
+ * when it has one (`clamp(0px,var(--shade-value-size,40)*1px,96px)`). Before the island runs, and outside one with
+ * that state, it is `rest`.
+ */
+export interface StateNumberValue {
+  kind: 'state-number'
+  state: string
+  min: number
+  max: number
+  rest: number
+  unit?: typeof STATE_NUMBER_UNITS[number] | undefined
+}
+
 /** Several values of the property's kinds, where it takes a list (`translate`, `transition-property`). */
 export interface ListValue { kind: 'list', items: SingleValue[] }
 
 export type SingleValue
   = | LengthValue | NumberValue | AngleValue | TimeValue | ColorValue | KeywordValue | VarValue | FluidValue | FontValue
     | ShadowValue | ImageValue | GradientValue | RadialGradientValue | CalcValue | TracksValue | PlacementValue | RatioValue
-    | StringValue | AreasValue | AreaValue | FilterValue | ClipValue
+    | StringValue | AreasValue | AreaValue | FilterValue | ClipValue | StateNumberValue
 
 /** Every value a declaration may hold. */
 export type StyleValue = SingleValue | ListValue

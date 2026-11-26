@@ -2,7 +2,7 @@ import { hasControl, IssueCollector, isRecord, join, shownKey, type Json } from 
 import { plainCopy } from './json-guard.ts'
 import { inputProblem, LIMITS } from './limits.ts'
 import {
-  MEDIA_CONDITIONS, MODES, PSEUDO_ELEMENTS, STATES, STYLES_VERSION, VARIABLE_TYPES,
+  ISLAND_STATE_NAME, ISLAND_STATE_OPTION, MEDIA_CONDITIONS, MODES, PSEUDO_ELEMENTS, STATES, STYLES_VERSION, VARIABLE_TYPES,
   type Mode, type StyleSheet, type VariableType
 } from './model.ts'
 import { CLASS_ID, isName, isReserved, KEY, NODE_ID, RESERVED_CLASS_PREFIXES, RESERVED_VARIABLE_PREFIXES, TREE_ID, VARIABLE_NAME } from './names.ts'
@@ -11,7 +11,7 @@ import { DOT_SEGMENT, ESCAPED_SEPARATOR, treeHook } from './serialize.ts'
 import {
   ABSOLUTE_UNITS, ANGLE_UNITS, AREA_NAME, BLUR_UNITS, CLIP_RADII, CLIP_SHAPES, FILTER_AMOUNTS, FLUID_UNITS, FONT_FAMILY,
   GENERIC_FONTS, GLOBAL_KEYWORDS, HEX_COLOR, LENGTH_UNITS, MAX_FILTER_AMOUNT, MAX_NUMBER, RADIAL_SHAPES, RADIAL_SIZES,
-  RESERVED_AREA_NAMES, STOP_UNITS, TIME_UNITS
+  RESERVED_AREA_NAMES, STATE_NUMBER_UNITS, STOP_UNITS, TIME_UNITS
 } from './values.ts'
 
 /** What kind of problem an issue is, for the editor to translate and group. Its `message` says it in English. */
@@ -414,7 +414,7 @@ function checkRules(check: Checker, value: unknown, path: string): void {
   const contexts = new Set<string>()
   value.forEach((rule, index) => {
     const rulePath = `${path}.${index}`
-    if (!check.shape(rule, rulePath, ['breakpoint', 'container', 'media', 'supports', 'state', 'pseudo', 'declarations'], ['declarations'])) return
+    if (!check.shape(rule, rulePath, ['breakpoint', 'container', 'media', 'supports', 'island', 'state', 'pseudo', 'declarations'], ['declarations'])) return
     if (rule.breakpoint !== undefined && !(typeof rule.breakpoint === 'string' && check.breakpoints.has(rule.breakpoint))) {
       check.add('reference', `${rulePath}.breakpoint`, 'No such breakpoint')
     }
@@ -423,16 +423,24 @@ function checkRules(check: Checker, value: unknown, path: string): void {
     }
     if (rule.media !== undefined && !includes(MEDIA_CONDITIONS, rule.media)) check.add('structure', `${rulePath}.media`, `A visitor's setting is one of ${MEDIA_CONDITIONS.join(', ')}`)
     if (rule.supports !== undefined) checkSupports(check, rule.supports, `${rulePath}.supports`)
-    if ([rule.breakpoint, rule.container, rule.media, rule.supports].filter(part => part !== undefined).length > 1) {
-      check.add('structure', rulePath, 'A rule is for one condition at most: a breakpoint, a container query, a visitor\'s setting or a feature test')
+    if (rule.island !== undefined) checkIsland(check, rule.island, `${rulePath}.island`)
+    if ([rule.breakpoint, rule.container, rule.media, rule.supports, rule.island].filter(part => part !== undefined).length > 1) {
+      check.add('structure', rulePath, 'A rule is for one condition at most: a breakpoint, a container query, a visitor\'s setting, a feature test or an island\'s state')
     }
     if (rule.state !== undefined && !includes(STATES, rule.state)) check.add('structure', `${rulePath}.state`, `A state is one of ${STATES.join(', ')}`)
     if (rule.pseudo !== undefined && !includes(PSEUDO_ELEMENTS, rule.pseudo)) check.add('structure', `${rulePath}.pseudo`, `A pseudo-element is one of ${PSEUDO_ELEMENTS.join(', ')}`)
-    const context = [rule.breakpoint, rule.container, rule.media, rule.supports === undefined ? undefined : canonical(rule.supports), rule.state, rule.pseudo].map(part => String(part ?? '')).join('|')
+    const context = [rule.breakpoint, rule.container, rule.media, rule.supports === undefined ? undefined : canonical(rule.supports), rule.island === undefined ? undefined : canonical(rule.island), rule.state, rule.pseudo].map(part => String(part ?? '')).join('|')
     if (contexts.has(context)) check.add('duplicate', rulePath, 'Two rules for the same condition, state and pseudo-element')
     contexts.add(context)
     checkDeclarations(check, rule.declarations, `${rulePath}.declarations`, rule.pseudo)
   })
+}
+
+/** An island's state a rule is for: a state's name and one of its options. */
+function checkIsland(check: Checker, value: unknown, path: string): void {
+  if (!check.shape(value, path, ['state', 'is'], ['state', 'is'])) return
+  check.name(value.state, `${path}.state`, ISLAND_STATE_NAME, 'state name')
+  check.name(value.is, `${path}.is`, ISLAND_STATE_OPTION, 'option')
 }
 
 /**
@@ -445,8 +453,8 @@ function checkSupports(check: Checker, value: unknown, path: string): void {
   const spec = typeof value.property === 'string' ? propertySpec(value.property) : undefined
   if (!spec || spec.string) return check.add('property', `${path}.property`, `${JSON.stringify(String(value.property).slice(0, 40))} is not a CSS property a feature test may name`)
   const items = isRecord(value.value) && value.value.kind === 'list' && Array.isArray(value.value.items) ? value.value.items : [value.value]
-  if (items.some(item => isRecord(item) && (item.kind === 'var' || item.kind === 'image'))) {
-    return check.add('value', `${path}.value`, 'A feature test takes a value of its own, never a variable or an image')
+  if (items.some(item => isRecord(item) && (item.kind === 'var' || item.kind === 'image' || item.kind === 'state-number'))) {
+    return check.add('value', `${path}.value`, 'A feature test takes a value of its own, never a variable, an island\'s number or an image')
   }
   checkValue(check, value.value, spec, `${path}.value`, false)
 }
@@ -556,6 +564,28 @@ function checkRatio(check: Checker, value: Json, path: string): void {
   checkNumber(check, value.height, `${path}.height`, 0.01, 10_000)
 }
 
+/**
+ * A number from the island: its state's name, its ends and its value before the island runs, each one the property
+ * takes in the value's unit (none: a number, a length's unit: a length, `deg`: an angle), the ends in order and the
+ * rest between them. A whole-number property never takes one, since the island's number need not be whole.
+ */
+function checkStateNumber(check: Checker, value: Json, spec: ValueSpec, path: string): void {
+  if (!check.shape(value, path, ['kind', 'state', 'min', 'max', 'rest', 'unit'], ['state', 'min', 'max', 'rest'])) return
+  check.name(value.state, `${path}.state`, ISLAND_STATE_NAME, 'state name')
+  const unit = value.unit
+  if (unit !== undefined && !includes(STATE_NUMBER_UNITS, unit)) return check.add('unit', `${path}.unit`, 'Not a unit styles know')
+  const range = unit === undefined
+    ? spec.number && !spec.number.integer ? { min: spec.number.min, max: spec.number.max } : undefined
+    : unit === 'deg'
+      ? spec.angle ? { min: -3600, max: 3600 } : undefined
+      : spec.length && includes(spec.length.units, unit) ? { min: spec.length.min, max: spec.length.max } : undefined
+  if (!range) return check.add('unit', unit === undefined ? path : `${path}.unit`, unit === undefined ? 'This property takes no number that need not be whole' : `This property takes no ${unit}`)
+  for (const end of ['min', 'max', 'rest'] as const) checkNumber(check, value[end], `${path}.${end}`, range.min ?? -MAX_NUMBER, range.max ?? MAX_NUMBER)
+  if (!isFiniteNumber(value.min) || !isFiniteNumber(value.max) || !isFiniteNumber(value.rest)) return
+  if (value.min >= value.max) check.add('range', `${path}.max`, 'The first end is below the second')
+  else if (value.rest < value.min || value.rest > value.max) check.add('range', `${path}.rest`, `From ${value.min} to ${value.max}`)
+}
+
 function checkString(check: Checker, value: Json, path: string): void {
   if (!check.shape(value, path, ['kind', 'value'], ['value'])) return
   if (typeof value.value !== 'string' || value.value.length > LIMITS.contentLength || hasControl(value.value)) {
@@ -587,7 +617,9 @@ const SINGLE_CHECKS: ReadonlyMap<string, SingleCheck> = new Map<string, SingleCh
   ['areas', takes(spec => spec.areas, (check, value, _spec, path) => checkAreas(check, value, path))],
   ['area', takes(spec => spec.area, (check, value, _spec, path) => checkArea(check, value, path))],
   ['filter', takes(spec => spec.filter, (check, value, _spec, path) => checkFilter(check, value, path))],
-  ['clip', takes(spec => spec.clip, (check, value, _spec, path) => checkClip(check, value, path))]
+  ['clip', takes(spec => spec.clip, (check, value, _spec, path) => checkClip(check, value, path))],
+  // A named variable list (`transition-property`) names properties, never reads a number.
+  ['state-number', takes(spec => !spec.names, checkStateNumber)]
 ])
 
 function checkSingle(check: Checker, value: unknown, spec: ValueSpec, path: string, globals: boolean): void {

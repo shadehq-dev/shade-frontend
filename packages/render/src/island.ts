@@ -1,4 +1,5 @@
 import { createRuntime, ExpressionError, LINK_SCHEMES, type PlainValue, type Runtime } from '@shadestack/expressions/evaluation'
+import { createPropertyWriter, ISLAND_STATE_ATTRIBUTE, ISLAND_VALUE_PREFIX, type StyledElement } from '@shadestack/styles/write'
 import type { AccountStep, CallRouteStatus, EventName, RouteMethod } from '@shadestack/tree'
 import type { AccountAnswer } from './account.ts'
 import type { Listening, SocketEvents, SocketLink } from './socket.ts'
@@ -253,6 +254,8 @@ export interface EventDetails {
 
 export interface Island {
   readonly key: string
+  /** Its state's types, as its data gives them. */
+  readonly types: Readonly<Record<string, StateType>>
   /** The current state. A new object after every change. */
   state: () => Readonly<Record<string, PlainValue>>
   /** A number that changes with the state (for `useSyncExternalStore` and the like). */
@@ -305,7 +308,52 @@ export function fitsStateType(type: StateType, value: unknown): boolean {
     const items = type.items
     return Array.isArray(value) && value.length <= RENDER_LIMITS.items && value.every(item => items === 'searchResult' ? isSearchResult(item) : scalar(items, item))
   }
-  return scalar(type.type, value)
+  return scalar(type.type, value) && (!('options' in type) || !type.options || type.options.includes(value as string))
+}
+
+/**
+ * The fixed sets' values as the wrapper's `data-shade-state` holds them: `name:value` each, by name, space-separated;
+ * null when the island has none. Names and options are a tree's (`Name`, `StateOption`), so no token holds a space.
+ */
+export function islandStateTokens(types: Readonly<Record<string, StateType>>, state: Readonly<Record<string, PlainValue>>): string | null {
+  const tokens = Object.keys(types).sort().flatMap((name) => {
+    const type = types[name]!
+    const value = state[name]
+    return 'options' in type && type.options && typeof value === 'string' ? [`${name}:${value}`] : []
+  })
+  return tokens.length ? tokens.join(' ') : null
+}
+
+/**
+ * Writes what styles read of an island on its wrapper, now and after each change (decision 0017): its fixed sets'
+ * values as `data-shade-state` and each number with a range as `--shade-value-<name>`, kept to the range: at once
+ * when it starts, then at most once a frame (`@shadestack/styles/write`), or at once where there are no frames (a
+ * test). Before it runs, a style that reads a number has its rest. Returns what stops it.
+ */
+export function styleIslandWrapper(island: Pick<Island, 'state' | 'subscribe'>, types: Readonly<Record<string, StateType>>, element: Element): () => void {
+  const ranges = Object.entries(types).flatMap(([name, type]) => 'range' in type && type.range ? [[name, type.range] as const] : [])
+  if (!ranges.length && islandStateTokens(types, island.state()) === null) return () => {}
+  const styled = 'style' in element ? element as unknown as StyledElement : null
+  const writer = ranges.length && styled && typeof requestAnimationFrame === 'function' ? createPropertyWriter(globalThis) : null
+  const write = (now: boolean) => {
+    const state = island.state()
+    const tokens = islandStateTokens(types, state)
+    if (tokens && element.getAttribute(ISLAND_STATE_ATTRIBUTE) !== tokens) element.setAttribute(ISLAND_STATE_ATTRIBUTE, tokens)
+    if (!styled) return
+    const values: Record<string, string> = {}
+    for (const [name, { min, max }] of ranges) {
+      const value = state[name]
+      if (typeof value === 'number' && Number.isFinite(value)) values[`${ISLAND_VALUE_PREFIX}${name}`] = String(Math.min(max, Math.max(min, value)))
+    }
+    if (writer && !now) writer.set(styled, values)
+    else for (const [name, value] of Object.entries(values)) styled.style.setProperty(`--${name}`, value)
+  }
+  write(true)
+  const unsubscribe = island.subscribe(() => write(false))
+  return () => {
+    unsubscribe()
+    writer?.stop()
+  }
 }
 
 type ActionOf<K extends TemplateAction['action']> = Extract<TemplateAction, { action: K }>
@@ -667,6 +715,7 @@ export function createIsland(data: ClientIslandData, options: IslandOptions = {}
 
   return {
     key: data.key,
+    types: data.types,
     state: () => state,
     version: () => version,
     subscribe: (listener) => {
@@ -781,10 +830,12 @@ export function listenIsland(root: Element, island: Island): () => void {
 export function connectIsland(island: Island, element: Element, onChange?: () => void): () => void {
   const unsubscribe = onChange ? island.subscribe(onChange) : () => {}
   const unlisten = listenIsland(element, island)
+  const unstyle = styleIslandWrapper(island, island.types, element)
   void island.start(element)
   return () => {
     unsubscribe()
     unlisten()
+    unstyle()
     island.stop()
   }
 }

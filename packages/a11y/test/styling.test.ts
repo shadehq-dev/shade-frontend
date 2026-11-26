@@ -648,6 +648,16 @@ describe('visitors\' settings and feature tests', () => {
     expect(messages.some(message => message.includes('@supports not (display:grid)'))).toBe(true)
   })
 
+  it('checks the contrast of rules for an island\'s state, and reads an island\'s number at its lowest end', () => {
+    const styles = site([
+      style('chip', [{ declarations: { color: hex('#111111') } }, { island: { state: 'picked', is: 'site' }, declarations: { color: grey } }]),
+      style('dim', [{ declarations: { color: hex('#111111'), opacity: { kind: 'state-number', state: 'level', min: 0.2, max: 1, rest: 1 } } }])
+    ])
+    const report = checkPage({ page: inMain(p('Chip', ['chip'], 'chip'), p('Dim', ['dim'], 'dim')), styles })
+    expect(failing(report)).toEqual(['chip', 'dim'])
+    expect(issuesOf(report, 'contrast').some(issue => issue.message.includes('while the island\'s state picked is site'))).toBe(true)
+  })
+
   it('leaves forced colours out of contrast: the browser sets the colours', () => {
     const styles = site([style('forced', [{ declarations: { color: hex('#111111') } }, { media: 'forced-colors', declarations: { color: grey } }])])
     expect(issuesOf(checkPage({ page: inMain(p('Forced', ['forced'], 'forced')), styles }), 'contrast')).toEqual([])

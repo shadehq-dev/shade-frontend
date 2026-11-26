@@ -116,14 +116,32 @@ export interface SupportsCondition {
 }
 
 /**
- * Declarations for one context: the base, or one condition (a breakpoint, a container query, a visitor's setting or a
- * feature test); a state or none; an element or one of its pseudo-elements. A style has at most one rule per context.
+ * A client island's state a rule may be for: while the text state `state` of the island around the element is `is`,
+ * one of its fixed set (`@shadestack/tree`'s `options`). The island's wrapper holds its fixed sets' values as
+ * `data-shade-state="picked:site plan:pro"` (`ISLAND_STATE_ATTRIBUTE`), and the rule is written
+ * `:where([data-shade-state~="picked:site"]) <selector>`, so it keeps every other rule's specificity. Outside an island
+ * with that state it never holds.
+ */
+export interface IslandCondition {
+  state: string
+  is: string
+}
+
+/** A state's name, as `@shadestack/tree` has it (`Name`), and one of its options (`StateOption`). */
+export const ISLAND_STATE_NAME = /^[a-z][A-Za-z0-9]{0,63}$/
+export const ISLAND_STATE_OPTION = /^[a-z][a-z0-9-]{0,31}$/
+
+/**
+ * Declarations for one context: the base, or one condition (a breakpoint, a container query, a visitor's setting, a
+ * feature test or an island's state); a state or none; an element or one of its pseudo-elements. A style has at most
+ * one rule per context.
  */
 export interface StyleRule {
   breakpoint?: string | undefined
   container?: string | undefined
   media?: MediaCondition | undefined
   supports?: SupportsCondition | undefined
+  island?: IslandCondition | undefined
   state?: State | undefined
   pseudo?: PseudoElement | undefined
   declarations: Declarations

@@ -5,6 +5,7 @@ import {
   contrastRatio,
   findVariable,
   isLargeText,
+  islandKey,
   resolveColor,
   resolveValue,
   ruleApplies,
@@ -147,7 +148,8 @@ class StyleIndex {
       { context: {}, where: '' },
       ...breakpointsInOrder(styles).map(breakpoint => ({ context: { breakpoint: breakpoint.id }, breakpoint: breakpoint.id, where: ` at the ${breakpoint.label ?? breakpoint.id} breakpoint` })),
       ...(styles.containers ?? []).map(query => ({ context: { containers: [query.id] }, container: query.id, containerClass: query.container, where: ` under the container query ${query.label ?? query.id}` })),
-      ...this.settingsAndTests()
+      ...this.settingsAndTests(),
+      ...this.islandStates()
     ]
   }
 
@@ -164,6 +166,13 @@ class StyleIndex {
       ...media.has('reduced-motion') ? [{ context: { media: ['reduced-motion' as const] }, where: ' when the visitor asks for reduced motion' }] : [],
       ...[...tests].map(key => ({ context: { supports: [key] }, where: ` where the browser passes the feature test @supports ${key}` }))
     ]
+  }
+
+  /** The island's states rules are for (each once), in cascade order: each may hold, inside an island with that state. */
+  private islandStates(): Condition[] {
+    const keys = new Set<string>()
+    for (const { rule } of cascadeOrder(this.styles)) if (rule.island) keys.add(islandKey(rule.island))
+    return [...keys].map(key => ({ context: { islands: [key] }, where: ` while the island's state ${key.replace(':', ' is ')}` }))
   }
 
   /** The rules of an element's classes and local styles, on the element itself (not its pseudo-elements), in cascade order. */
@@ -281,8 +290,16 @@ const isCurrent = (styles: StyleSheet, value: ColorInput, mode: Mode): boolean =
   return !!at && isKeyword(at, 'currentcolor')
 }
 
-/** A value through its variables in `mode`, or null when it can't be resolved. */
-const resolved = (styles: StyleSheet, value: StyleValue, mode: Mode): StyleValue | null => value.kind === 'var' ? resolveValue(styles, value, mode).value : value
+/**
+ * A value through its variables in `mode`, or null when it can't be resolved. An island's number is read at its
+ * lowest end, the worst case for what the checker reads of one (an opacity, a font size, a weight).
+ */
+function resolved(styles: StyleSheet, value: StyleValue, mode: Mode): StyleValue | null {
+  if (value.kind === 'var') return resolveValue(styles, value, mode).value
+  if (value.kind !== 'state-number') return value
+  if (value.unit === undefined) return { kind: 'number', value: value.min }
+  return value.unit === 'deg' ? { kind: 'angle', value: value.min, unit: 'deg' } : { kind: 'length', value: value.min, unit: value.unit }
+}
 
 /** A length in pixels, given the parent's font size; null when it can't be known (a viewport unit, a keyword). */
 function toPx(styles: StyleSheet, input: StyleValue, parent: number, mode: Mode): number | null {

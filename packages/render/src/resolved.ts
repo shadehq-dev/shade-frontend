@@ -205,9 +205,10 @@ export interface RuntimeSettings {
 /**
  * A client island state's type: text, a number or on/off (`kept` in the visitor's browser when marked so), a list, or
  * what a plugin's route answered (`answer`: plain JSON, nothing until it has answered), or who is signed in
- * (`account`: `{ name, email }`, nothing while no one is).
+ * (`account`: `{ name, email }`, nothing while no one is). Text of a fixed set (`options`) is only ever one of them;
+ * it and a number with a `range` are what the island writes on its wrapper for styles (`styleIslandWrapper`).
  */
-export type StateType = { type: 'text' | 'number' | 'boolean', kept?: true | 'session' } | { type: 'list', items: 'text' | 'number' | 'boolean' | 'searchResult' } | { type: 'answer' } | { type: 'account' } | { type: 'socket' }
+export type StateType = { type: 'text' | 'number' | 'boolean', kept?: true | 'session', options?: readonly string[], range?: { min: number, max: number } } | { type: 'list', items: 'text' | 'number' | 'boolean' | 'searchResult' } | { type: 'answer' } | { type: 'account' } | { type: 'socket' }
 
 /**
  * What a client island needs to hydrate: its key, its state's first values and types, its template, and the page's

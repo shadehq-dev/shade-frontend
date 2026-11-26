@@ -283,6 +283,12 @@ describe('cssProblem: the last check on the output', () => {
       'the pointer\'s property read without its rest': '.a{background-image:radial-gradient(at var(--shade-pointer-x) 50%,#000,#fff)}',
       'another of the pointer\'s names': '.a{background-image:radial-gradient(at var(--shade-pointer-z,50%) 50%,#000,#fff)}',
       'the pointer\'s property declared': ':root{--shade-pointer-x:50%}',
+      'an island\'s number read without its rest': '.a{opacity:var(--shade-value-level)}',
+      'an island\'s number read with a length as its rest': '.a{width:var(--shade-value-size,4px)}',
+      'an island\'s number declared': ':root{--shade-value-size:4}',
+      'an island\'s state on an attribute it never writes': ':where([data-shade-states~="picked:site"]) .a{color:red}',
+      'an island\'s state matched other than by its token': ':where([data-shade-state="picked:site"]) .a{color:red}',
+      'an island\'s state after the class': '.a :where([data-shade-state~="picked:site"]){color:red}',
       '!important': '.a{color:red!important}',
       '! important with a space': '.a{color:red ! important}',
       '!important on a custom property': ':root{--a:#000 !IMPORTANT}'
@@ -305,6 +311,9 @@ describe('cssProblem: the last check on the output', () => {
     // A centre that follows the pointer reads the runtime's two properties, each with its rest.
     const pointer = compileStyles(withDeclarations({ 'background-image': { kind: 'radial-gradient', position: 'pointer', rest: { x: 72, y: 34 }, stops: [{ color: hex('#fff') }, { color: hex('#000') }] } }))
     expect(pointer.ok && pointer.css).toContain('radial-gradient(at var(--shade-pointer-x,72%) var(--shade-pointer-y,34%),#fff,#000)')
+    // An island's state as an ancestor in :where(), and its numbers with their rest.
+    const island = compileStyles(withDeclarations({ opacity: { kind: 'state-number', state: 'level', min: 0.2, max: 1, rest: 0.6 }, width: { kind: 'state-number', state: 'size', min: 0, max: 96, rest: 40, unit: 'px' } }, { island: { state: 'picked', is: 'all-plugins' }, state: 'hover' }))
+    expect(island.ok && island.css).toContain(':where([data-shade-state~="picked:all-plugins"]) .probe:where(:hover){width:clamp(0px,var(--shade-value-size,40)*1px,96px);opacity:clamp(.2,var(--shade-value-level,.6),1)}')
   })
 })
 

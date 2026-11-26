@@ -64,6 +64,7 @@ export {
   RADIAL_SIZES,
   rem,
   RESERVED_AREA_NAMES,
+  STATE_NUMBER_UNITS,
   STOP_UNITS,
   TIME_UNITS,
   type AngleValue,
@@ -99,12 +100,15 @@ export {
   type TrackSize,
   type TracksValue,
   type ValueKind,
+  type StateNumberValue,
   type VarValue
 } from './values.ts'
 // The model
 export {
   DEFAULT_FLUID_RANGE,
   emptyStyleSheet,
+  ISLAND_STATE_NAME,
+  ISLAND_STATE_OPTION,
   MEDIA_CONDITIONS,
   MODES,
   PSEUDO_ELEMENTS,
@@ -116,6 +120,7 @@ export {
   type BreakpointBase,
   type ContainerQuery,
   type Declarations,
+  type IslandCondition,
   type LocalStyle,
   type MediaCondition,
   type Mode,
@@ -159,6 +164,7 @@ export {
   breakpointsInOrder,
   cascadeOrder,
   IMPLIED_STATES,
+  islandKey,
   ruleApplies,
   supportsKey,
   type PlacedRule,

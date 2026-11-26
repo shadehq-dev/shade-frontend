@@ -96,6 +96,8 @@ export interface ScopeState {
   items?: 'text' | 'number' | 'boolean' | 'searchResult' | undefined
   /** For a route's answer: its route, and what it declares it answers. */
   route?: { plugin: string, method: string, route: string } | undefined
+  /** For a text state of a fixed set: its options. */
+  options?: readonly string[] | undefined
   answer?: ExpressionType | undefined
 }
 

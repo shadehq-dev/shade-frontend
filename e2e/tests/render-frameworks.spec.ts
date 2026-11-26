@@ -5,6 +5,7 @@ import { expect, test, type Page } from '../test.ts'
 import { clientBundle, serverHtml, type Framework } from '../render-bundles.ts'
 import { initialView, resolvePage, scriptJson, toHtml, type RenderResult, type ResolvedNode } from '../../packages/render/src/index.ts'
 import { bound, el, ex, lit, text, tree } from '../../packages/render/src/test-helpers.ts'
+import { compileStyles, emptyStyleSheet } from '../../packages/styles/src/index.ts'
 
 /*
  * The four renderers' client islands in a real browser (decision 0017): each framework renders the page on its
@@ -29,7 +30,9 @@ function islandPage(start: number, step: number): RenderResult {
       count: { type: 'number', initial: lit(start) },
       on: { type: 'boolean', initial: lit(false) },
       size: { type: 'text', initial: lit('s') },
-      query: { type: 'text', initial: lit('') }
+      query: { type: 'text', initial: lit('') },
+      picked: { type: 'text', options: ['site', 'all'], initial: lit('site') },
+      level: { type: 'number', range: { min: 0, max: 10 }, initial: lit(3) }
     },
     children: [
       el('add', 'button', { type: 'button' }, [text('at', bound('\'Count: \' + formatNumber(state.count)'))], { events: [{ on: 'click', actions: [{ action: 'setState', state: 'count', value: ex(`state.count + ${step}`) }] }] }),
@@ -48,7 +51,8 @@ function islandPage(start: number, step: number): RenderResult {
       el('small', 'button', { type: 'button' }, [text('smt', 'Back to small')], { events: [{ on: 'click', actions: [{ action: 'setState', state: 'size', value: ex('\'s\'') }] }] }),
       el('wl', 'label', { for: 'where' }, [text('wlt', 'Where')]),
       el('where', 'input', { id: 'where', type: 'text', value: bound('state.query') }, undefined, { events: [{ on: 'input', actions: [{ action: 'setState', state: 'query', value: ex('event.value') }] }] }),
-      el('echo', 'p', {}, [text('et', bound('\'Going to \' + state.query'))])
+      el('echo', 'p', {}, [text('et', bound('\'Going to \' + state.query'))]),
+      el('pick', 'button', { type: 'button' }, [text('pkt', 'Pick all')], { classes: ['chip'], events: [{ on: 'click', actions: [{ action: 'setState', state: 'picked', value: ex('\'all\'') }, { action: 'setState', state: 'level', value: ex('state.level * 20') }] }] })
     ]
   }
   const result = resolvePage({ tree: tree(island as never), locale: 'en' })
@@ -57,6 +61,19 @@ function islandPage(start: number, step: number): RenderResult {
 }
 
 const PAGES = [islandPage(0, 1), islandPage(100, 10)]
+
+/** A chip that is dashed while the island's state picked is all, and as wide as the island's level in rem. */
+const STYLES = (() => {
+  const result = compileStyles({
+    ...emptyStyleSheet(),
+    classes: [{ id: 'chip', name: 'Chip', rules: [
+      { declarations: { 'border-top-style': { kind: 'keyword', value: 'solid' }, 'width': { kind: 'state-number', state: 'level', min: 0, max: 10, rest: 5, unit: 'rem' } } },
+      { island: { state: 'picked', is: 'all' }, declarations: { 'border-top-style': { kind: 'keyword', value: 'dashed' } } }
+    ] }]
+  })
+  if (!result.ok) throw new Error('The chip\'s styles are refused')
+  return result.css
+})()
 
 /** The page as Astro writes it: the island's first view, its data after it. */
 function domHtml(nodes: readonly ResolvedNode[]): string {
@@ -70,7 +87,7 @@ async function open(page: Page, framework: Framework | 'dom'): Promise<string[]>
   const body = framework === 'dom' ? domHtml(PAGES[0]!.nodes) : await serverHtml(framework, results)
   const client = await clientBundle(framework)
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Render frameworks</title>
-    <style>${readFileSync(join(ROOT, 'packages/render/src/render.css'), 'utf8')}</style></head>
+    <style>${readFileSync(join(ROOT, 'packages/render/src/render.css'), 'utf8')}${STYLES}</style></head>
     <body><script>window.hydrationErrors = []; window.islandErrors = []</script><main id="app">${body}</main>
     <script type="application/json" id="results">${scriptJson(results)}</script>
     <script type="module" src="/client.js"></script></body></html>`
@@ -147,6 +164,21 @@ for (const framework of ['react', 'vue', 'svelte', 'dom'] as const) {
       await page.getByRole('button', { name: 'Back to small' }).click()
       await expect(page.getByText('Size: s')).toBeVisible()
       await expect(size).toHaveValue('s')
+    })
+
+    test('writes the island\'s fixed set and its number kept to its range on the wrapper, for its styles', async ({ page }) => {
+      await open(page, framework)
+      const island = page.locator('shade-island').first()
+      const chip = page.getByRole('button', { name: 'Pick all' })
+      await expect(island).toHaveAttribute('data-shade-state', 'picked:site')
+      await expect(chip).toHaveCSS('border-top-style', 'solid')
+      await expect(chip).toHaveCSS('width', '48px')
+      await chip.click()
+      await expect(island).toHaveAttribute('data-shade-state', 'picked:all')
+      await expect(chip).toHaveCSS('border-top-style', 'dashed')
+      // 60, kept to the range's 10: 10rem.
+      await expect(chip).toHaveCSS('width', '160px')
+      expect(await page.evaluate('window.islandErrors')).toEqual([])
     })
 
     if (framework !== 'dom') {

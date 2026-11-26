@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { TreeNode } from '@shadestack/tree'
 import { toHtml } from '../src/html.ts'
-import { createIsland, type IslandError, type IslandOptions } from '../src/island.ts'
+import { createIsland, styleIslandWrapper, type IslandError, type IslandOptions } from '../src/island.ts'
 import { resolvePage, type LibraryComponent } from '../src/resolve.ts'
 import type { ClientIslandData } from '../src/resolved.ts'
 import { bound, el, ex, lit, text, tree } from '../src/test-helpers.ts'
@@ -33,6 +33,48 @@ describe('client islands (decision 0017)', () => {
     expect(view()).toBe('<button type="button" data-shade-on="0">2</button><button type="button" data-shade-on="1">Toggle</button><p>Open</p>')
     expect(seen).toHaveBeenCalledTimes(2)
     expect(island.answers(0, 'keydown')).toBeNull()
+  })
+
+  it('writes a fixed set\'s value and a number kept to its range on the wrapper, for styles, and keeps the set to its options', async () => {
+    const state = {
+      picked: { type: 'text', options: ['all', 'site'], initial: lit('site') },
+      size: { type: 'number', range: { min: 0, max: 96 }, initial: lit(40) },
+      count: { type: 'number', initial: lit(1) }
+    }
+    const children = [
+      el('a', 'button', { type: 'button' }, [text('t', 'All')], { events: click([{ action: 'setState', state: 'picked', value: ex('\'all\'') }, { action: 'setState', state: 'size', value: ex('state.size * 5') }]) }),
+      el('b', 'button', { type: 'button' }, [text('u', 'None')], { events: click([{ action: 'setState', state: 'picked', value: ex('\'no\' + \'ne\'') }]) })
+    ]
+    // The first view's wrapper holds the fixed set's value already.
+    const page = resolvePage({ tree: tree({ id: 'ci', type: 'island', render: 'client', state, children } as TreeNode), locale: 'en' })
+    expect(page.nodes[0]).toMatchObject({ kind: 'client-island', attributes: { 'data-shade-island': 'ci', 'data-shade-state': 'picked:site' } })
+    const errors: IslandError[] = []
+    const island = createIsland(islandOf(children, state), { onError: error => errors.push(error) })
+    const attributes = new Map<string, string>()
+    const properties = new Map<string, string>()
+    const wrapper = {
+      getAttribute: (name: string) => attributes.get(name) ?? null,
+      setAttribute: (name: string, value: string) => attributes.set(name, value),
+      style: { setProperty: (name: string, value: string) => properties.set(name, value), removeProperty: (name: string) => properties.delete(name) }
+    } as unknown as Element
+    const stop = styleIslandWrapper(island, island.types, wrapper)
+    expect(attributes.get('data-shade-state')).toBe('picked:site')
+    expect(properties.get('--shade-value-size')).toBe('40')
+    await island.dispatch(0, 'click', { value: '', checked: false })
+    expect(attributes.get('data-shade-state')).toBe('picked:all')
+    expect(island.state().size).toBe(200)
+    expect(properties.get('--shade-value-size')).toBe('96')
+    // A text outside the set is refused like a value of another type.
+    await island.dispatch(1, 'click', { value: '', checked: false })
+    expect(island.state().picked).toBe('all')
+    expect(errors).toEqual([{ island: 'ci', place: 'setState', code: 'type' }])
+    stop()
+    // An island with neither writes nothing.
+    const plain = createIsland(islandOf([text('v', 'Plain')], { count: state.count }))
+    expect(plain.types).toEqual({ count: { type: 'number' } })
+    const written = vi.fn()
+    expect(styleIslandWrapper(plain, plain.types, { setAttribute: written } as unknown as Element)).toBeTypeOf('function')
+    expect(written).not.toHaveBeenCalled()
   })
 
   it('reads what was typed, and refuses a value that doesn\'t fit the state, reporting it without the value', async () => {

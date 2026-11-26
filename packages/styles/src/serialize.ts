@@ -1,6 +1,6 @@
-import { STATE_SELECTORS, type Breakpoint, type BreakpointBase, type ContainerQuery, type MediaCondition, type PseudoElement, type State, type SupportsCondition } from './model.ts'
+import { STATE_SELECTORS, type Breakpoint, type BreakpointBase, type ContainerQuery, type IslandCondition, type MediaCondition, type PseudoElement, type State, type SupportsCondition } from './model.ts'
 import { cssName, propertySpec } from './properties.ts'
-import { POINTER_PROPERTIES } from './write.ts'
+import { ISLAND_STATE_ATTRIBUTE, ISLAND_VALUE_PREFIX, POINTER_PROPERTIES } from './write.ts'
 import {
   GENERIC_FONTS, type ClipPoint, type ClipRadius, type ClipValue, type ColorLike, type FilterFunction, type FluidValue, type GradientStop,
   type LengthValue, type SingleValue, type StyleValue, type TrackSize
@@ -64,12 +64,14 @@ export const localSelector = (treeId: string, nodeId: string): string => `[${LOC
 export const containerName = (classId: string): string => `c-${classId}`
 
 /**
- * A rule's full selector. A state is wrapped in `:where()`, so every selector this package writes has the same
- * specificity (one class or attribute, plus the pseudo-element) and the cascade is decided by order alone
- * (`cascade.ts`), which is what the origin rules follow.
+ * A rule's full selector. A state is wrapped in `:where()`, and so is an island's state, as an ancestor
+ * (`:where([data-shade-state~="picked:site"]) .chip`), so every selector this package writes has the same specificity
+ * (one class or attribute, plus the pseudo-element) and the cascade is decided by order alone (`cascade.ts`), which
+ * is what the origin rules follow.
  */
-export function ruleSelector(base: string, state?: State, pseudo?: PseudoElement): string {
-  return `${base}${state ? `:where(${STATE_SELECTORS[state]})` : ''}${pseudo ? `::${pseudo}` : ''}`
+export function ruleSelector(base: string, state?: State, pseudo?: PseudoElement, island?: IslandCondition): string {
+  const within = island ? `:where([${ISLAND_STATE_ATTRIBUTE}~="${island.state}:${island.is}"]) ` : ''
+  return `${within}${base}${state ? `:where(${STATE_SELECTORS[state]})` : ''}${pseudo ? `::${pseudo}` : ''}`
 }
 
 /** A breakpoint's media query: `@media (max-width:991px)` desktop-first, `@media (min-width:768px)` mobile-first. */
@@ -255,6 +257,11 @@ function singleCss(value: SingleValue, context: ValueContext): string | null {
     case 'area': return value.name
     case 'filter': return value.functions.map(filterFunction).join(' ')
     case 'clip': return clipCss(value)
+    case 'state-number': {
+      const unit = value.unit ?? ''
+      const read = `var(--${ISLAND_VALUE_PREFIX}${value.state},${formatNumber(value.rest)})`
+      return `clamp(${formatNumber(value.min)}${unit},${unit ? `${read}*1${unit}` : read},${formatNumber(value.max)}${unit})`
+    }
   }
 }
 

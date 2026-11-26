@@ -295,6 +295,8 @@ export function validateTree(input: unknown, options: ValidateTreeOptions = {}):
         ? Array.isArray(initial) && (items === 'searchResult' ? initial.length === 0 : initial.every(item => typeof item === (items === 'text' ? 'string' : items)))
         : typeof initial === (declaration.type === 'text' ? 'string' : declaration.type)
       if (!fits) report('state', `${path}.initial.value`, nodeId, declaration.type === 'list' && items === 'searchResult' ? `The state ${name} holds search results; it starts empty` : declaration.type === 'list' ? `The state ${name} is a list of ${items}; its first value must be one too` : `The state ${name} is a ${declaration.type}; its first value must be one too`)
+      else if (declaration.options && !declaration.options.includes(initial as string)) report('state', `${path}.initial.value`, nodeId, `The state ${name} is one of ${declaration.options.join(', ')}; it starts as one of them`)
+      else if (declaration.range && ((initial as number) < declaration.range.min || (initial as number) > declaration.range.max)) report('state', `${path}.initial.value`, nodeId, `The state ${name} is from ${declaration.range.min} to ${declaration.range.max}; it starts there too`)
     })
   }
 
@@ -316,7 +318,13 @@ export function validateTree(input: unknown, options: ValidateTreeOptions = {}):
     else if (declared.type === 'answer') report('action', `${path}.state`, nodeId, `${action.state} keeps a route's answer: only calling the route changes it`)
     else if (declared.type === 'account') report('action', `${path}.state`, nodeId, `${action.state} keeps who is signed in: only the account action changes it`)
     else if (declared.type === 'socket') report('action', `${path}.state`, nodeId, `${action.state} keeps what a socket heard: only listening to the socket changes it`)
-    else checkExpression(action.value, STATE_TYPES[declared.type], scope, `${path}.value`, nodeId, { type: stateType(declared) })
+    else {
+      checkExpression(action.value, STATE_TYPES[declared.type], scope, `${path}.value`, nodeId, { type: stateType(declared) })
+      // A fixed set takes only its options; a value worked out in the page is checked where it is set (the island's runtime).
+      if (declared.options && action.value.type === 'literal' && !declared.options.includes(String(action.value.value))) {
+        report('action', `${path}.value`, nodeId, `${action.state} is one of ${declared.options.join(', ')}`)
+      }
+    }
   }
 
   const checkToggleState = ({ action, path, nodeId, state }: ActionCheck<'toggleState'>) => {
@@ -625,7 +633,7 @@ export function validateTree(input: unknown, options: ValidateTreeOptions = {}):
           // reaches the browser as it is: it reads its state, never the visitor.
           const roots: ScopeRoot[] = [...scope.roots, node.render === 'server' ? 'visitor' : 'state']
           const declared: ScopeState[] = node.render === 'client'
-            ? state.map(([name, { type, items, route }]) => ({ name, type, items, route, answer: route ? options.visitorRoutes?.(route.plugin, route.method, route.route)?.answer : undefined }))
+            ? state.map(([name, { type, items, route, options: choices }]) => ({ name, type, items, route, options: choices, answer: route ? options.visitorRoutes?.(route.plugin, route.method, route.route)?.answer : undefined }))
             : []
           inner = { ...scope, roots, state: declared }
           innerIsland = node.render === 'client' ? { forms: formsIn(node), form: null, sockets: socketsIn(node) } : null

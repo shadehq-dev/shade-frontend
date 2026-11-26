@@ -1,4 +1,4 @@
-import { DEFAULT_FLUID_RANGE, MEDIA_CONDITIONS, PSEUDO_ELEMENTS, STATES, type Breakpoint, type MediaCondition, type PseudoElement, type State, type StyleRule, type StyleSheet, type SupportsCondition } from './model.ts'
+import { DEFAULT_FLUID_RANGE, MEDIA_CONDITIONS, PSEUDO_ELEMENTS, STATES, type Breakpoint, type IslandCondition, type MediaCondition, type PseudoElement, type State, type StyleRule, type StyleSheet, type SupportsCondition } from './model.ts'
 import { supportsCondition } from './serialize.ts'
 
 /*
@@ -14,8 +14,8 @@ import { supportsCondition } from './serialize.ts'
  * 2. **Conditions**: the base (no breakpoint), then each breakpoint in cascade order (widest first desktop-first,
  *    narrowest first mobile-first), then the container queries in their listed order, then the visitor's settings
  *    (forced colours, then reduced motion), then the feature tests (`@supports`), all at one rank, so between two of
- *    them that hold the later source wins. A rule has at most one condition, so a setting or a test wins over every
- *    width.
+ *    them that hold the later source wins, then an island's state (`island`), all at one rank too. A rule has at
+ *    most one condition, so a setting, a test or an island's state wins over every width.
  * 3. **Sources**: the classes in their listed order, then local styles: a node's own styles win over its classes
  *    in the same state and condition. So a class's tablet value wins over a node's own base value on a tablet, as
  *    in Webstudio and in hand-written CSS with media queries; the origin rules say so (`class`), and the editor sets
@@ -48,9 +48,10 @@ export const pseudoRank = (pseudo: PseudoElement | undefined): number => pseudo 
 
 /**
  * Ranks the conditions of a sheet: the base 0, the breakpoints from 1 in cascade order, then the container queries,
- * the visitor's settings in `MEDIA_CONDITIONS`' order, and the feature tests, all of them one rank.
+ * the visitor's settings in `MEDIA_CONDITIONS`' order, the feature tests, all of them one rank, and the island's
+ * states, one rank after them.
  */
-export function conditionRanks(styles: StyleSheet): (rule: Pick<StyleRule, 'breakpoint' | 'container' | 'media' | 'supports'>) => number {
+export function conditionRanks(styles: StyleSheet): (rule: Pick<StyleRule, 'breakpoint' | 'container' | 'media' | 'supports' | 'island'>) => number {
   const ranks = new Map<string, number>()
   breakpointsInOrder(styles).forEach((breakpoint, index) => ranks.set(`b:${breakpoint.id}`, index + 1))
   const offset = styles.breakpoints.length + 1
@@ -62,6 +63,7 @@ export function conditionRanks(styles: StyleSheet): (rule: Pick<StyleRule, 'brea
     if (rule.container !== undefined) return ranks.get(`c:${rule.container}`)!
     if (rule.media !== undefined) return media + MEDIA_CONDITIONS.indexOf(rule.media)
     if (rule.supports !== undefined) return media + MEDIA_CONDITIONS.length
+    if (rule.island !== undefined) return media + MEDIA_CONDITIONS.length + 1
     return 0
   }
 }
@@ -116,7 +118,12 @@ export interface StyleContext {
   media?: readonly MediaCondition[] | undefined
   /** The feature tests that hold, by `supportsKey`. */
   supports?: readonly string[] | undefined
+  /** The island's states that hold, by `islandKey` (`picked:site`). */
+  islands?: readonly string[] | undefined
 }
+
+/** An island condition's key: `state:is`, the token its wrapper's `data-shade-state` holds while it holds. */
+export const islandKey = (island: IslandCondition): string => `${island.state}:${island.is}`
 
 /**
  * The states that hold with a state when nothing else is said: `:focus-visible` only ever matches a focused element,
@@ -150,6 +157,7 @@ export function ruleApplies(styles: StyleSheet, rule: StyleRule, context: StyleC
   if (rule.container !== undefined && !(context.containers ?? []).includes(rule.container)) return false
   if (rule.media !== undefined && !(context.media ?? []).includes(rule.media)) return false
   if (rule.supports !== undefined && !(context.supports ?? []).includes(supportsKey(styles, rule.supports))) return false
+  if (rule.island !== undefined && !(context.islands ?? []).includes(islandKey(rule.island))) return false
   if (rule.breakpoint === undefined) return true
   if (!context.breakpoint) return false
   const order = breakpointsInOrder(styles).map(breakpoint => breakpoint.id)

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { diffTrees } from '../src/diff.ts'
 import { MAX_ACTIONS, MAX_LOAD_INTERACTION_MS, type Action, type EventHandler } from '../src/events.ts'
 import { createExpressionChecker } from '../src/expression.ts'
-import type { ElementNode, IslandNode, StateDeclaration, TreeNode } from '../src/nodes.ts'
+import { NodeTree, SCHEMA_VERSION, type ElementNode, type IslandNode, type StateDeclaration, type TreeNode } from '../src/nodes.ts'
 import { insertNode, moveNode, TreeOperationError } from '../src/operations.ts'
 import { el, ex, lit, text, tree } from './testing/helpers.ts'
 import { validateTree, type IssueCode, type ValidateTreeOptions } from '../src/validate.ts'
@@ -109,6 +109,31 @@ describe('actions', () => {
     expect(wrong).toMatchObject([{ code: 'expression', path: 'nodes.0.children.0.events.0.actions.0.value', message: 'A number is needed here, not text' }])
     expect(codes([client([button(on('click', { action: 'setState', state: 'tags', value: ex('slice(state.tags, 1)') }))])])).toEqual([])
     expect(codes([client([button(on('click', { action: 'setState', state: 'open', value: ex('visitor.loggedIn') }))])])).toEqual(['expression'])
+  })
+
+  it('keeps a fixed set to its options and a range to its ends, from the first value on, and never in the browser', () => {
+    const styled: Record<string, StateDeclaration> = {
+      picked: { type: 'text', options: ['all', 'site'], initial: lit('all') },
+      amount: { type: 'number', range: { min: 0, max: 100 }, initial: lit(40) }
+    }
+    const set = (state: string, formula: string, declared = styled) => issues([client([button(on('click', { action: 'setState', state, value: ex(formula) }))], declared)])
+    expect(set('picked', '\'site\'')).toEqual([])
+    expect(set('picked', '\'plugins\'')).toMatchObject([{ code: 'action', message: 'picked is one of all, site' }])
+    // Worked out in the page, it is checked where it is set.
+    expect(set('picked', 'state.picked')).toEqual([])
+    expect(set('amount', 'state.amount + 10')).toEqual([])
+    expect(set('picked', '\'site\'', { ...styled, picked: { type: 'text', options: ['all', 'site'], initial: lit('none') } })).toMatchObject([{ code: 'state', message: 'The state picked is one of all, site; it starts as one of them' }])
+    expect(set('amount', '1', { ...styled, amount: { type: 'number', range: { min: 0, max: 100 }, initial: lit(140) } })).toMatchObject([{ code: 'state', message: 'The state amount is from 0 to 100; it starts there too' }])
+    // The shape: options on text only, a range on a number only, two to sixteen names, neither kept.
+    const shapedOk = (state: Record<string, unknown>) => NodeTree.safeParse({ version: SCHEMA_VERSION, nodes: [{ id: 'island', type: 'island', render: 'client', state: { x: state }, children: [] }] }).success
+    expect(shapedOk({ type: 'text', options: ['a', 'b'], initial: lit('a') })).toBe(true)
+    expect(shapedOk({ type: 'number', options: ['a', 'b'], initial: lit(1) })).toBe(false)
+    expect(shapedOk({ type: 'text', options: ['a'], initial: lit('a') })).toBe(false)
+    expect(shapedOk({ type: 'text', options: ['a', 'a'], initial: lit('a') })).toBe(false)
+    expect(shapedOk({ type: 'text', options: ['a', 'B c'], initial: lit('a') })).toBe(false)
+    expect(shapedOk({ type: 'text', range: { min: 0, max: 1 }, initial: lit('a') })).toBe(false)
+    expect(shapedOk({ type: 'number', range: { min: 1, max: 1 }, initial: lit(1) })).toBe(false)
+    expect(shapedOk({ type: 'number', range: { min: 0, max: 1 }, kept: true, initial: lit(1) })).toBe(false)
   })
 
   it('setState keeps exactly the state\'s type: never nothing, a list\'s items of its type, never a data source', () => {

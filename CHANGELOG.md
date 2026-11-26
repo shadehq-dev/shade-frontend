@@ -8,6 +8,18 @@ SHADE versions it works with. The adapters (`next`, `nuxt`, `sveltekit`) keep ch
 Not released yet.
 
 - Works with SHADE `^0.1.0`.
+- A value can set a style (26 November 2026): in `@shadestack/tree` a client island's text state may have fixed
+  `options` (`StateOption`, 2 to `MAX_STATE_OPTIONS`) and a number a `range` (`StateRange`), never `kept`, its first
+  value and a literal `setState` inside them. `@shadestack/styles` takes a rule for such a state, `island: { state,
+  is }` (`IslandCondition`, `islandKey`, `StyleContext.islands`, `Editing.island`), written
+  `:where([data-shade-state~="<state>:<is>"]) <selector>` after the feature tests in the cascade, and a value
+  `{ kind: 'state-number', state, min, max, rest, unit? }` (`StateNumberValue`, `STATE_NUMBER_UNITS`), written
+  `clamp(<min>,var(--shade-value-<state>,<rest>),<max>)`, times one unit when it has one; the output check takes both.
+  `@shadestack/render`'s `connectIsland` writes the options' values on the island's wrapper as `data-shade-state` (in
+  the first view too) and each ranged number, kept to its range, as `--shade-value-<name>` once a frame
+  (`styleIslandWrapper`; `Island.types`; `ISLAND_STATE_ATTRIBUTE` and `ISLAND_VALUE_PREFIX` in
+  `@shadestack/styles/write`). `@shadestack/a11y` checks contrast under each island state a rule is for and reads an
+  island's number at its lowest end.
 - Following the pointer (26 November 2026, experimental until a second use adopts it): `@shadestack/interactions`
   takes a `{ on: 'pointer', node, leave? }` trigger with no targets or animation (`PointerInteraction`, one per tree,
   never inside an Each; `Interaction` is now `AnimatedInteraction | PointerInteraction`, `followsPointer` tells them
