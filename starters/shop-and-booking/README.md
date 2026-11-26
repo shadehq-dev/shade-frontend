@@ -43,12 +43,13 @@ first-party. SHADE's *Site URL* setting must be this site's address: SHADE answe
   idempotency key per attempt through its retries, so a retry never places a second order, and answers the payment
   page's address. A refused field is marked beside it, and the first one gets the focus.
 - `src/pages/order.astro`: where the payment page sends the customer back (`/order?order=<id>`). `createOrderStatus`
-  shows the status and, while the payment is processed, follows it: SHADE's server-sent events, and a check every 30
-  seconds. Without `?order=` it shows the order this browser placed last (`shade.kept.order`).
+  shows the status and, while the order is open (awaiting the shop's approval, or its payment being processed),
+  follows it: SHADE's server-sent events, and a check every 30 seconds. Without `?order=` it shows the order this browser placed last (`shade.kept.order`).
 - `src/pages/book.astro`: booking (`createBooking({ live: true })`): the free times a fortnight at a time, grouped per
   day, for the location and service chosen. While the page is open, a time someone else takes goes away (the plugin's
   socket). Booking sends SHADE's spam fields and, when the business asks for it, the consent text; the time is the
-  visitor's only once they follow the link in the email they get.
+  visitor's only once they follow the link in the email they get. The times that are full are listed apart; choosing
+  one turns the button into *Join the waitlist* (`joinWaitlist`), and the first in line is emailed when it comes free.
 - `src/pages/account.astro`: signing in with SHADE's accounts (`POST /api/v1/account/sign-in`), then the visitor's
   orders (`createMyOrders`), their appointments from today on, which they can cancel (`createMyAppointments`), and how
   reminders reach them (`createReminderChoice`). Orders and appointments placed with the account's email address are
@@ -58,6 +59,7 @@ first-party. SHADE's *Site URL* setting must be this site's address: SHADE answe
 - `src/lib/words.ts`: the site's own words in English and Dutch (SHADE gives the products, amounts, countries, the
   shop's terms and the consent text in the site's language), and `problemText`, the words for a failed action, by
   SHADE's message key (`commerce.errors.tooManyUnpaid`, `appointments.errors.timeTaken`) or its status.
+- `src/lib/waitlist.ts`: the full times per day (`fullByDay`) and whether the time chosen is full (`isFull`).
 - `src/lib/dom.ts`: `h` and `show`, which the pages' scripts draw with (text is always text, never HTML).
 
 ## What to change
