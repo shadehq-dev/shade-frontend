@@ -1,0 +1,87 @@
+---
+/**
+ * The pages' shell: the language, the head, a skip link, the menu and the styles. `<body data-page>` holds what the
+ * pages' scripts need (the account API's address, the language and the words: `pageSettings` in `src/lib/dom.ts`).
+ * Replace the name, the menu and the styles with the client's own.
+ */
+import { accountUrl, language, words } from '../lib/shade'
+
+interface Props {
+  title: string
+  description?: string
+}
+
+const { title, description } = Astro.props
+const here = Astro.url.pathname.replace(/\/+$/, '') || '/'
+const menu = [
+  { href: '/', label: words.shop },
+  { href: '/cart', label: words.cart },
+  { href: '/book', label: words.book },
+  { href: '/account', label: words.account }
+]
+---
+
+<!doctype html>
+<html lang={language}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title === words.siteName ? title : `${title} · ${words.siteName}`}</title>
+    {description && <meta name="description" content={description} />}
+  </head>
+  <body data-page={JSON.stringify({ accountUrl, language, words })}>
+    <a class="skip" href="#content">{words.skip}</a>
+    <header>
+      <a class="name" href="/">{words.siteName}</a>
+      <nav aria-label={words.menu}>
+        <ul>
+          {menu.map(item => <li><a href={item.href} aria-current={item.href === here ? 'page' : undefined}>{item.label}</a></li>)}
+        </ul>
+      </nav>
+    </header>
+    <main id="content" tabindex="-1">
+      <slot />
+    </main>
+  </body>
+</html>
+
+<style is:global>
+  :root { --ink: #1a1a1a; --muted: #555; --line: #767676; --soft: #f3f3f1; --accent: #0b5d4b; --danger: #a4161a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; line-height: 1.5; color: var(--ink); background: #fff; }
+  a { color: var(--accent); }
+  .skip { position: absolute; left: 1rem; top: -3rem; padding: 0.5rem 1rem; background: var(--ink); color: #fff; border-radius: 999px; }
+  .skip:focus { top: 1rem; }
+  header { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; max-width: 56rem; margin: 0 auto; padding: 1rem; }
+  header .name { font-weight: 700; font-size: 1.25rem; color: var(--ink); text-decoration: none; }
+  nav ul { display: flex; flex-wrap: wrap; gap: 1rem; margin: 0; padding: 0; list-style: none; }
+  nav a[aria-current='page'] { font-weight: 700; }
+  main { max-width: 56rem; margin: 0 auto; padding: 1rem 1rem 4rem; display: grid; gap: 2rem; }
+  main:focus { outline: none; }
+  h1 { margin: 0; line-height: 1.2; }
+  h2 { margin: 0 0 0.5rem; font-size: 1.25rem; }
+  form, fieldset { display: grid; gap: 1rem; }
+  fieldset { border: 1px solid var(--line); border-radius: 0.75rem; padding: 1rem; margin: 0; }
+  legend { font-weight: 600; padding: 0 0.25rem; }
+  label { display: grid; gap: 0.25rem; }
+  label:has(> input[type='checkbox']), label:has(> input[type='radio']) { display: flex; gap: 0.5rem; align-items: start; }
+  input, select, textarea { font: inherit; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 0.5rem; background: #fff; color: inherit; }
+  input[type='checkbox'], input[type='radio'] { margin-top: 0.3rem; }
+  input[aria-invalid='true'], select[aria-invalid='true'] { border-color: var(--danger); }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  button, .button { justify-self: start; display: inline-block; font: inherit; font-weight: 600; padding: 0.6rem 1.25rem; border: 2px solid var(--ink); border-radius: 999px; background: var(--ink); color: #fff; cursor: pointer; text-decoration: none; }
+  button.quiet { background: #fff; color: var(--ink); padding: 0.3rem 0.9rem; }
+  button:disabled { opacity: 0.6; cursor: progress; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 0.5rem; border-bottom: 1px solid var(--soft); vertical-align: middle; }
+  td.number, th.number { text-align: right; }
+  .field-problem { color: var(--danger); font-size: 0.9rem; }
+  .muted { color: var(--muted); }
+  [role='status']:not(:empty), [role='alert']:not(:empty) { font-weight: 600; }
+  [role='alert']:not(:empty) { color: var(--danger); }
+  .cards { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); margin: 0; padding: 0; list-style: none; }
+  .cards li { border: 1px solid var(--soft); border-radius: 0.75rem; padding: 1rem; display: grid; gap: 0.25rem; }
+  .days { display: grid; gap: 1rem; }
+  .times { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; }
+  .honeypot { display: none; }
+</style>

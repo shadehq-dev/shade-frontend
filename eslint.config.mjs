@@ -43,7 +43,7 @@ const SITES_READ_OVER_HTTP = {
  * left unhandled. They need each file's TypeScript project, so they run on the TypeScript files a package's tsconfig
  * holds; the starters (their frameworks generate their types) and the scripts outside any tsconfig are left out.
  */
-const TYPED_FILES = ['packages/*/src/**/*.ts', 'packages/*/test/**/*.ts', 'e2e/*.ts', 'e2e/tests/**/*.ts']
+const TYPED_FILES = ['packages/*/src/**/*.ts', 'packages/*/test/**/*.ts', 'e2e/*.ts', 'e2e/tests/**/*.ts', 'e2e/starters/**/*.ts']
 const UNTYPED_FILES = [
   // packages/astro/tsconfig.json leaves these to `astro check` (tsconfig.astro.json).
   'packages/astro/src/blocks/index.ts', 'packages/astro/src/blocks/components.ts', 'packages/astro/src/blocks/code.ts',

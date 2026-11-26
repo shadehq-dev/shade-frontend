@@ -14,7 +14,8 @@ rule of SHADE's AGENTS.md holds here too: SHADE gets no category word, and the w
   rules, which the workspace's `pnpm ci:check` holds them to; they are off while the repository is private and can
   run once core is on npm.
 - Checks per change: `pnpm typecheck`, `pnpm lint`, `pnpm test:affected`; `pnpm test:e2e` when the renderer, the
-  adapters or `e2e/` changed; `pnpm test:starters` when a starter changed. A change to what the site or the plugins use
+  adapters or `e2e/` changed; `pnpm test:starters` when a starter changed, and `pnpm test:e2e:starters` when one with
+  browser tests in `e2e/starters/` did (it needs SHADE's test instance, so it runs in the workspace). A change to what the site or the plugins use
   is also checked from the workspace: its `pnpm typecheck` and the site's `pnpm test:e2e` in `site/`.
 - Sites read content through the read client over HTTP: of core, the kit uses only `@shadestack/core/sdk` and
   `/schema`, never the database, the plugin SDK or SHADE's test instance (`pnpm lint` refuses them). SHADE's image never
@@ -39,7 +40,8 @@ rule of SHADE's AGENTS.md holds here too: SHADE gets no category word, and the w
   - `@shadestack/a11y` (`packages/a11y`): the website editor's accessibility checker (decision 0016): checks a tree with its layout, component library, styles and languages, inside components and through every branch, and returns `{ errors, warnings }`; errors block publishing; framework-free, on `@shadestack/tree` and `@shadestack/styles` only; the website plugin runs it on the server as its thread task `accessibility`, in a worker thread with a budget (0010 point 26), for its publish check (0013); core doesn't depend on it.
   - `@shadestack/cloudflare` (`packages/cloudflare`): a site on Cloudflare's runtime, with its template.
 - `starters/`: starting sites, one per framework (`astro`, `next`, `nuxt`, `sveltekit`) and by use (`content-site`,
-  `lead-site`, `internal-tool`); each starter's README says which files only pages made in SHADE need. Shade Desk copies
-  them into a new site (`shadehq-dev/shade-desk`).
+  `lead-site`, `internal-tool`, `shop-and-booking`); each starter's README says which files only pages made in SHADE
+  need. Shade Desk copies them into a new site (`shadehq-dev/shade-desk`).
 - `e2e/`: the renderer's browser tests that need no instance (`@shadestack/frontend-e2e`): the render bundles built with
-  esbuild for each framework.
+  esbuild for each framework. `e2e/starters/` (`starters.config.ts`) holds the use-case starters' tests that need
+  SHADE's test instance, on `@shadestack/e2e` from the SHADE workspace.

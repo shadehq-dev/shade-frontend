@@ -19,6 +19,7 @@
     "test:frameworks": "node scripts/framework-matrix.mjs",
     "test:starters": "node scripts/locked.mjs node scripts/starters.mjs",
     "test:e2e": "pnpm --filter @shadestack/frontend-e2e e2e",
+    "test:e2e:starters": "pnpm --filter @shadestack/frontend-e2e e2e:starters",
     "release:packages": "node scripts/release-packages.mjs",
     "release:gates": "node scripts/release-gates.mjs",
     "security:scan": "node scripts/security-scan.mjs"

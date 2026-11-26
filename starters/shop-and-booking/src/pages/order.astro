@@ -1,0 +1,48 @@
+---
+/**
+ * The order page, where the payment page sends the customer back (`/order?order=<id>`; the shop's *Order page* setting
+ * is `order`): the order's status, followed while the payment is processed (`createOrderStatus`: the shop's
+ * server-sent events, and a check every 30 seconds), and its tracking once it is sent. Without `?order=` it shows the
+ * order this browser placed last (`shade.kept.order`).
+ */
+import Layout from '../layouts/Layout.astro'
+import { words } from '../lib/shade'
+---
+
+<Layout title={words.orderTitle}>
+  <h1>{words.orderTitle}</h1>
+  <section class="order" aria-label={words.orderTitle}>
+    <p role="status" aria-live="polite">{words.loading}</p>
+    <div class="details"></div>
+    <noscript><p>{words.noScript}</p></noscript>
+  </section>
+</Layout>
+
+<script>
+  import { createOrderStatus } from '@shadestack/commerce-client'
+  import { h, pageSettings, say, show } from '../lib/dom'
+  import { fill, problemText } from '../lib/words'
+
+  const { accountUrl, words } = pageSettings()
+  const given = new URLSearchParams(location.search).get('order')
+  const order = createOrderStatus({ baseUrl: accountUrl, ...(given ? { order: given } : {}) })
+  const status = document.querySelector('.order [role="status"]')!
+  const details = document.querySelector('.order .details')!
+
+  order.store.subscribe(({ data, error }) => {
+    if (error) {
+      say(status, error.status === 404 ? words.noOrder : problemText(words, error))
+      return
+    }
+    if (!data.order) return
+    const { number, status: now, tracking } = data.order
+    say(status, words.status[now] ?? now)
+    show(details,
+      h('p', {}, fill(words.orderNumber, { number })),
+      tracking && h('p', {}, `${fill(words.sentWith, { carrier: tracking.carrier })} `, tracking.url ? h('a', { href: tracking.url, rel: 'noopener noreferrer' }, tracking.number) : tracking.number)
+    )
+  })
+  order.load().then((found) => {
+    if (found === null) say(status, words.noOrder)
+  }, () => {})
+</script>

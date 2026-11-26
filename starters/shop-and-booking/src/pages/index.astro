@@ -1,0 +1,51 @@
+---
+/**
+ * The shop: every published product with its price today, each linking to its own page, and the way to book. Two reads
+ * on the server, with the site's read token: the products collection (titles and slugs, for the links) and the shop's
+ * product list (`commerce.products`: the prices as the shop writes them, reductions included), matched by id.
+ */
+import Layout from '../layouts/Layout.astro'
+import { fill } from '../lib/words'
+import { language, shade, words } from '../lib/shade'
+
+interface ProductEntry {
+  title: string
+  slug: string
+  variants?: unknown[]
+}
+
+const [products, priced] = await Promise.all([
+  shade.collection<ProductEntry>('commerce-products').list({ locale: language, perPage: 48, sort: 'title' }),
+  shade.data('commerce.products', { sort: 'title', limit: 48 }, language)
+])
+const prices = new Map(priced.items.map(item => [item.id, { price: String(item.data.price ?? ''), was: String(item.data.was ?? '') }]))
+---
+
+<Layout title={words.shopTitle} description={words.shopIntro}>
+  <section aria-labelledby="shop-title">
+    <h1 id="shop-title">{words.shopTitle}</h1>
+    <p>{words.shopIntro}</p>
+  </section>
+
+  {products.items.length === 0 ? <p>{words.noProducts}</p> : (
+    <ul class="cards">
+      {products.items.map((entry) => {
+        const price = prices.get(entry.id)
+        const choices = entry.data.variants?.length ?? 0
+        return (
+          <li>
+            <h2><a href={`/products/${encodeURIComponent(entry.data.slug)}`}>{entry.data.title}</a></h2>
+            {price?.price && <p>{price.price}{price.was && <> <s>{fill(words.was, { price: price.was })}</s></>}</p>}
+            {choices > 1 && <p class="muted">{fill(words.options, { count: choices })}</p>}
+          </li>
+        )
+      })}
+    </ul>
+  )}
+
+  <section aria-labelledby="book-title">
+    <h2 id="book-title">{words.bookLink}</h2>
+    <p>{words.bookIntro}</p>
+    <a class="button" href="/book">{words.bookLink}</a>
+  </section>
+</Layout>

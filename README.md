@@ -16,7 +16,7 @@ Free under the Apache License 2.0 (`LICENSE`, `NOTICE`). The name and logo come 
 | `packages/next`, `nuxt`, `sveltekit` | The adapters for Next.js, Nuxt and SvelteKit, each on a version line of its own. |
 | `packages/cloudflare` | `@shadestack/cloudflare`: running a site on Cloudflare's runtime. |
 | `packages/tree`, `expressions`, `styles`, `render`, `interactions`, `a11y` | The website editor's packages: the node tree, expressions, styles, the rendering core, interactions and the accessibility checker. |
-| `starters/` | Starting sites: one per framework (`astro`, `next`, `nuxt`, `sveltekit`) and by use (`content-site`, `lead-site`, `internal-tool`). |
+| `starters/` | Starting sites: one per framework (`astro`, `next`, `nuxt`, `sveltekit`) and by use (`content-site`, `lead-site`, `internal-tool`, `shop-and-booking`). |
 | `e2e/` | Browser tests of the renderer that need no SHADE instance. |
 
 ## Versions
@@ -40,6 +40,7 @@ pnpm --filter @shadestack/render test   # one package's own tests
 pnpm test:e2e             # the renderer's browser tests (Playwright, Chromium)
 pnpm test:frameworks      # the framework matrix (scripts/framework-matrix.mjs)
 pnpm test:starters        # builds each starter
+pnpm test:e2e:starters    # the use-case starters' browser tests, against SHADE's test instance (in the workspace)
 pnpm release:packages --dry-run   # stages, builds, packs and checks every package
 ```
 
