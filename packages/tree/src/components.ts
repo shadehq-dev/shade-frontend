@@ -141,43 +141,31 @@ function slotAt(place: Place): ComponentSlot {
 export function describeComponent(tree: NodeTree | readonly TreeNode[], rules: TreeRules = {}): ComponentShape {
   const nodes = 'nodes' in tree ? tree.nodes : tree
   const inComponent: TreeRules = { ...rules, kind: 'component' }
-  const tags = new Set<string>()
-  const uses = new Set<string>()
-  const slots: Record<Name, ComponentSlot> = {}
-  let interactive = false
-  let islands = false
-  let embeds = false
+  const held = holdingsOf(nodes, inComponent)
+  const { top, islandAtTop } = topOf(nodes)
+  const tag = rootTagOf(top, inComponent)
+  const root = islandAtTop ? undefined : tag
+  const phrasing = top.every(node => standsInPhrasing(node, inComponent))
+  return { ...(root ? { root } : {}), phrasing, interactive: held.interactive, tags: [...held.tags].sort(), islands: held.islands, embeds: held.embeds, uses: [...held.uses].sort(), slots: held.slots }
+}
 
+/** What a component's tree holds, collected while walking it. */
+interface Holdings {
+  tags: Set<string>
+  uses: Set<string>
+  slots: Record<Name, ComponentSlot>
+  interactive: boolean
+  islands: boolean
+  embeds: boolean
+}
+
+/** Walks the whole tree, each node with the place it stands at, and collects what it holds. */
+function holdingsOf(nodes: readonly TreeNode[], inComponent: TreeRules): Holdings {
+  const held: Holdings = { tags: new Set(), uses: new Set(), slots: {}, interactive: false, islands: false, embeds: false }
   const stack: { node: TreeNode, place: Place }[] = nodes.toReversed().map(node => ({ node, place: TOP }))
   while (stack.length) {
     const { node, place } = stack.pop()!
-    switch (node.type) {
-      case 'element':
-        if (tagSpec(node.tag)) tags.add(node.tag)
-        if (isInteractive(node)) interactive = true
-        break
-      case 'component': {
-        const facts = componentFacts(node, inComponent)
-        for (const tag of facts.tags) tags.add(tag)
-        uses.add(node.component)
-        for (const used of facts.found?.uses ?? []) uses.add(used)
-        if (facts.interactive) interactive = true
-        if (facts.islands) islands = true
-        if (facts.embeds) embeds = true
-        break
-      }
-      case 'embed':
-        interactive = true
-        embeds = true
-        break
-      case 'island':
-        islands = true
-        break
-      case 'slot':
-        if (!Object.hasOwn(slots, node.name)) slots[node.name] = slotAt(place)
-        break
-      default:
-    }
+    holdNode(held, node, place, inComponent)
     const lists = childLists(node)
     for (let index = lists.length - 1; index >= 0; index--) {
       const [list, children] = lists[index]!
@@ -185,9 +173,49 @@ export function describeComponent(tree: NodeTree | readonly TreeNode[], rules: T
       for (let child = children.length - 1; child >= 0; child--) stack.push({ node: children[child]!, place: inner })
     }
   }
+  return held
+}
 
-  // What stands at the top, through If and Each (they render no element of their own around it) and islands (which
-  // do: with one at the top, the component has no one root tag, but its content still decides whether it is phrasing).
+/** Adds what one node holds itself (not its children) to `held`. */
+function holdNode(held: Holdings, node: TreeNode, place: Place, inComponent: TreeRules): void {
+  switch (node.type) {
+    case 'element':
+      if (tagSpec(node.tag)) held.tags.add(node.tag)
+      if (isInteractive(node)) held.interactive = true
+      break
+    case 'component':
+      holdComponent(held, node, inComponent)
+      break
+    case 'embed':
+      held.interactive = true
+      held.embeds = true
+      break
+    case 'island':
+      held.islands = true
+      break
+    case 'slot':
+      if (!Object.hasOwn(held.slots, node.name)) held.slots[node.name] = slotAt(place)
+      break
+    default:
+  }
+}
+
+/** Adds what a component instance renders and holds, through its component's interface, to `held`. */
+function holdComponent(held: Holdings, node: TreeNode & { type: 'component' }, inComponent: TreeRules): void {
+  const facts = componentFacts(node, inComponent)
+  for (const tag of facts.tags) held.tags.add(tag)
+  held.uses.add(node.component)
+  for (const used of facts.found?.uses ?? []) held.uses.add(used)
+  if (facts.interactive) held.interactive = true
+  if (facts.islands) held.islands = true
+  if (facts.embeds) held.embeds = true
+}
+
+/**
+ * What stands at the top, through If and Each (they render no element of their own around it) and islands (which
+ * do: with one at the top, the component has no one root tag, but its content still decides whether it is phrasing).
+ */
+function topOf(nodes: readonly TreeNode[]): { top: TreeNode[], islandAtTop: boolean } {
   const top: TreeNode[] = []
   const open = nodes.toReversed()
   let islandAtTop = false
@@ -200,20 +228,25 @@ export function describeComponent(tree: NodeTree | readonly TreeNode[], rules: T
       top.push(node)
     }
   }
+  return { top, islandAtTop }
+}
+
+/** The one tag everything at the top renders as, or undefined when there is none or more than one. */
+function rootTagOf(top: readonly TreeNode[], inComponent: TreeRules): string | undefined {
   const topTags = top.map((node) => {
     if (node.type === 'element') return tagSpec(node.tag) ? node.tag : null
     if (node.type === 'component') return componentFacts(node, inComponent).tag ?? null
     return null
   })
-  const root = !islandAtTop && topTags.length && topTags.every(tag => tag !== null && tag === topTags[0]) ? topTags[0]! : undefined
-  const phrasing = top.every((node) => {
-    switch (node.type) {
-      case 'element': return tagSpec(node.tag)?.phrasing ?? false
-      case 'component': return componentFacts(node, inComponent).phrasing
-      case 'embed': return false
-      default: return true
-    }
-  })
+  return topTags.length && topTags.every(tag => tag !== null && tag === topTags[0]) ? topTags[0]! : undefined
+}
 
-  return { ...(root ? { root } : {}), phrasing, interactive, tags: [...tags].sort(), islands, embeds, uses: [...uses].sort(), slots }
+/** Whether a node at the top may stand in phrasing content (a slot may: its content is checked where it is used). */
+function standsInPhrasing(node: TreeNode, inComponent: TreeRules): boolean {
+  switch (node.type) {
+    case 'element': return tagSpec(node.tag)?.phrasing ?? false
+    case 'component': return componentFacts(node, inComponent).phrasing
+    case 'embed': return false
+    default: return true
+  }
 }
