@@ -8,6 +8,12 @@ SHADE versions it works with. The adapters (`next`, `nuxt`, `sveltekit`) keep ch
 Not released yet.
 
 - Works with SHADE `^0.1.0`.
+- Typed colour variables (26 November 2026): `compileStyles` registers every colour variable of the collections it
+  writes as `@property --<name>{syntax:"\3c color\3e ";inherits:true;initial-value:<hex>}` (its default mode's colour,
+  an alias followed), and `themeToCss` the theme's colours the same way, so
+  a transition on a variable fades it. `transition-property` takes colour variables, written by name
+  (`transition-property:--color-background`; `ValueSpec.names`), and up to 16 items instead of 6. The output check
+  takes the registrations in exactly that form.
 - Visitors' settings and feature tests as style conditions (26 November 2026): a `StyleRule` may be for `media`
   (`forced-colors`, written `@media (forced-colors:active)`, or `reduced-motion`, `@media
   (prefers-reduced-motion:reduce)`) or for `supports` (`{ property, value, not? }`: an allow-listed property with a

@@ -51,7 +51,7 @@ describe('compileStyles', () => {
 
   it('writes variables on :root, the other modes under prefers-color-scheme and data-shade-mode', () => {
     const output = css(siteStyles())
-    expect(output.startsWith(':root{--gray-50:#f8fafc;')).toBe(true)
+    expect(output.slice(output.indexOf(':root{'))).toMatch(/^:root\{--gray-50:#f8fafc;/)
     expect(output).toContain('@media (prefers-color-scheme:dark){:root:not([data-shade-mode]){--brand:#60a5fa;--surface:var(--gray-900);--text:var(--gray-50)}}')
     expect(output).toContain('[data-shade-mode=dark]{--brand:#60a5fa;--surface:var(--gray-900);--text:var(--gray-50)}')
     expect(output).not.toContain('prefers-color-scheme:light')
@@ -67,7 +67,7 @@ describe('compileStyles', () => {
 
   it('writes a dark-first collection\'s light values under prefers-color-scheme: light', () => {
     const styles: StyleSheet = { version: 1, base: 'mobile-first', breakpoints: [], classes: [], variables: [{ id: 'night', modes: ['dark', 'light'], variables: [{ name: 'bg', type: 'color', values: { dark: hex('#000'), light: hex('#fff') } }] }] }
-    expect(css(styles)).toBe(':root{--bg:#000}@media (prefers-color-scheme:light){:root:not([data-shade-mode]){--bg:#fff}}[data-shade-mode=light]{--bg:#fff}[data-shade-mode=dark]{--bg:#000}')
+    expect(css(styles)).toBe('@property --bg{syntax:"\\3c color\\3e ";inherits:true;initial-value:#000}:root{--bg:#000}@media (prefers-color-scheme:light){:root:not([data-shade-mode]){--bg:#fff}}[data-shade-mode=light]{--bg:#fff}[data-shade-mode=dark]{--bg:#000}')
   })
 
   it('orders breakpoints by the base: max-width widest first, or min-width narrowest first', () => {
@@ -110,7 +110,7 @@ describe('compileStyles', () => {
   })
 
   it('gives every selector the same specificity: one class or attribute, a state in :where(), a pseudo-element', () => {
-    const output = css(siteStyles()).replace(/@(media|container) [^{]*\{/g, '')
+    const output = css(siteStyles()).replace(/@property [^}]*\}/g, '').replace(/@(media|container) [^{]*\{/g, '')
     const selectors = [...output.matchAll(/([^{}]+)\{/g)].map(match => match[1]!).filter(selector => !selector.startsWith(':root') && !selector.startsWith('[data-shade-mode'))
     expect(selectors.length).toBeGreaterThan(8)
     for (const selector of selectors) expect(selector).toMatch(/^(\.[A-Za-z_-][\w-]*|\[data-s="[0-9a-z]+:[\w-]+"\])(:where\(:[a-z-]+\))?(::[a-z]+)?$/)
@@ -185,7 +185,7 @@ describe('compileStyles', () => {
 
   it('writes no data-shade-mode block for an alias when no variable changes with the mode', () => {
     const styles: StyleSheet = { version: 1, base: 'mobile-first', breakpoints: [], classes: [], variables: [{ id: 'one', modes: ['light'], variables: [{ name: 'a', type: 'color', values: { light: hex('#000') } }, { name: 'b', type: 'color', values: { light: ref('a') } }] }] }
-    expect(css(styles)).toBe(':root{--a:#000;--b:var(--a)}')
+    expect(css(styles)).toBe('@property --a{syntax:"\\3c color\\3e ";inherits:true;initial-value:#000}@property --b{syntax:"\\3c color\\3e ";inherits:true;initial-value:#000}:root{--a:#000;--b:var(--a)}')
   })
 
   it('resolves media images when compiling, and warns about one that is gone', () => {
@@ -404,6 +404,49 @@ describe('compileStyles: visitors\' settings and feature tests', () => {
   it('writes a feature test\'s value as the property writes it', () => {
     const styles = withDeclarations({ 'row-gap': rem(1) }, { supports: { property: 'row-gap', value: rem(1) } })
     expect(css(styles)).toContain('@supports (row-gap:1rem){.probe{row-gap:1rem}}')
+  })
+})
+
+describe('compileStyles: colour variables as typed properties', () => {
+  it('registers every colour variable as a <color>, starting at its default mode\'s colour, an alias followed', () => {
+    const output = css(siteStyles())
+    expect(output).toContain('@property --gray-50{syntax:"\\3c color\\3e ";inherits:true;initial-value:#f8fafc}')
+    // An alias starts at the colour it comes to in its collection's default mode.
+    expect(output).toMatch(/@property --text\{syntax:"\\3c color\\3e ";inherits:true;initial-value:#[0-9a-f]+\}/)
+    // Only colours: sizes and the rest stay plain custom properties.
+    expect(output).not.toContain('@property --space-m')
+    expect(output.indexOf('@property')).toBe(0)
+    expect(output).not.toContain('<')
+    expect(cssProblem(output)).toBeNull()
+  })
+
+  it('leaves the collections a frontend writes itself to it', () => {
+    const styles = siteStyles()
+    const omitted = css(styles, { omitCollections: styles.variables.map(collection => collection.id) })
+    expect(omitted).not.toContain('@property')
+  })
+
+  it('writes a colour variable\'s name in transition-property, so the variable itself fades', () => {
+    const output = css(withDeclarations({ 'transition-property': { kind: 'list', items: [ref('brand'), keyword('opacity')] }, 'transition-duration': { kind: 'time', value: 500, unit: 'ms' } }))
+    expect(output).toContain('.probe{transition-property:--brand,opacity;transition-duration:500ms}')
+    expect(cssProblem(output)).toBeNull()
+  })
+})
+
+describe('cssProblem: colour registrations', () => {
+  it('refuses an @property the compiler never writes', () => {
+    const bad = {
+      'a literal <': '@property --a{syntax:"<color>";inherits:true;initial-value:#000}',
+      'another syntax': '@property --a{syntax:"\\2a ";inherits:true;initial-value:#000}',
+      'not inherited': '@property --a{syntax:"\\3c color\\3e ";inherits:false;initial-value:#000}',
+      'a value that is not a hex colour': '@property --a{syntax:"\\3c color\\3e ";inherits:true;initial-value:red}',
+      'something after it': '@property --a{syntax:"\\3c color\\3e ";inherits:true;initial-value:#000;x:y}',
+      'a reserved name': '@property --shade-accent{syntax:"\\3c color\\3e ";inherits:true;initial-value:#000}',
+      'inside a query': '@media (min-width:1px){@property --a{syntax:"\\3c color\\3e ";inherits:true;initial-value:#000}}',
+      'without a name': '@property {syntax:"\\3c color\\3e ";inherits:true;initial-value:#000}'
+    }
+    for (const [what, sample] of Object.entries(bad)) expect(cssProblem(sample), what).not.toBeNull()
+    expect(cssProblem('@property --a{syntax:"\\3c color\\3e ";inherits:true;initial-value:#000}:root{--a:#000}')).toBeNull()
   })
 })
 

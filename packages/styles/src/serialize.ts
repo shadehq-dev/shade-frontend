@@ -195,12 +195,15 @@ function clipCss(value: ClipValue): string {
  * picks a list's separator.
  */
 export function valueCss(value: StyleValue, property: string, context: ValueContext): string | null {
+  const spec = propertySpec(property)
+  // A property that names variables (`transition-property`) writes a variable as its custom property.
+  const single = (item: SingleValue) => (spec?.names && item.kind === 'var' ? `--${item.name}` : singleCss(item, context))
   if (value.kind === 'list') {
-    const items = value.items.map(item => singleCss(item, context))
+    const items = value.items.map(single)
     if (items.includes(null)) return null
-    return items.join(propertySpec(property)?.list?.separator ?? ' ')
+    return items.join(spec?.list?.separator ?? ' ')
   }
-  return singleCss(value, context)
+  return single(value)
 }
 
 function singleCss(value: SingleValue, context: ValueContext): string | null {
@@ -251,3 +254,11 @@ function singleCss(value: SingleValue, context: ValueContext): string | null {
     case 'clip': return clipCss(value)
   }
 }
+
+/**
+ * `@property` for a colour custom property: a typed `<color>`, inherited, starting at `hex`. Typed, a transition on
+ * it (`transition-property:--color-text`) fades the variable itself, so what is drawn from it inside a gradient, a
+ * mask or a filter fades with the page instead of jumping when the mode switches. The `<` and `>` of the syntax are
+ * written as hex escapes, the same string to CSS, so the output never holds a `<` (`cssProblem`).
+ */
+export const colorPropertyCss = (name: string, hex: string) => `@property --${name}{syntax:"\\3c color\\3e ";inherits:true;initial-value:${hex.toLowerCase()}}`

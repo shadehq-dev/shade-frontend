@@ -582,3 +582,19 @@ describe('validateStyles: visitors\' settings and feature tests', () => {
     fine(two)
   })
 })
+
+describe('validateStyles: colour variables in transition-property', () => {
+  const transition = (items: unknown[]) => withDeclarations({ 'transition-property': { kind: 'list', items } })
+
+  it('takes colour variables by name, beside its keywords, up to 16', () => {
+    expect(codes(transition([ref('brand'), ref('text'), keyword('opacity')]))).toEqual([])
+    expect(codes(withDeclarations({ 'transition-property': ref('brand') }))).toEqual([])
+    expect(codes(transition(Array.from({ length: 16 }, () => ref('brand'))))).toEqual([])
+    refusedWith(transition(Array.from({ length: 17 }, () => ref('brand'))), 'value')
+  })
+
+  it('refuses a variable of another type, or one that is not there', () => {
+    refusedWith(transition([ref('space-m')]), 'variable')
+    refusedWith(transition([ref('missing')]), 'variable')
+  })
+})

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compileStyles, variablesCss } from '../src/compile.ts'
+import { compileStyles, cssProblem, variablesCss } from '../src/compile.ts'
 import { fontFacesCss, parseFontStack, readFontStack, themeStyleSheet, themeToCss, themeToCssVariables, themeVariables, themeWarnings, type ThemeInput } from '../src/theme.ts'
 import { valid } from './testing/helpers.ts'
 import { keyword } from '../src/values.ts'
@@ -115,7 +115,18 @@ describe('themeToCssVariables', () => {
   })
 
   it('serializes one rule', () => {
-    expect(themeToCss(DEFAULT_THEME)).toMatch(/^:root\{--color-primary:#2563eb;.*--container:1200px\}$/)
+    expect(themeToCss(DEFAULT_THEME)).toMatch(/^(?:@property --color-[a-z-]+\{[^}]*\}){9}:root\{--color-primary:#2563eb;.*--container:1200px\}$/)
+  })
+
+  it('registers its colours as <color>s starting at the light ones, as the compiled styles do', () => {
+    const theme: ThemeInput = { ...DEFAULT_THEME, darkColors: { ...DEFAULT_THEME.colors, background: '#0b0b0c' } }
+    const output = themeToCss(theme)
+    expect(output).toContain(`@property --color-background{syntax:"\\3c color\\3e ";inherits:true;initial-value:${DEFAULT_THEME.colors.background.toLowerCase()}}`)
+    expect(output).not.toContain('@property --space')
+    expect(cssProblem(output)).toBeNull()
+    const compiled = compileStyles(themeStyleSheet(theme))
+    if (!compiled.ok) throw new Error('invalid')
+    expect(compiled.css.slice(0, compiled.css.indexOf(':root{'))).toBe(output.slice(0, output.indexOf(':root{')))
   })
 
   it('adds the dark colours for a dark setting and for each chosen mode, as the compiled styles do', () => {
@@ -177,7 +188,7 @@ describe('themeToCss as a last check', () => {
 // The theme as default variables must compile to what the theme's CSS above gives.
 /** The custom properties a compiled sheet writes on `:root`. */
 function rootVariables(css: string): Record<string, string> {
-  const root = /^:root\{([^}]*)\}/.exec(css)![1]!
+  const root = /^(?:@property [^}]*\})*:root\{([^}]*)\}/.exec(css)![1]!
   return Object.fromEntries(root.split(';').map(declaration => [declaration.slice(0, declaration.indexOf(':')), declaration.slice(declaration.indexOf(':') + 1)]))
 }
 

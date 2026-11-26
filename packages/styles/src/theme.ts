@@ -1,6 +1,6 @@
 import { emptyStyleSheet, type BreakpointBase, type StyleSheet, type Variable, type VariableCollection } from './model.ts'
 import { LIMITS } from './limits.ts'
-import { isSafeImageUrl, MODE_ATTRIBUTE } from './serialize.ts'
+import { colorPropertyCss, isSafeImageUrl, MODE_ATTRIBUTE } from './serialize.ts'
 import { FONT_FAMILY, GENERIC_FONTS, type FontValue, type LengthValue, type StyleValue } from './values.ts'
 
 /*
@@ -217,13 +217,15 @@ function colorCssVariables(colors: ThemeColorsInput): Record<`--${string}`, stri
 const declarationsOf = (variables: Record<string, string>) => Object.entries(variables).map(([name, value]) => `${name}:${value}`).join(';')
 
 /**
- * The theme's variables as CSS, e.g. `:root{--color-primary:#2563eb;…}`. With dark colours, as the compiled styles
+ * The theme's variables as CSS, e.g. `:root{--color-primary:#2563eb;…}`, after its colours registered as typed
+ * `<color>`s starting at the light ones (`colorPropertyCss`), so a transition on them fades them. With dark colours, as the compiled styles
  * write modes (`variablesCss`): the dark colours for a visitor whose setting is dark and who chose no mode, and each
  * set under `[data-shade-mode=…]`, which the mode switch sets on `<html>`. Only on `:root`: under a selector of its
  * own the theme gives its light colours alone.
  */
 export function themeToCss(theme: ThemeInput, selector = ':root'): string {
-  const css = `${selector}{${declarationsOf(themeToCssVariables(theme))}}`
+  const registered = Object.entries(colorCssVariables(theme.colors)).map(([name, hex]) => colorPropertyCss(name.slice(2), hex)).join('')
+  const css = `${registered}${selector}{${declarationsOf(themeToCssVariables(theme))}}`
   if (!theme.darkColors || selector !== ':root') return css
   const dark = declarationsOf(colorCssVariables(theme.darkColors))
   return `${css}@media (prefers-color-scheme:dark){:root:not([${MODE_ATTRIBUTE}]){${dark}}}`

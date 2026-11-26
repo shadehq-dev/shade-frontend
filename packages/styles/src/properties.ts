@@ -51,6 +51,11 @@ export interface ValueSpec {
   /** The variable types a `var()` may reference. */
   vars?: readonly VariableType[]
   /**
+   * A variable is named, not read: written as its custom property (`--color-text`), never `var()`, so
+   * `transition-property` can fade the variable itself (a colour variable is a registered `<color>`, `colorPropertiesCss`).
+   */
+  names?: boolean
+  /**
    * It takes a list of up to `max` values of the kinds above, written with `separator` between them. `alone`: keywords
    * that are a whole value and never one of several, besides `none` (`background-size: cover`, never `cover 32px`).
    */
@@ -243,7 +248,9 @@ export const PROPERTIES: Readonly<Record<string, PropertySpec>> = Object.freeze(
   'mask-size': { ...layerSize('mask'), experimental: true },
   'mask-position': { ...layerPosition('mask'), experimental: true },
   'mask-repeat': { ...layerRepeat('mask'), experimental: true },
-  'transition-property': { group: 'effects', keywords: ['none', 'all', 'opacity', 'color', 'background-color', 'border-color', 'box-shadow', 'translate', 'scale', 'rotate', 'outline-color'], list: { max: 6, separator: ',' } },
+  // A colour variable by name transitions the variable itself: what is drawn from it inside a gradient, a mask or a
+  // filter fades with the rest of the page when the mode switches.
+  'transition-property': { group: 'effects', keywords: ['none', 'all', 'opacity', 'color', 'background-color', 'border-color', 'box-shadow', 'translate', 'scale', 'rotate', 'outline-color'], vars: ['color'], names: true, list: { max: 16, separator: ',' } },
   'transition-duration': { group: 'effects', time: true },
   'transition-timing-function': keywords('effects', ['ease', 'ease-in', 'ease-out', 'ease-in-out', 'linear']),
   'transition-delay': { group: 'effects', time: true },
