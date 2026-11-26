@@ -311,6 +311,18 @@ describe('opacity, filters and blend modes', () => {
     expect(failing(checkPage({ page: inMain(el('div', {}, [el('div', {}, [p('Fine')], { classes: ['faded'] })], { classes: ['plain'] })), styles: site([plain, faded(0.9)]) }))).toEqual([])
   })
 
+  it.each([
+    // Three layers of .8 show .512, which fails; the middle one's computed opacity is what the inner inherit takes.
+    { name: 'inherit through an inherit keeps each layer', middle: keyword('inherit'), failing: ['muted'] },
+    { name: 'inherit under an unset takes 1, not the opacity above it', middle: keyword('unset'), failing: [] }
+  ])('reads an opacity of inherit down a nested tree: $name', ({ middle, failing: failed }) => {
+    const outer = style('outer', [{ declarations: { 'background-color': hex('#ffffff'), 'color': hex('#000000'), 'opacity': num(0.8) } }])
+    const mid = style('mid', [{ declarations: { opacity: middle } }])
+    const inner = style('inner', [{ declarations: { opacity: keyword('inherit') } }])
+    const page = inMain(el('div', {}, [el('div', {}, [el('div', {}, [p('Muted', [], 'muted')], { classes: ['inner'] })], { classes: ['mid'] })], { classes: ['outer'] }))
+    expect(failing(checkPage({ page, styles: site([outer, mid, inner]) }))).toEqual(failed)
+  })
+
   it('fades an element\'s own background with its text, as one layer over what is behind it', () => {
     // White on black at .3 over white: both come out light.
     const dim = style('dim', [{ declarations: { 'background-color': hex('#000000'), 'color': hex('#ffffff'), 'opacity': num(0.3) } }])
@@ -704,7 +716,11 @@ describe('what an element takes from the one around it', () => {
 
   const cases: Case[] = [
     { name: 'a text colour of initial is black', outer: { 'background-color': hex('#000000'), 'color': hex('#ffffff') }, inner: { color: keyword('initial') }, failing: ['text'], unresolved: [], thin: [] },
-    { name: 'an opacity of inherit comes to no number, so it can\'t be computed', outer: white, inner: { opacity: keyword('inherit') }, failing: [], unresolved: ['text'], thin: [] },
+    { name: 'an opacity of inherit takes the one around it, which shows over it again (.7 twice is .49)', outer: { ...white, opacity: num(0.7) }, inner: { opacity: keyword('inherit') }, failing: ['text'], unresolved: [], thin: [] },
+    { name: 'an opacity of inherit under .9 still passes (.81 shows)', outer: { ...white, opacity: num(0.9) }, inner: { opacity: keyword('inherit') }, failing: [], unresolved: [], thin: [] },
+    { name: 'an opacity of inherit under none is 1', outer: white, inner: { opacity: keyword('inherit') }, failing: [], unresolved: [], thin: [] },
+    { name: 'an opacity of unset is 1, not the one around it (only the .7 around it shows)', outer: { ...white, opacity: num(0.7) }, inner: { opacity: keyword('unset') }, failing: [], unresolved: [], thin: [] },
+    { name: 'an opacity of initial is 1, not the one around it (only the .7 around it shows)', outer: { ...white, opacity: num(0.7) }, inner: { opacity: keyword('initial') }, failing: [], unresolved: [], thin: [] },
     { name: 'a background colour over a page background that can\'t be read can\'t be computed', outer: white, inner: {}, unreadablePage: true, failing: [], unresolved: ['text'], thin: [] },
     { name: 'a gradient over a page background that can\'t be read can\'t be computed', outer: { color: hex('#000000') }, inner: { 'background-image': gradient('#ffffff', '#eeeeee') }, unreadablePage: true, failing: [], unresolved: ['text'], thin: [] },
     { name: 'a heading reads as large text when the size around it is known', outer: { ...white, 'font-size': px(16) }, inner: { color: hex('#949494') }, tag: 'h1', failing: [], unresolved: [], thin: [] },
