@@ -89,10 +89,11 @@ function resolveDialog(call: WidgetCall): TemplateNode[] {
 }
 
 /** A condition or a repeat that holds nothing: its parts were refused (and reported) where they stand. */
-const holdsNothing = (node: TemplateNode): boolean =>
-  node.kind === 'if' ? [...node.then, ...node.else].every(holdsNothing)
-    : node.kind === 'each' ? [...node.children, ...node.empty].every(holdsNothing)
-      : false
+function holdsNothing(node: TemplateNode): boolean {
+  if (node.kind === 'if') return [...node.then, ...node.else].every(holdsNothing)
+  if (node.kind === 'each') return [...node.children, ...node.empty].every(holdsNothing)
+  return false
+}
 
 /** What a tabs or a menu gathers from its slot: its own parts, with a report of anything else it was given. */
 function ownParts(call: WidgetCall, slotName: 'tabs' | 'items', want: WidgetPart['widget']): WidgetPart[] {
