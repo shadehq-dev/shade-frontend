@@ -537,3 +537,48 @@ describe('validateStyles: each kind of value against a property that does not ta
     expect(result.ok ? [] : result.issues.map(issue => issue.message)).toEqual(['This property takes no keywords'])
   })
 })
+
+describe('validateStyles: visitors\' settings and feature tests', () => {
+  const grid = { property: 'display', value: keyword('grid') }
+  const fine = (input: unknown) => expect(codes(input), JSON.stringify(input).slice(0, 200)).toEqual([])
+
+  it('takes a rule for a setting or a feature test', () => {
+    fine(withDeclarations({ color: hex('#000') }, { media: 'forced-colors' }))
+    fine(withDeclarations({ color: hex('#000') }, { media: 'reduced-motion', state: 'hover' }))
+    fine(withDeclarations({ color: hex('#000') }, { supports: grid }))
+    fine(withDeclarations({ color: hex('#000') }, { supports: { ...grid, not: true }, pseudo: 'after' }))
+    fine(withDeclarations({ color: hex('#000') }, { supports: { property: 'row-gap', value: rem(1) } }))
+  })
+
+  it('refuses a setting off the list', () => {
+    refusedWith(withDeclarations({ color: hex('#000') }, { media: 'prefers-contrast' }), 'structure')
+    refusedWith(withDeclarations({ color: hex('#000') }, { media: 'print' }), 'structure')
+  })
+
+  it('refuses a rule for more than one condition', () => {
+    refusedWith(withDeclarations({ color: hex('#000') }, { media: 'forced-colors', breakpoint: 'mobile' }), 'structure')
+    refusedWith(withDeclarations({ color: hex('#000') }, { media: 'forced-colors', supports: grid }), 'structure')
+    refusedWith(withDeclarations({ color: hex('#000') }, { supports: grid, breakpoint: 'mobile' }), 'structure')
+  })
+
+  it('refuses a feature test that is not one property with a typed value it takes', () => {
+    refusedWith(withDeclarations({ color: hex('#000') }, { supports: { property: 'behavior', value: keyword('x') } }), 'property')
+    refusedWith(withDeclarations({ color: hex('#000') }, { supports: { property: 'content', value: { kind: 'string', value: 'x' } } }), 'property')
+    refusedWith(withDeclarations({ color: hex('#000') }, { supports: { property: 'display', value: keyword('grid) or (display:flex') } }), 'keyword')
+    refusedWith(withDeclarations({ color: hex('#000') }, { supports: { property: 'display', value: px(1) } }), 'value')
+    refusedWith(withDeclarations({ color: hex('#000') }, { supports: { property: 'color', value: ref('brand') } }), 'value')
+    refusedWith(withDeclarations({ color: hex('#000') }, { supports: { property: 'background-image', value: { kind: 'image', url: '/a.webp' } } }), 'value')
+    refusedWith(withDeclarations({ color: hex('#000') }, { supports: { ...grid, not: 'yes' } }), 'structure')
+    refusedWith(withDeclarations({ color: hex('#000') }, { supports: { ...grid, raw: '(x:y)' } }), 'structure')
+    refusedWith(withDeclarations({ color: hex('#000') }, { supports: '(display:grid)' }), 'structure')
+  })
+
+  it('refuses two rules for the same feature test, whatever the order of its keys', () => {
+    const styles = withDeclarations({ color: hex('#000') }, { supports: { property: 'display', value: { kind: 'keyword', value: 'grid' } } })
+    styles.classes.at(-1)!.rules.push({ supports: { value: { value: 'grid', kind: 'keyword' }, property: 'display' } as never, declarations: { color: hex('#111') } })
+    refusedWith(styles, 'duplicate')
+    const two = withDeclarations({ color: hex('#000') }, { supports: grid })
+    two.classes.at(-1)!.rules.push({ supports: { ...grid, not: true }, declarations: { color: hex('#111') } }, { media: 'forced-colors', declarations: { color: hex('#111') } })
+    fine(two)
+  })
+})

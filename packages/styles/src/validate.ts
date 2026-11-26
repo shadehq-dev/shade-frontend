@@ -2,7 +2,7 @@ import { hasControl, IssueCollector, isRecord, join, shownKey, type Json } from 
 import { plainCopy } from './json-guard.ts'
 import { inputProblem, LIMITS } from './limits.ts'
 import {
-  MODES, PSEUDO_ELEMENTS, STATES, STYLES_VERSION, VARIABLE_TYPES,
+  MEDIA_CONDITIONS, MODES, PSEUDO_ELEMENTS, STATES, STYLES_VERSION, VARIABLE_TYPES,
   type Mode, type StyleSheet, type VariableType
 } from './model.ts'
 import { CLASS_ID, isName, isReserved, KEY, NODE_ID, RESERVED_CLASS_PREFIXES, RESERVED_VARIABLE_PREFIXES, TREE_ID, VARIABLE_NAME } from './names.ts'
@@ -414,21 +414,48 @@ function checkRules(check: Checker, value: unknown, path: string): void {
   const contexts = new Set<string>()
   value.forEach((rule, index) => {
     const rulePath = `${path}.${index}`
-    if (!check.shape(rule, rulePath, ['breakpoint', 'container', 'state', 'pseudo', 'declarations'], ['declarations'])) return
+    if (!check.shape(rule, rulePath, ['breakpoint', 'container', 'media', 'supports', 'state', 'pseudo', 'declarations'], ['declarations'])) return
     if (rule.breakpoint !== undefined && !(typeof rule.breakpoint === 'string' && check.breakpoints.has(rule.breakpoint))) {
       check.add('reference', `${rulePath}.breakpoint`, 'No such breakpoint')
     }
     if (rule.container !== undefined && !(typeof rule.container === 'string' && check.containers.has(rule.container))) {
       check.add('reference', `${rulePath}.container`, 'No such container query')
     }
-    if (rule.breakpoint !== undefined && rule.container !== undefined) check.add('structure', rulePath, 'A rule is for a breakpoint or a container query, not both')
+    if (rule.media !== undefined && !includes(MEDIA_CONDITIONS, rule.media)) check.add('structure', `${rulePath}.media`, `A visitor's setting is one of ${MEDIA_CONDITIONS.join(', ')}`)
+    if (rule.supports !== undefined) checkSupports(check, rule.supports, `${rulePath}.supports`)
+    if ([rule.breakpoint, rule.container, rule.media, rule.supports].filter(part => part !== undefined).length > 1) {
+      check.add('structure', rulePath, 'A rule is for one condition at most: a breakpoint, a container query, a visitor\'s setting or a feature test')
+    }
     if (rule.state !== undefined && !includes(STATES, rule.state)) check.add('structure', `${rulePath}.state`, `A state is one of ${STATES.join(', ')}`)
     if (rule.pseudo !== undefined && !includes(PSEUDO_ELEMENTS, rule.pseudo)) check.add('structure', `${rulePath}.pseudo`, `A pseudo-element is one of ${PSEUDO_ELEMENTS.join(', ')}`)
-    const context = [rule.breakpoint, rule.container, rule.state, rule.pseudo].map(part => String(part ?? '')).join('|')
-    if (contexts.has(context)) check.add('duplicate', rulePath, 'Two rules for the same breakpoint, state and pseudo-element')
+    const context = [rule.breakpoint, rule.container, rule.media, rule.supports === undefined ? undefined : canonical(rule.supports), rule.state, rule.pseudo].map(part => String(part ?? '')).join('|')
+    if (contexts.has(context)) check.add('duplicate', rulePath, 'Two rules for the same condition, state and pseudo-element')
     contexts.add(context)
     checkDeclarations(check, rule.declarations, `${rulePath}.declarations`, rule.pseudo)
   })
+}
+
+/**
+ * A feature test: an allow-listed property and a value it takes, never a variable (a `var()` always passes a test) or an
+ * image (a test loads nothing), and `not` to turn it round.
+ */
+function checkSupports(check: Checker, value: unknown, path: string): void {
+  if (!check.shape(value, path, ['property', 'value', 'not'], ['property', 'value'])) return
+  if (value.not !== undefined && typeof value.not !== 'boolean') check.add('structure', `${path}.not`, 'Expected true or false')
+  const spec = typeof value.property === 'string' ? propertySpec(value.property) : undefined
+  if (!spec || spec.string) return check.add('property', `${path}.property`, `${JSON.stringify(String(value.property).slice(0, 40))} is not a CSS property a feature test may name`)
+  const items = isRecord(value.value) && value.value.kind === 'list' && Array.isArray(value.value.items) ? value.value.items : [value.value]
+  if (items.some(item => isRecord(item) && (item.kind === 'var' || item.kind === 'image'))) {
+    return check.add('value', `${path}.value`, 'A feature test takes a value of its own, never a variable or an image')
+  }
+  checkValue(check, value.value, spec, `${path}.value`, false)
+}
+
+/** A value written the same way whatever the order of its keys, to tell rules' contexts apart. */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
+  if (isRecord(value)) return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`
+  return JSON.stringify(value) ?? 'undefined'
 }
 
 function checkDeclarations(check: Checker, value: unknown, path: string, pseudo: unknown): void {

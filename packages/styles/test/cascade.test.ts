@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { activeStates, breakpointsInOrder, cascadeOrder, IMPLIED_STATES, ruleApplies } from '../src/cascade.ts'
+import { activeStates, breakpointsInOrder, cascadeOrder, IMPLIED_STATES, ruleApplies, supportsKey } from '../src/cascade.ts'
 import { siteStyles, valid } from './testing/helpers.ts'
+import type { StyleRule } from '../src/model.ts'
+import { hex, keyword } from '../src/values.ts'
 
 describe('the cascade', () => {
   const styles = valid(siteStyles())
@@ -86,5 +88,35 @@ describe('the cascade', () => {
     expect(ruleApplies(mobileFirst, mobile, { breakpoint: 'tablet' })).toBe(true)
     expect(ruleApplies(mobileFirst, mobile, { breakpoint: 'mobile' })).toBe(true)
     expect(ruleApplies(mobileFirst, mobile, {})).toBe(false)
+  })
+})
+
+describe('the cascade: visitors\' settings and feature tests', () => {
+  const grid = { property: 'display', value: keyword('grid') }
+  const rules: StyleRule[] = [
+    { supports: grid, declarations: { color: hex('#003') } },
+    { media: 'reduced-motion', declarations: { color: hex('#002') } },
+    { media: 'forced-colors', declarations: { color: hex('#001') } },
+    { breakpoint: 'mobile', declarations: { color: hex('#000') } },
+    { supports: { ...grid, not: true }, declarations: { color: hex('#004') } }
+  ]
+  const sheet = siteStyles()
+  sheet.classes.push({ id: 'probe', name: 'Probe', rules })
+  const styles = valid(sheet)
+
+  it('places them after every breakpoint: forced colours, reduced motion, then feature tests in source order', () => {
+    expect(cascadeOrder(styles).filter(({ source }) => source.kind === 'class' && source.id === 'probe').map(({ rule }) => rule.declarations.color)).toEqual(['#000', '#001', '#002', '#003', '#004'].map(hex))
+  })
+
+  it('applies one only while its setting or test holds', () => {
+    const [supports, reduced, forced] = rules
+    expect(ruleApplies(styles, forced!, {})).toBe(false)
+    expect(ruleApplies(styles, forced!, { media: ['reduced-motion'] })).toBe(false)
+    expect(ruleApplies(styles, forced!, { media: ['forced-colors'], breakpoint: 'mobile' })).toBe(true)
+    expect(ruleApplies(styles, reduced!, { media: ['forced-colors', 'reduced-motion'] })).toBe(true)
+    expect(ruleApplies(styles, supports!, {})).toBe(false)
+    expect(ruleApplies(styles, supports!, { supports: [supportsKey(styles, { ...grid, not: true })] })).toBe(false)
+    expect(ruleApplies(styles, supports!, { supports: [supportsKey(styles, grid)] })).toBe(true)
+    expect(supportsKey(styles, grid)).toBe('(display:grid)')
   })
 })
