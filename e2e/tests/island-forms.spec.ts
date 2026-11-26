@@ -30,6 +30,7 @@ const IMPORTS = {
   '@shadestack/tree': '/m/packages/tree/src/index.ts',
   '@shadestack/expressions/evaluation': '/m/packages/expressions/src/evaluation.ts',
   '@shadestack/expressions': '/m/packages/expressions/src/index.ts',
+  '@shadestack/styles/write': '/m/packages/styles/src/write.ts',
   '@shadestack/styles': '/m/packages/styles/src/index.ts',
   'zod': '/z/index.js'
 }
