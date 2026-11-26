@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { describeComponent, type ComponentInterface, type ComponentLookup } from '../src/components.ts'
 import type { TreeNode } from '../src/nodes.ts'
 import { insertNode, TreeOperationError } from '../src/operations.ts'
-import { bound, el, lit, pathChecker, text, tree } from './testing/helpers.ts'
+import { bound, el, ex, lit, pathChecker, text, tree } from './testing/helpers.ts'
 import { validateTree, type IssueCode, type ValidateTreeOptions } from '../src/validate.ts'
 
 /*
@@ -90,6 +90,31 @@ describe('describeComponent', () => {
     expect(describeComponent([el('span'), el('div')]).root).toBeUndefined()
     expect(describeComponent([text('x')])).toMatchObject({ phrasing: true, interactive: false, tags: [] })
     expect(describeComponent([{ id: 'm', type: 'embed', html: '<b>x</b>' }])).toMatchObject({ phrasing: false, interactive: true })
+  })
+
+  const rules = { components: lookup }
+  const shapes: { name: string, nodes: TreeNode[], expected: Partial<ReturnType<typeof describeComponent>>, noRoot?: true }[] = [
+    { name: 'a tag with no spec, which counts as no tag, not phrasing and gives no root', nodes: [el('x-widget')], expected: { phrasing: false, tags: [], interactive: false }, noRoot: true },
+    { name: 'a tag with no spec beside a known one', nodes: [el('span'), el('x-widget')], expected: { phrasing: false, tags: ['span'] }, noRoot: true },
+    { name: 'a component at the top, by its root tag', nodes: [instance('badge')], expected: { root: 'span', phrasing: true, tags: ['span'], uses: ['badge'] } },
+    { name: 'components at the top with different roots', nodes: [instance('badge'), instance('link')], expected: { phrasing: true, interactive: true, uses: ['badge', 'link'] }, noRoot: true },
+    { name: 'a component that is not in the library', nodes: [instance('missing')], expected: { phrasing: false, interactive: false, islands: false, embeds: false, tags: [], uses: ['missing'] }, noRoot: true },
+    { name: 'the components a used component uses, sorted', nodes: [el('div', {}, [instance('wrapped-link'), instance('badge')])], expected: { uses: ['badge', 'link', 'wrapped-link'], tags: ['a', 'div', 'span'] } },
+    { name: 'an Each at the top', nodes: [{ id: 'each', type: 'each', source: bound('entry.items'), item: 'item', key: ex('item.id'), children: [el('li')] }], expected: { root: 'li', phrasing: false } },
+    { name: 'a slot at the top, which may stand in phrasing', nodes: [slot('body')], expected: { phrasing: true, slots: { body: {} } }, noRoot: true },
+    { name: 'a slot placed twice, by its first place', nodes: [el('p', {}, [slot('body')]), el('div', {}, [slot('body')])], expected: { slots: { body: { content: 'phrasing', parentTag: 'p' } } } },
+    { name: 'an island beside an element at the top', nodes: [el('span'), island('server', [el('span')])], expected: { phrasing: true, islands: true }, noRoot: true }
+  ]
+
+  it.each(shapes)('describes $name', ({ nodes, expected, noRoot }) => {
+    const shape = describeComponent(nodes, rules)
+    expect(shape).toMatchObject(expected)
+    if (noRoot) expect(shape.root).toBeUndefined()
+  })
+
+  it('reads a whole tree as its nodes', () => {
+    const nodes = [el('p', {}, [slot('body'), instance('badge')])]
+    expect(describeComponent(tree(...nodes), rules)).toEqual(describeComponent(nodes, rules))
   })
 })
 
