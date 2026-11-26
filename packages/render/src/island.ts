@@ -228,13 +228,17 @@ let pagefind: Promise<Pagefind> | null = null
 
 /**
  * The default `search`: Pagefind's index, which the site's build writes to `/pagefind` (`@shadestack/astro`), loaded
- * once. Pagefind follows the page's `<html lang>`. Its first `SEARCH_RESULTS` results, as plain text.
+ * once (a load that fails is tried again by the next search). Pagefind follows the page's `<html lang>`. Its first `SEARCH_RESULTS` results, as plain text.
  */
 export async function searchPagefind(query: string): Promise<SearchResult[]> {
   const address = '/pagefind/pagefind.js'
   // The site's own file, loaded by the browser: no bundler may resolve it (Vite's comment, and webpack's, which
   // Turbopack reads too: a Next.js build otherwise stops on a module it can't find).
-  pagefind ??= import(/* @vite-ignore */ /* webpackIgnore: true */ address) as Promise<Pagefind>
+  pagefind ??= (import(/* @vite-ignore */ /* webpackIgnore: true */ address) as Promise<Pagefind>).catch((error: unknown) => {
+    // Asked for again by the next search, as `loadAccount` does.
+    pagefind = null
+    throw error
+  })
   const found = await (await pagefind).search(query)
   const results = await Promise.all((found?.results ?? []).slice(0, SEARCH_RESULTS).map(result => result.data()))
   return results.map(result => ({ title: plainText(result.meta?.title ?? ''), url: result.url, excerpt: plainText(result.excerpt) }))
