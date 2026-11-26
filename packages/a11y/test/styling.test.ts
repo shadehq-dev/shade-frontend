@@ -438,6 +438,27 @@ describe('focus styles that show nothing', () => {
   })
 })
 
+describe('where a focus style is missing', () => {
+  const link = inMain(el('div', {}, [el('a', { href: '/x' }, [txt('Go')], { id: 'link', classes: ['l'] })], { classes: ['grid'] }))
+  const grid: StyleClass = { id: 'grid', name: 'grid', container: 'inline-size', rules: [] }
+  const sheet = (rules: StyleClass['rules']): StyleSheet => ({ version: 1, base: 'desktop-first', breakpoints: [], containers: [{ id: 'narrow', container: 'grid', maxWidth: 400 }], variables: [], classes: [grid, style('l', rules)] })
+  const base = { declarations: { 'color': hex('#111111'), 'background-color': hex('#ffffff') } }
+  const hover = { state: 'hover' as const, declarations: { color: hex('#1e40af') } }
+
+  it('names the container query, and no mode in a sheet with one', () => {
+    const report = checkPage({ page: link, styles: sheet([base, hover, { state: 'focus-visible', declarations: { color: hex('#7c2d12') } }, { container: 'narrow', state: 'focus-visible', declarations: { color: hex('#111111') } }]) })
+    expect(issuesOf(report, 'focus-style')).toMatchObject([{ container: 'narrow' }])
+    expect(issuesOf(report, 'focus-style')[0]!.message).not.toContain(' mode')
+    expect(issuesOf(report, 'focus-style')[0]).not.toHaveProperty('breakpoint')
+  })
+
+  it('names the container query where the outline is taken away, and no mode in a sheet with one', () => {
+    const report = checkPage({ page: link, styles: sheet([base, { container: 'narrow', state: 'focus-visible', declarations: { 'outline-style': keyword('none') } }]) })
+    expect(issuesOf(report, 'focus-removed')).toMatchObject([{ container: 'narrow' }])
+    expect(issuesOf(report, 'focus-removed')[0]!.message).not.toContain(' mode')
+  })
+})
+
 describe('the cost of contrast at the style sheet\'s limits', () => {
   it('checks 45,000 texts with 8 breakpoints, 32 container queries and 2000 classes of 20 rules in seconds, not minutes', () => {
     const breakpoints = Array.from({ length: 8 }, (_, at) => ({ id: `b${at}`, width: 1400 - at * 100 }))
