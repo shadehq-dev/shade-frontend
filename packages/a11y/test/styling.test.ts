@@ -482,7 +482,10 @@ describe('focus styles that only look like a change', () => {
     ['text-decoration-style: solid, the default', { 'text-decoration-style': keyword('solid') }],
     ['text-decoration-thickness: auto, the default', { 'text-decoration-thickness': keyword('auto') }],
     ['text-decoration-line: underline, a link\'s own', { 'text-decoration-line': keyword('underline') }],
-    ['a link\'s own underline written with its keys in another order', { 'text-decoration-line': { value: 'underline', kind: 'keyword' } as never }]
+    ['a link\'s own underline written with its keys in another order', { 'text-decoration-line': { value: 'underline', kind: 'keyword' } as never }],
+    ['a bottom border 0 wide', { 'border-bottom-style': keyword('solid'), 'border-bottom-width': px(0), 'border-bottom-color': hex('#000000') }],
+    ['an underline in the colour the text already has', { 'text-decoration-color': hex('#111111') }],
+    ['an underline in currentcolor', { 'text-decoration-color': keyword('currentcolor') }]
   ])('doesn\'t count %s', (_, declarations) => {
     expect(focusRules(declarations)).toEqual(['focus-style'])
   })
@@ -492,9 +495,22 @@ describe('focus styles that only look like a change', () => {
     ['another text-decoration-style', { 'text-decoration-style': keyword('wavy') }],
     ['another text-decoration-thickness', { 'text-decoration-thickness': px(3) }],
     ['an outline', { 'outline-style': keyword('solid'), 'outline-width': px(2) }],
-    ['another colour', { color: hex('#7c2d12') }]
+    ['another colour', { color: hex('#7c2d12') }],
+    ['a background image', { 'background-image': { kind: 'image', path: '/focus.png' } }],
+    ['a bottom border with no colour, in the text\'s', { 'border-bottom-style': keyword('solid'), 'border-bottom-width': px(2) }],
+    ['a bottom border in currentcolor', { 'border-bottom-style': keyword('solid'), 'border-bottom-width': px(2), 'border-bottom-color': keyword('currentcolor') }],
+    ['an underline in another colour', { 'text-decoration-color': hex('#dc2626') }]
   ])('counts %s', (_, declarations) => {
     expect(focusRules(declarations)).toEqual([])
+  })
+
+  it('compares an underline colour with the one declared without focus', () => {
+    const rules = (base: Declarations, focused: Declarations) => rulesOf(checkPage({
+      page: link(['l']),
+      styles: site([style('l', [{ declarations: { 'color': hex('#111111'), 'background-color': hex('#ffffff'), ...base } }, hover, { state: 'focus-visible', declarations: focused }])])
+    })).filter(rule => rule.startsWith('focus'))
+    expect(rules({ 'text-decoration-color': hex('#111111') }, { 'text-decoration-color': keyword('currentcolor') })).toEqual(['focus-style'])
+    expect(rules({ 'text-decoration-color': hex('#111111') }, { 'text-decoration-color': hex('#dc2626') })).toEqual([])
   })
 })
 
