@@ -304,6 +304,10 @@ export function fitsStateType(type: StateType, value: unknown): boolean {
   return scalar(type.type, value)
 }
 
+type ActionOf<K extends TemplateAction['action']> = Extract<TemplateAction, { action: K }>
+/** A run of actions: its scope, its element, whether the island stopped since it began. */
+interface RunAt { scope: LiveScope, element: Element | undefined, gone: () => boolean }
+
 /** An island from its data (`ClientIslandData`), in the browser or on the server (its first view). */
 export function createIsland(data: ClientIslandData, options: IslandOptions = {}): Island {
   let runtime: Runtime
@@ -415,204 +419,242 @@ export function createIsland(data: ClientIslandData, options: IslandOptions = {}
     return events.length ? { events, scope: entry.scope } : null
   }
 
+  const fields = (templates: Record<string, TemplateValue>, scope: LiveScope) => Object.fromEntries(Object.entries(templates).map(([name, template]) => [name, value(template, { ...scope, state })]))
+
+  const runSetState = (action: ActionOf<'setState'>, { scope }: RunAt) => {
+    setState(action.state, value(action.value, { ...scope, state }))
+  }
+
+  const runToggleState = (action: ActionOf<'toggleState'>) => {
+    const current = state[action.state]
+    if (typeof current !== 'boolean') throw new ExpressionError('type', 'Only on/off state is toggled')
+    setState(action.state, !current)
+  }
+
+  const runNavigate = (action: ActionOf<'navigate'>, { scope }: RunAt) => {
+    // A link field's value goes to its address (an entry's is resolved on the server: none here).
+    const url = runtime.url(addressOf(value(action.to, { ...scope, state }), { runtime, locale: data.locale }), LINK_SCHEMES)
+    if (!url) throw new ExpressionError('empty', 'There is no address to go to')
+    ;(options.navigate ?? ((target: string) => globalThis.location.assign(target)))(url)
+  }
+
+  const runSubmitForm = (action: ActionOf<'submitForm'>, { element }: RunAt) => {
+    const root = element?.closest('shade-island')
+    const form = root?.querySelector(`form[id="${CSS.escape(action.form)}"]`)
+    if (!(form instanceof HTMLFormElement)) throw new ExpressionError('structure', 'The island has no such form')
+    form.requestSubmit()
+  }
+
+  const runSearchSite = async (action: ActionOf<'searchSite'>, { scope, gone }: RunAt) => {
+    const query = value(action.query, { ...scope, state })
+    const text = typeof query === 'string' ? query.trim() : ''
+    const results = text ? await (options.search ?? searchPagefind)(text) : []
+    if (gone()) return 'stop'
+    setState(action.results, results.slice(0, SEARCH_RESULTS))
+  }
+
+  const callQuery = (action: ActionOf<'callRoute'>, scope: LiveScope) => {
+    const query: Record<string, string | number | boolean> = {}
+    for (const [field, template] of Object.entries(action.query)) {
+      const given = value(template, { ...scope, state })
+      // Nothing is left out of the address; a list isn't sent there.
+      if (typeof given === 'string' || typeof given === 'number' || typeof given === 'boolean') query[field] = given
+    }
+    return query
+  }
+
+  const callBody = (action: ActionOf<'callRoute'>, { scope, element }: RunAt) => {
+    const body: Record<string, PlainValue> = {}
+    let sentForm: HTMLFormElement | undefined
+    if (action.form !== undefined) {
+      // A form goes with its controls, the honeypot, how long it was open, the consent text.
+      const form = formOf(element, action.form === true ? undefined : action.form)
+      // Sent once at a time.
+      if (sending.has(form)) return 'stop'
+      if (!form.reportValidity()) {
+        if (action.status === undefined) throw new ExpressionError('empty', 'The form is not filled in')
+        setState(action.status, 'refused')
+        return 'stop'
+      }
+      const { values, website, consent } = readForm(form)
+      Object.assign(body, values, { website, elapsedMs: Date.now() - openedAt }, consent ? { consent } : {})
+      sentForm = form
+    }
+    for (const [field, template] of Object.entries(action.body)) body[field] = value(template, { ...scope, state }) as PlainValue
+    return { body, sentForm }
+  }
+
+  const callAnswer = async (action: ActionOf<'callRoute'>, query: Record<string, string | number | boolean>, { body, sentForm }: { body: Record<string, PlainValue>, sentForm: HTMLFormElement | undefined }, gone: () => boolean) => {
+    let answer: unknown
+    if (sentForm) sending.add(sentForm)
+    try {
+      if (action.challenge) {
+        if (!options.solveChallenge) throw new ExpressionError('context', 'This page can\'t solve challenges')
+        const challenge = await options.callRoute!(action.plugin, '/challenge', { method: 'GET', baseUrl: accountApiBase() })
+        body.altcha = await options.solveChallenge(challenge)
+        if (gone()) return 'stop'
+      }
+      if (action.idempotent && !idempotencyKeys.has(action)) idempotencyKeys.set(action, globalThis.crypto.randomUUID())
+      answer = await options.callRoute!(action.plugin, action.route, {
+        method: action.method,
+        baseUrl: accountApiBase(),
+        ...(action.idempotent ? { idempotencyKey: idempotencyKeys.get(action)! } : {}),
+        ...(Object.keys(query).length ? { query } : {}),
+        ...(Object.keys(body).length ? { body } : {})
+      })
+    } catch (error) {
+      if (gone()) return 'stop'
+      // A call that didn't go well ends its repeat, live or not.
+      stopListening(action)
+      // With a status, the island shows how it went and the actions after it don't run; without, it is reported.
+      if (action.status === undefined) throw error
+      setState(action.status, callStatus(error))
+      return 'stop'
+    } finally {
+      if (sentForm) sending.delete(sentForm)
+    }
+    return { answer }
+  }
+
+  const callRepeat = (action: ActionOf<'callRoute'>, repeat: NonNullable<ActionOf<'callRoute'>['repeat']>, query: Record<string, string | number | boolean>, { scope, element, gone }: RunAt) => {
+    // Again in a while, as long as its condition holds and two minutes haven't passed since the first.
+    const first = repeating.get(action) ?? Date.now()
+    repeating.set(action, first)
+    const turn = (turns.get(action) ?? 0) + 1
+    turns.set(action, turn)
+    if (value(repeat.while, { ...scope, state }) === true && Date.now() - first + repeat.every * 1000 <= MAX_REPEAT_MS) {
+      ;(options.schedule ?? ((later: () => void, ms: number) => {
+        const timer = setTimeout(() => {
+          timers.delete(timer)
+          later()
+        }, ms)
+        timers.add(timer)
+      }))(() => {
+        if (!gone() && turns.get(action) === turn) void run([action], scope, element)
+      }, repeat.every * 1000)
+      if (repeat.realtime) {
+        // And at once when SHADE says the answer changed; the scheduled call is then skipped.
+        const address = routeAddress(action.plugin, action.route, query)
+        if (listening.get(action)?.address !== address) {
+          stopListening(action)
+          const stop = (options.listen ?? listenForChanges)(address, () => {
+            if (gone()) return
+            turns.set(action, (turns.get(action) ?? 0) + 1)
+            void run([action], scope, element)
+          })
+          listening.set(action, { address, stop })
+        }
+      }
+    } else {
+      repeating.delete(action)
+      turns.delete(action)
+      stopListening(action)
+    }
+  }
+
+  const runCallRoute = async (action: ActionOf<'callRoute'>, at: RunAt) => {
+    if (!options.callRoute) throw new ExpressionError('context', 'This page can\'t call routes')
+    const query = callQuery(action, at.scope)
+    const sent = callBody(action, at)
+    if (sent === 'stop') return sent
+    if (action.status !== undefined) setState(action.status, 'sending')
+    const called = await callAnswer(action, query, sent, at.gone)
+    if (called === 'stop' || at.gone()) return 'stop'
+    idempotencyKeys.delete(action)
+    if (action.result !== undefined) setState(action.result, called.answer ?? null)
+    if (action.status !== undefined) setState(action.status, 'done')
+    if (action.repeat) callRepeat(action, action.repeat, query, at)
+  }
+
+  const runAccount = async (action: ActionOf<'account'>, { element, gone }: RunAt) => {
+    // Only the step's own fields leave the form; a password is never in state or a binding.
+    const { ACCOUNT_FORM_FIELDS, accountStep } = await loadAccount()
+    if (gone()) return 'stop'
+    const fields: Record<string, string> = {}
+    const names = ACCOUNT_FORM_FIELDS[action.step]
+    let form: HTMLFormElement | null = null
+    if (names) {
+      form = formOf(element, action.form)
+      // Sent once at a time.
+      if (sending.has(form)) return 'stop'
+      if (!form.reportValidity()) return 'stop'
+      const { values } = readForm(form)
+      for (const name of names) fields[name] = typeof values[name] === 'string' ? values[name] : ''
+    }
+    setState(action.status, 'sending')
+    if (form) sending.add(form)
+    let answer: AccountAnswer
+    try {
+      answer = await (options.account ?? ((step, given) => accountStep(accountApiBase(), step, given)))(action.step, fields)
+    } finally {
+      if (form) sending.delete(form)
+    }
+    if (gone()) return 'stop'
+    for (const control of form?.querySelectorAll('input[type="password"]') ?? []) (control as HTMLInputElement).value = ''
+    if (action.account !== undefined && answer.account !== undefined) setState(action.account, answer.account)
+    setState(action.status, answer.status)
+    // The actions after it run only when it went as asked; its status says why not.
+    if (!ACCOUNT_DONE.has(answer.status)) return 'stop'
+    form?.reset()
+  }
+
+  const runCopyText = async (action: ActionOf<'copyText'>, { scope, gone }: RunAt) => {
+    const given = value(action.text, { ...scope, state })
+    const ok = await (options.copy ?? (text => navigator.clipboard.writeText(text)))(String(given ?? '')).then(() => true, (error: unknown) => {
+      if (action.status === undefined) throw error
+      return false
+    })
+    if (gone()) return 'stop'
+    if (action.status !== undefined) setState(action.status, ok ? 'copied' : 'failed')
+    // Refused: the actions after it stop.
+    if (!ok) return 'stop'
+  }
+
+  const runListenSocket = async (action: ActionOf<'listenSocket'>, { scope, element, gone }: RunAt) => {
+    if (sockets.has(action.socket)) return
+    const code = await loadSocket()
+    if (gone() || sockets.has(action.socket)) return 'stop'
+    sockets.set(action.socket, code.listenSocket(code.socketAddress(accountApiBase(), action.plugin, action.path, fields(action.params, scope)), options.socket, {
+      heard: heard => !gone() && setState(action.socket, heard),
+      then: () => !gone() && void run(action.then, scope, element)
+    }))
+  }
+
+  const runSendSocket = (action: ActionOf<'sendSocket'>, { scope }: RunAt) => {
+    if (!sockets.get(action.socket)?.send(action.type, fields(action.data, scope))) throw new ExpressionError('structure', 'The socket is not open')
+  }
+
+  const runPlayInteraction = (action: ActionOf<'playInteraction'>, { element }: RunAt) => {
+    element?.closest('shade-island')?.dispatchEvent(new CustomEvent('shade:interaction', { bubbles: true, detail: { interaction: action.interaction, tree: action.tree, from: element } }))
+  }
+
+  const runAction = (action: TemplateAction, at: RunAt) => {
+    switch (action.action) {
+      case 'setState': return runSetState(action, at)
+      case 'toggleState': return runToggleState(action)
+      case 'navigate': return runNavigate(action, at)
+      case 'submitForm': return runSubmitForm(action, at)
+      case 'searchSite': return runSearchSite(action, at)
+      case 'callRoute': return runCallRoute(action, at)
+      case 'account': return runAccount(action, at)
+      case 'copyText': return runCopyText(action, at)
+      case 'listenSocket': return runListenSocket(action, at)
+      case 'sendSocket': return runSendSocket(action, at)
+      case 'playInteraction': return runPlayInteraction(action, at)
+    }
+  }
+
+  // A part says `stop` when the actions after it don't run; only one that waits is waited for.
   const run = async (actions: readonly TemplateAction[], scope: LiveScope, element: Element | undefined): Promise<void> => {
     const began = epoch
-    const gone = () => stopped || epoch !== began
-    const fields = (templates: Record<string, TemplateValue>) => Object.fromEntries(Object.entries(templates).map(([name, template]) => [name, value(template, { ...scope, state })]))
+    const at: RunAt = { scope, element, gone: () => stopped || epoch !== began }
     for (const action of actions) {
-      if (gone()) return
+      if (at.gone()) return
       try {
-        switch (action.action) {
-          case 'setState':
-            setState(action.state, value(action.value, { ...scope, state }))
-            break
-          case 'toggleState': {
-            const current = state[action.state]
-            if (typeof current !== 'boolean') throw new ExpressionError('type', 'Only on/off state is toggled')
-            setState(action.state, !current)
-            break
-          }
-          case 'navigate': {
-            // A link field's value goes to its address (an entry's is resolved on the server: none here).
-            const url = runtime.url(addressOf(value(action.to, { ...scope, state }), { runtime, locale: data.locale }), LINK_SCHEMES)
-            if (!url) throw new ExpressionError('empty', 'There is no address to go to')
-            ;(options.navigate ?? ((target: string) => globalThis.location.assign(target)))(url)
-            break
-          }
-          case 'submitForm': {
-            const root = element?.closest('shade-island')
-            const form = root?.querySelector(`form[id="${CSS.escape(action.form)}"]`)
-            if (!(form instanceof HTMLFormElement)) throw new ExpressionError('structure', 'The island has no such form')
-            form.requestSubmit()
-            break
-          }
-          case 'searchSite': {
-            const query = value(action.query, { ...scope, state })
-            const text = typeof query === 'string' ? query.trim() : ''
-            const results = text ? await (options.search ?? searchPagefind)(text) : []
-            if (gone()) return
-            setState(action.results, results.slice(0, SEARCH_RESULTS))
-            break
-          }
-          case 'callRoute': {
-            if (!options.callRoute) throw new ExpressionError('context', 'This page can\'t call routes')
-            const query: Record<string, string | number | boolean> = {}
-            for (const [field, template] of Object.entries(action.query)) {
-              const given = value(template, { ...scope, state })
-              // Nothing is left out of the address; a list isn't sent there.
-              if (typeof given === 'string' || typeof given === 'number' || typeof given === 'boolean') query[field] = given
-            }
-            const body: Record<string, PlainValue> = {}
-            let sentForm: HTMLFormElement | undefined
-            if (action.form !== undefined) {
-              // A form goes with its controls, the honeypot, how long it was open, the consent text.
-              const form = formOf(element, action.form === true ? undefined : action.form)
-              // Sent once at a time.
-              if (sending.has(form)) return
-              if (!form.reportValidity()) {
-                if (action.status === undefined) throw new ExpressionError('empty', 'The form is not filled in')
-                setState(action.status, 'refused')
-                return
-              }
-              const { values, website, consent } = readForm(form)
-              Object.assign(body, values, { website, elapsedMs: Date.now() - openedAt }, consent ? { consent } : {})
-              sentForm = form
-            }
-            for (const [field, template] of Object.entries(action.body)) body[field] = value(template, { ...scope, state }) as PlainValue
-            if (action.status !== undefined) setState(action.status, 'sending')
-            let answer: unknown
-            if (sentForm) sending.add(sentForm)
-            try {
-              if (action.challenge) {
-                if (!options.solveChallenge) throw new ExpressionError('context', 'This page can\'t solve challenges')
-                const challenge = await options.callRoute(action.plugin, '/challenge', { method: 'GET', baseUrl: accountApiBase() })
-                body.altcha = await options.solveChallenge(challenge)
-                if (gone()) return
-              }
-              if (action.idempotent && !idempotencyKeys.has(action)) idempotencyKeys.set(action, globalThis.crypto.randomUUID())
-              answer = await options.callRoute(action.plugin, action.route, {
-                method: action.method,
-                baseUrl: accountApiBase(),
-                ...(action.idempotent ? { idempotencyKey: idempotencyKeys.get(action)! } : {}),
-                ...(Object.keys(query).length ? { query } : {}),
-                ...(Object.keys(body).length ? { body } : {})
-              })
-            } catch (error) {
-              if (gone()) return
-              // A call that didn't go well ends its repeat, live or not.
-              stopListening(action)
-              // With a status, the island shows how it went and the actions after it don't run; without, it is reported.
-              if (action.status === undefined) throw error
-              setState(action.status, callStatus(error))
-              return
-            } finally {
-              if (sentForm) sending.delete(sentForm)
-            }
-            if (gone()) return
-            idempotencyKeys.delete(action)
-            if (action.result !== undefined) setState(action.result, answer ?? null)
-            if (action.status !== undefined) setState(action.status, 'done')
-            if (action.repeat) {
-              // Again in a while, as long as its condition holds and two minutes haven't passed since the first.
-              const first = repeating.get(action) ?? Date.now()
-              repeating.set(action, first)
-              const turn = (turns.get(action) ?? 0) + 1
-              turns.set(action, turn)
-              if (value(action.repeat.while, { ...scope, state }) === true && Date.now() - first + action.repeat.every * 1000 <= MAX_REPEAT_MS) {
-                ;(options.schedule ?? ((later: () => void, ms: number) => {
-                  const timer = setTimeout(() => {
-                    timers.delete(timer)
-                    later()
-                  }, ms)
-                  timers.add(timer)
-                }))(() => {
-                  if (!gone() && turns.get(action) === turn) void run([action], scope, element)
-                }, action.repeat.every * 1000)
-                if (action.repeat.realtime) {
-                  // And at once when SHADE says the answer changed; the scheduled call is then skipped.
-                  const address = routeAddress(action.plugin, action.route, query)
-                  if (listening.get(action)?.address !== address) {
-                    stopListening(action)
-                    const stop = (options.listen ?? listenForChanges)(address, () => {
-                      if (gone()) return
-                      turns.set(action, (turns.get(action) ?? 0) + 1)
-                      void run([action], scope, element)
-                    })
-                    listening.set(action, { address, stop })
-                  }
-                }
-              } else {
-                repeating.delete(action)
-                turns.delete(action)
-                stopListening(action)
-              }
-            }
-            break
-          }
-          case 'account': {
-            // Only the step's own fields leave the form; a password is never in state or a binding.
-            const { ACCOUNT_FORM_FIELDS, accountStep } = await loadAccount()
-            if (gone()) return
-            const fields: Record<string, string> = {}
-            const names = ACCOUNT_FORM_FIELDS[action.step]
-            let form: HTMLFormElement | null = null
-            if (names) {
-              form = formOf(element, action.form)
-              // Sent once at a time.
-              if (sending.has(form)) return
-              if (!form.reportValidity()) return
-              const { values } = readForm(form)
-              for (const name of names) fields[name] = typeof values[name] === 'string' ? values[name] : ''
-            }
-            setState(action.status, 'sending')
-            if (form) sending.add(form)
-            let answer: AccountAnswer
-            try {
-              answer = await (options.account ?? ((step, given) => accountStep(accountApiBase(), step, given)))(action.step, fields)
-            } finally {
-              if (form) sending.delete(form)
-            }
-            if (gone()) return
-            for (const control of form?.querySelectorAll('input[type="password"]') ?? []) (control as HTMLInputElement).value = ''
-            if (action.account !== undefined && answer.account !== undefined) setState(action.account, answer.account)
-            setState(action.status, answer.status)
-            // The actions after it run only when it went as asked; its status says why not.
-            if (!ACCOUNT_DONE.has(answer.status)) return
-            form?.reset()
-            break
-          }
-          case 'copyText': {
-            const given = value(action.text, { ...scope, state })
-            const ok = await (options.copy ?? (text => navigator.clipboard.writeText(text)))(String(given ?? '')).then(() => true, (error: unknown) => {
-              if (action.status === undefined) throw error
-              return false
-            })
-            if (gone()) return
-            if (action.status !== undefined) setState(action.status, ok ? 'copied' : 'failed')
-            // Refused: the actions after it stop.
-            if (!ok) return
-            break
-          }
-          case 'listenSocket': {
-            if (sockets.has(action.socket)) break
-            const code = await loadSocket()
-            if (gone() || sockets.has(action.socket)) return
-            sockets.set(action.socket, code.listenSocket(code.socketAddress(accountApiBase(), action.plugin, action.path, fields(action.params)), options.socket, {
-              heard: heard => !gone() && setState(action.socket, heard),
-              then: () => !gone() && void run(action.then, scope, element)
-            }))
-            break
-          }
-          case 'sendSocket': {
-            if (!sockets.get(action.socket)?.send(action.type, fields(action.data))) throw new ExpressionError('structure', 'The socket is not open')
-            break
-          }
-          case 'playInteraction':
-            element?.closest('shade-island')?.dispatchEvent(new CustomEvent('shade:interaction', { bubbles: true, detail: { interaction: action.interaction, tree: action.tree, from: element } }))
-            break
-        }
+        const done = runAction(action, at)
+        if ((done instanceof Promise ? await done : done) === 'stop') return
       } catch (error) {
-        if (gone()) return
+        if (at.gone()) return
         report({ island: data.key, place: action.action, code: error instanceof ExpressionError ? error.code : 'failed', ...(error instanceof ExpressionError && error.path ? { path: error.path } : {}) })
         return
       }
