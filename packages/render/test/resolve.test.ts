@@ -207,6 +207,45 @@ describe('resolvePage: URLs (every URL place through the runtime\'s url)', () =>
     expect(pageHtml(missing)).toBe('<img src="/uploads/chart.png" alt="">')
     expect(missing.issues).toEqual([{ code: 'attribute', nodeId: 'i', place: 'attributes.alt', reason: 'An image needs alt text, or an empty one when it is decorative' }])
   })
+
+  it('leaves out an attribute that fails, and reports why', () => {
+    const cases: [string, ReturnType<typeof el>, string, object][] = [
+      // A binding on an attribute that takes a literal only (an enum that is not marked bindable).
+      ['a binding on a literal-only attribute', el('a', 'a', { href: '/over', target: bound('entry.link') }, [text('t', 'x')]), '<a href="/over">x</a>', { code: 'attribute', nodeId: 'a', place: 'attributes.target', reason: 'target takes a literal only' }],
+      // A binding that does not resolve.
+      ['a binding that fails', el('a', 'a', { title: bound('entry.count + entry.title'), href: '/over' }, [text('t', 'x')]), '<a href="/over">x</a>', { code: 'expression', nodeId: 'a', place: 'attributes.title', error: 'type' }],
+      // A literal the spec refuses, in a tree that skipped the save gate: a type error, where an address is a url error.
+      ['a literal the spec refuses', el('a', 'a', { target: 'elsewhere', href: '/over' }, [text('t', 'x')]), '<a href="/over">x</a>', { code: 'expression', nodeId: 'a', place: 'attributes.target', error: 'type' }]
+    ]
+    for (const [name, node, expected, issue] of cases) {
+      const result = render([node], { entry })
+      expect(pageHtml(result), name).toBe(expected)
+      expect(result.issues, name).toEqual([issue])
+    }
+  })
+
+  describe('a media library image, beside what the tree gives', () => {
+    const PHOTO = '33333333-3333-4333-8333-333333333333'
+    const file = { url: 'https://admin.example/b.jpg', type: 'image/jpeg', width: 1600, height: 900, alt: 'Bikes' }
+    const variants = [{ url: 'https://admin.example/b-800.jpg', width: 800, type: 'image/jpeg' }, { url: 'https://admin.example/b-800.webp', width: 800, type: 'image/webp' }]
+    const withFile = (media: object, attributes: Record<string, string | number | { en: string }>) => html([el('i', 'img', { src: { mediaId: PHOTO }, ...attributes })], { media: () => media as never })
+    const cases: [string, object, Record<string, string | number | { en: string }>, string][] = [
+      // The tree's own width, height, alt text and loading win over the file's, in the order they were written.
+      ['the tree gives its own', { ...file, variants }, { width: 300, height: 200, alt: { en: 'Own' }, loading: 'eager' },
+        '<picture><source type="image/webp" srcset="https://admin.example/b-800.webp 800w" sizes="100vw"><img src="https://admin.example/b.jpg" width="300" height="200" alt="Own" loading="eager" srcset="https://admin.example/b-800.jpg 800w, https://admin.example/b.jpg 1600w" sizes="100vw"></picture>'],
+      // No size of the file's own format: no srcset and no sizes, and the picture's sources say 100vw.
+      ['only another format has sizes', { ...file, variants: [variants[1]] }, {},
+        '<picture><source type="image/webp" srcset="https://admin.example/b-800.webp 800w" sizes="100vw"><img src="https://admin.example/b.jpg" width="1600" height="900" alt="Bikes" loading="lazy"></picture>'],
+      // No variants at all: the file's address, dimensions and alt text.
+      ['no variants', file, {},
+        '<img src="https://admin.example/b.jpg" width="1600" height="900" alt="Bikes" loading="lazy">']
+    ]
+    for (const [name, media, attributes, expected] of cases) {
+      it(name, () => {
+        expect(withFile(media, attributes)).toBe(expected)
+      })
+    }
+  })
 })
 
 describe('resolvePage: If and Each', () => {
