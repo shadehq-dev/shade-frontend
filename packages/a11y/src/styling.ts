@@ -598,6 +598,118 @@ function endOf(element: RenderedElement, ends: WeakMap<RenderedElement, number>)
   return end
 }
 
+/** What an element declares itself, by property. */
+type Own = ReadonlyMap<string, StyleValue>
+
+/** What shows behind a text in one mode: the colours behind it, the fades around it, and a background image over them. */
+interface Backdrop {
+  behind: readonly Rgba[] | null
+  fades: readonly Fade[]
+  covered: boolean
+}
+
+/** The text colour of an element in `mode`: inherited, black (`initial`), or its own. */
+function inkIn(styles: StyleSheet, color: StyleValue | undefined, mode: Mode, above: Rgba | null): Rgba | null {
+  if (!color || isKeyword(color, ...INHERITING)) return above
+  if (isKeyword(color, 'initial')) return { r: 0, g: 0, b: 0, a: 1 }
+  return colorIn(styles, color, mode, above)
+}
+
+/**
+ * An opacity below 1 paints the element and what is inside it as one layer, starting see-through, which then shows
+ * at that opacity over what is behind the element.
+ */
+function fadeIn(styles: StyleSheet, opacity: StyleValue | undefined, mode: Mode, above: InMode): Backdrop {
+  const alpha = opacityIn(styles, opacity, mode)
+  if (alpha === null) return { behind: null, fades: above.fades, covered: above.image }
+  if (alpha < 1) return { behind: above.background && [TRANSPARENT], fades: [...above.fades, { alpha, below: above.background }], covered: above.image }
+  return { behind: above.background, fades: above.fades, covered: above.image }
+}
+
+/** The background colour over what is behind: `currentcolor` is the text's own. */
+function fillIn(styles: StyleSheet, background: StyleValue | undefined, mode: Mode, ink: Rgba | null, layer: Backdrop): Backdrop {
+  if (!background || isKeyword(background, ...GLOBAL)) return layer
+  const fill = colorIn(styles, background, mode, ink)
+  return { ...layer, behind: fill && layer.behind ? paintOver([fill], layer.behind) : null, covered: fill && fill.a >= 1 ? false : layer.covered }
+}
+
+/** A gradient over what is behind: unresolved when a stop or what is behind is. */
+function gradientIn(styles: StyleSheet, value: GradientValue | RadialGradientValue, mode: Mode, ink: Rgba | null, layer: Backdrop): Backdrop {
+  const stops = value.stops.map(stop => colorIn(styles, stop.color, mode, ink))
+  if (stops.some(stop => stop === null) || !layer.behind) return { ...layer, behind: null }
+  const colors = stops as Rgba[]
+  return { ...layer, behind: paintOver(gradientValueColors(value, colors), layer.behind), covered: colors.every(stop => stop.a >= 1) ? false : layer.covered }
+}
+
+/** The background image or gradient over what is behind. */
+function imageIn(styles: StyleSheet, image: StyleValue | undefined, mode: Mode, ink: Rgba | null, layer: Backdrop): Backdrop {
+  if (!image || isKeyword(image, 'none', ...GLOBAL)) return layer
+  const value = resolved(styles, image, mode)
+  if (value?.kind === 'gradient' || value?.kind === 'radial-gradient') return gradientIn(styles, value, mode, ink, layer)
+  if (value?.kind === 'image') return { ...layer, covered: true }
+  return { ...layer, behind: null }
+}
+
+/** The font size in pixels: its own, or the browser's for a heading, over the size around it; null when unknown. */
+function sizeIn(styles: StyleSheet, size: StyleValue | undefined, tag: string, above: number | null, mode: Mode): number | null {
+  if (above === null) return null
+  if (size) return toPx(styles, size, above, mode)
+  return Object.hasOwn(UA_SIZES, tag) ? above * UA_SIZES[tag]! : above
+}
+
+/** Whether the text is bold: its own weight (700 and up, `bold`, `bolder`), else the browser's for the tag, else inherited. */
+function boldIn(styles: StyleSheet, weight: StyleValue | undefined, tag: string, above: boolean, mode: Mode): boolean {
+  const value = weight ? resolved(styles, weight, mode) : null
+  if (value && !isKeyword(value, 'inherit', 'unset')) return value.kind === 'number' ? value.value >= 700 : isKeyword(value, 'bolder', 'bold')
+  return UA_BOLD.has(tag) || above
+}
+
+/** The text outline's width in pixels: inherited, none (`initial`), or its own against the element's size. */
+function outlineIn(styles: StyleSheet, width: StyleValue | undefined, mode: Mode, above: number | null, size: number | null): number | null {
+  if (!width || isKeyword(width, 'inherit', 'unset')) return above
+  if (isKeyword(width, 'initial')) return 0
+  return toPx(styles, width, size ?? ROOT_PX, mode)
+}
+
+/** Whether the element is under a mask that may hide it, on it or around it. */
+function maskedIn(styles: StyleSheet, mask: StyleValue | undefined, mode: Mode, ink: Rgba | null, above: boolean): boolean {
+  return above || (!!mask && !isKeyword(mask, 'none', ...GLOBAL) && hidesSome(styles, mask, mode, ink))
+}
+
+/** What an element is in one mode, from its own declarations and what the element around it is. */
+function modeIn(styles: StyleSheet, mode: Mode, tag: string, above: InMode, own: Own): InMode {
+  const ink = inkIn(styles, own.get('color'), mode, above.color)
+  const { behind, fades, covered } = imageIn(styles, own.get('background-image'), mode, ink, fillIn(styles, own.get('background-color'), mode, ink, fadeIn(styles, own.get('opacity'), mode, above)))
+  const size = sizeIn(styles, own.get('font-size'), tag, above.size, mode)
+  const strokeColor = own.get('text-stroke-color')
+  return {
+    color: ink,
+    background: behind,
+    fades,
+    image: covered,
+    size,
+    bold: boldIn(styles, own.get('font-weight'), tag, above.bold, mode),
+    strokeWidth: outlineIn(styles, own.get('text-stroke-width'), mode, above.strokeWidth, size),
+    stroke: !strokeColor || isKeyword(strokeColor, 'inherit', 'unset') ? above.stroke : strokeIn(styles, strokeColor, mode),
+    masked: maskedIn(styles, own.get('mask-image'), mode, ink, above.masked)
+  }
+}
+
+/** Whether the element is invisible: its own visibility, else the one around it. */
+function invisibleIn(visibility: StyleValue | undefined, above: boolean): boolean {
+  if (!visibility || isKeyword(visibility, 'inherit', 'unset')) return above
+  return isKeyword(visibility, 'hidden', 'collapse')
+}
+
+/** Whether a filter, backdrop filter or blend mode is set on the element. */
+const hasEffects = (own: Own): boolean => EFFECTS.some((property) => {
+  const value = own.get(property)
+  return !!value && !isKeyword(value, 'none', 'normal', ...GLOBAL)
+})
+
+/** Whether the element is left out of contrast: an option, or a disabled control. */
+const isExempt = (element: RenderedElement): boolean => element.tag === 'option' || (DISABLES.has(element.tag) && isSet(element, 'disabled'))
+
 /**
  * The computed styles of the rendered page, inherited from the page down: each element is computed once per
  * condition and variant, from its own declarations and its parent's computed styles, so a text's colour, size and
@@ -644,97 +756,48 @@ class Inheritance {
     if (!element) return this.root
     // A container query that can't hold here: the element is as at the base (so is everything around it).
     if (!this.index.holds(element, condition)) return this.of(element, 0, variant)
-    const target = variant.target
-    if (target && element !== target) {
-      const outside = element.order <= target.order || element.order > endOf(target, this.ends)
-      if (outside || this.of(target, condition, variant) === this.of(target, condition, NONE)) return this.of(element, condition, NONE)
-    }
+    if (this.outsideFocus(element, condition, variant)) return this.of(element, condition, NONE)
     const key = `${condition}|${variant.key}`
-    let byKey = this.cache.get(element)
-    if (!byKey) {
-      byKey = new Map()
-      this.cache.set(element, byKey)
-    }
+    const byKey = this.cacheOf(element)
     const known = byKey.get(key)
     if (known) return known
     const parent = this.of(element.parent, condition, variant)
-    const { styles, modes } = this.index
-    const own = this.index.declarations(element, condition, variant.states(element))
-
-    const color = own.get('color')
-    const size = own.get('font-size')
-    const weight = own.get('font-weight')
-    const image = own.get('background-image')
-    const background = own.get('background-color')
-    const visibility = own.get('visibility')
-    const opacity = own.get('opacity')
-    const strokeWidth = own.get('text-stroke-width')
-    const strokeColor = own.get('text-stroke-color')
-    const mask = own.get('mask-image')
-    const ua = Object.hasOwn(UA_SIZES, element.tag) ? UA_SIZES[element.tag]! : null
-    const computed: Computed = {
-      modes: modes.map((mode, at): InMode => {
-        const above = parent.modes[at]!
-        const ink = !color || isKeyword(color, ...INHERITING) ? above.color : isKeyword(color, 'initial') ? { r: 0, g: 0, b: 0, a: 1 } : colorIn(styles, color, mode, above.color)
-        // An opacity below 1 paints the element and what is inside it as one layer, starting see-through, which then
-        // shows at that opacity over what is behind the element.
-        let behind = above.background
-        let fades = above.fades
-        const alpha = opacityIn(styles, opacity, mode)
-        if (alpha === null) {
-          behind = null
-        } else if (alpha < 1) {
-          fades = [...fades, { alpha, below: behind }]
-          behind = behind && [TRANSPARENT]
-        }
-        // The background: its colour (`currentcolor`: the text's own), then its image or gradient over it.
-        let covered = above.image
-        if (background && !isKeyword(background, ...GLOBAL)) {
-          const fill = colorIn(styles, background, mode, ink)
-          behind = fill && behind ? paintOver([fill], behind) : null
-          if (fill && fill.a >= 1) covered = false
-        }
-        if (image && !isKeyword(image, 'none', ...GLOBAL)) {
-          const value = resolved(styles, image, mode)
-          if (value?.kind === 'gradient' || value?.kind === 'radial-gradient') {
-            const stops = value.stops.map(stop => colorIn(styles, stop.color, mode, ink))
-            if (stops.some(stop => stop === null) || !behind) {
-              behind = null
-            } else {
-              behind = paintOver(gradientValueColors(value, stops as Rgba[]), behind)
-              if ((stops as Rgba[]).every(stop => stop.a >= 1)) covered = false
-            }
-          } else if (value?.kind === 'image') {
-            covered = true
-          } else {
-            behind = null
-          }
-        }
-        const sizeValue = above.size === null ? null : size ? toPx(styles, size, above.size, mode) : ua === null ? above.size : above.size * ua
-        const weightValue = weight ? resolved(styles, weight, mode) : null
-        const bold = weightValue && !isKeyword(weightValue, 'inherit', 'unset')
-          ? weightValue.kind === 'number' ? weightValue.value >= 700 : isKeyword(weightValue, 'bold', 'bolder')
-          : UA_BOLD.has(element.tag) || above.bold
-        const outline = !strokeWidth || isKeyword(strokeWidth, 'inherit', 'unset')
-          ? above.strokeWidth
-          : isKeyword(strokeWidth, 'initial') ? 0 : toPx(styles, strokeWidth, sizeValue ?? ROOT_PX, mode)
-        const stroke = !strokeColor || isKeyword(strokeColor, 'inherit', 'unset') ? above.stroke : strokeIn(styles, strokeColor, mode)
-        const masked = above.masked || (!!mask && !isKeyword(mask, 'none', ...GLOBAL) && hidesSome(styles, mask, mode, ink))
-        return { color: ink, background: behind, fades, image: covered, size: sizeValue, bold, strokeWidth: outline, stroke, masked }
-      }),
-      hidden: parent.hidden || isKeyword(own.get('display'), 'none'),
-      invisible: visibility && !isKeyword(visibility, 'inherit', 'unset') ? isKeyword(visibility, 'hidden', 'collapse') : parent.invisible,
-      exempt: parent.exempt || element.tag === 'option' || (DISABLES.has(element.tag) && isSet(element, 'disabled')),
-      effects: parent.effects || EFFECTS.some((property) => {
-        const value = own.get(property)
-        return !!value && !isKeyword(value, 'none', 'normal', ...GLOBAL)
-      })
-    }
+    const computed = this.compute(element, parent, this.index.declarations(element, condition, variant.states(element)))
     // The same as without the variant: the base result itself, so what is inside it can tell it changed nothing.
     const base = variant === NONE ? null : this.of(element, condition, NONE)
     const result = base && sameComputed(base, computed) ? base : computed
     byKey.set(key, result)
     return result
+  }
+
+  /** Whether focus on the variant's element changes nothing for this one: outside it, or the focus changes nothing there. */
+  private outsideFocus(element: RenderedElement, condition: number, variant: Variant): boolean {
+    const target = variant.target
+    if (!target || element === target) return false
+    const outside = element.order <= target.order || element.order > endOf(target, this.ends)
+    return outside || this.of(target, condition, variant) === this.of(target, condition, NONE)
+  }
+
+  /** The element's computed styles by condition and variant, made when first asked for. */
+  private cacheOf(element: RenderedElement): Map<string, Computed> {
+    let byKey = this.cache.get(element)
+    if (!byKey) {
+      byKey = new Map()
+      this.cache.set(element, byKey)
+    }
+    return byKey
+  }
+
+  /** An element from its own declarations and what the element around it passes on. */
+  private compute(element: RenderedElement, parent: Computed, own: Own): Computed {
+    const { styles, modes } = this.index
+    return {
+      modes: modes.map((mode, at) => modeIn(styles, mode, element.tag, parent.modes[at]!, own)),
+      hidden: parent.hidden || isKeyword(own.get('display'), 'none'),
+      invisible: invisibleIn(own.get('visibility'), parent.invisible),
+      exempt: parent.exempt || isExempt(element),
+      effects: parent.effects || hasEffects(own)
+    }
   }
 }
 
