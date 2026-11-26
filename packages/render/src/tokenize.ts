@@ -44,6 +44,97 @@ export function decodeEntities(text: string, attribute = false): string {
   })
 }
 
+const isLetter = (char: string | undefined) => char !== undefined && /[A-Za-z]/.test(char)
+
+/**
+ * Where a `<` at `at` that opens a comment, a doctype, CDATA, a processing instruction or an end tag with no name
+ * ends (up to the next `-->` or `>`, never output), or `undefined` when it opens none of these.
+ */
+function skipMarkup(html: string, at: number): number | undefined {
+  const after = html[at + 1]
+  if (html.startsWith('<!--', at)) {
+    const end = html.indexOf('-->', at + 4)
+    return end === -1 ? html.length : end + 3
+  }
+  if (after === '!' || after === '?' || (after === '/' && !isLetter(html[at + 2]) && html[at + 2] !== '>')) {
+    const end = html.indexOf('>', at + 2)
+    return end === -1 ? html.length : end + 1
+  }
+  if (after === '/' && html[at + 2] === '>') return at + 3
+  return undefined
+}
+
+/** An attribute's value from `look`, after its `=`: quoted either way, or unquoted up to whitespace or `>`. */
+function readValue(html: string, look: number): { value: string, cursor: number } {
+  const quote = html[look]
+  if (quote === '"' || quote === '\'') {
+    const end = html.indexOf(quote, look + 1)
+    return { value: html.slice(look + 1, end === -1 ? html.length : end), cursor: end === -1 ? html.length : end + 1 }
+  }
+  const start = look
+  while (look < html.length && !WHITESPACE.test(html[look]!) && html[look] !== '>') look++
+  return { value: html.slice(start, look), cursor: look }
+}
+
+/** One attribute at `cursor`: its lower-cased name and raw value, and where the next one starts. */
+function readAttribute(html: string, cursor: number): { name: string, value: string, cursor: number } {
+  const attributeStart = cursor
+  // A name's first character may be `=`; after it, a name runs to whitespace, `/`, `>` or `=`.
+  cursor++
+  while (cursor < html.length && !WHITESPACE.test(html[cursor]!) && !'/>='.includes(html[cursor]!)) cursor++
+  const name = html.slice(attributeStart, cursor).toLowerCase()
+  let look = cursor
+  while (look < html.length && WHITESPACE.test(html[look]!)) look++
+  if (html[look] !== '=') return { name, value: '', cursor }
+  look++
+  while (look < html.length && WHITESPACE.test(html[look]!)) look++
+  return { name, ...readValue(html, look) }
+}
+
+/** A tag whose name starts at `nameStart`: its name, attributes and `/>`, and where it ends (after the `>`). */
+function readTag(html: string, nameStart: number): { name: string, attributes: [string, string][], selfClosing: boolean, end: number } {
+  let cursor = nameStart
+  while (cursor < html.length && !WHITESPACE.test(html[cursor]!) && html[cursor] !== '/' && html[cursor] !== '>') cursor++
+  const name = html.slice(nameStart, cursor).toLowerCase()
+  const attributes: [string, string][] = []
+  let selfClosing = false
+  // Attributes, as the standard's "before attribute name" and following states read them.
+  while (cursor < html.length && html[cursor] !== '>') {
+    const current = html[cursor]!
+    if (WHITESPACE.test(current)) {
+      cursor++
+      continue
+    }
+    if (current === '/') {
+      selfClosing = html[cursor + 1] === '>'
+      cursor++
+      continue
+    }
+    const attribute = readAttribute(html, cursor)
+    cursor = attribute.cursor
+    // The first of an attribute given twice counts, as in browsers.
+    if (!attributes.some(([existing]) => existing === attribute.name)) attributes.push([attribute.name, decodeEntities(attribute.value, true)])
+  }
+  return { name, attributes, selfClosing, end: cursor + 1 }
+}
+
+/**
+ * The text that follows the start tag `name` (ending at `at`) when it is not markup: all of it after `plaintext`, or
+ * the raw text of an element in `RAW_TEXT` up to its end tag, and where reading goes on. Any other tag has none.
+ */
+function readRawText(html: string, name: string, at: number): { text: string | undefined, at: number } {
+  if (name === 'plaintext') return { text: html.slice(at), at: html.length }
+  if (!RAW_TEXT.has(name)) return { text: undefined, at }
+  // Also when written `<script/>`: browsers ignore the slash on an element that is not void.
+  // Raw text up to `</name` followed by whitespace, `/` or `>`, as browsers end it.
+  const pattern = new RegExp(`</${name}[\\t\\n\\f\\r />]`, 'ig')
+  pattern.lastIndex = at
+  const end = pattern.exec(html)
+  const stop = end ? end.index : html.length
+  if (stop <= at) return { text: undefined, at: stop }
+  return { text: name === 'textarea' || name === 'title' ? decodeEntities(html.slice(at, stop)) : html.slice(at, stop), at: stop }
+}
+
 /** The tokens of `html`, comments and doctypes left out. Linear in its length. */
 export function tokenize(html: string): Token[] {
   const tokens: Token[] = []
@@ -53,33 +144,20 @@ export function tokenize(html: string): Token[] {
     if (text) tokens.push({ type: 'text', text: decodeEntities(text) })
     text = ''
   }
-  const isLetter = (char: string | undefined) => char !== undefined && /[A-Za-z]/.test(char)
 
   while (at < html.length) {
-    const char = html[at]!
-    if (char !== '<') {
+    if (html[at] !== '<') {
       const next = html.indexOf('<', at)
       text += next === -1 ? html.slice(at) : html.slice(at, next)
       at = next === -1 ? html.length : next
       continue
     }
-    const after = html[at + 1]
-    // A comment, a doctype, CDATA or a processing instruction: up to the next `-->` or `>`, never output.
-    if (html.startsWith('<!--', at)) {
-      const end = html.indexOf('-->', at + 4)
-      at = end === -1 ? html.length : end + 3
+    const skipped = skipMarkup(html, at)
+    if (skipped !== undefined) {
+      at = skipped
       continue
     }
-    if (after === '!' || after === '?' || (after === '/' && !isLetter(html[at + 2]) && html[at + 2] !== '>')) {
-      const end = html.indexOf('>', at + 2)
-      at = end === -1 ? html.length : end + 1
-      continue
-    }
-    if (after === '/' && html[at + 2] === '>') {
-      at += 3
-      continue
-    }
-    const closing = after === '/'
+    const closing = html[at + 1] === '/'
     const nameStart = at + (closing ? 2 : 1)
     if (!isLetter(html[nameStart])) {
       // A `<` that opens nothing is text.
@@ -88,69 +166,16 @@ export function tokenize(html: string): Token[] {
       continue
     }
     flush()
-    let cursor = nameStart
-    while (cursor < html.length && !WHITESPACE.test(html[cursor]!) && html[cursor] !== '/' && html[cursor] !== '>') cursor++
-    const name = html.slice(nameStart, cursor).toLowerCase()
-    const attributes: [string, string][] = []
-    let selfClosing = false
-    // Attributes, as the standard's "before attribute name" and following states read them.
-    while (cursor < html.length && html[cursor] !== '>') {
-      const current = html[cursor]!
-      if (WHITESPACE.test(current)) {
-        cursor++
-        continue
-      }
-      if (current === '/') {
-        selfClosing = html[cursor + 1] === '>'
-        cursor++
-        continue
-      }
-      const attributeStart = cursor
-      // A name's first character may be `=`; after it, a name runs to whitespace, `/`, `>` or `=`.
-      cursor++
-      while (cursor < html.length && !WHITESPACE.test(html[cursor]!) && !'/>='.includes(html[cursor]!)) cursor++
-      const attribute = html.slice(attributeStart, cursor).toLowerCase()
-      let value = ''
-      let look = cursor
-      while (look < html.length && WHITESPACE.test(html[look]!)) look++
-      if (html[look] === '=') {
-        look++
-        while (look < html.length && WHITESPACE.test(html[look]!)) look++
-        const quote = html[look]
-        if (quote === '"' || quote === '\'') {
-          const end = html.indexOf(quote, look + 1)
-          value = html.slice(look + 1, end === -1 ? html.length : end)
-          cursor = end === -1 ? html.length : end + 1
-        } else {
-          const start = look
-          while (look < html.length && !WHITESPACE.test(html[look]!) && html[look] !== '>') look++
-          value = html.slice(start, look)
-          cursor = look
-        }
-      }
-      // The first of an attribute given twice counts, as in browsers.
-      if (!attributes.some(([existing]) => existing === attribute)) attributes.push([attribute, decodeEntities(value, true)])
-    }
-    at = cursor + 1
+    const tag = readTag(html, nameStart)
+    at = tag.end
     if (closing) {
-      tokens.push({ type: 'end', name })
+      tokens.push({ type: 'end', name: tag.name })
       continue
     }
-    tokens.push({ type: 'start', name, attributes, selfClosing })
-    if (name === 'plaintext') {
-      // Everything after it is text, to the end.
-      tokens.push({ type: 'text', text: html.slice(at) })
-      at = html.length
-    } else if (RAW_TEXT.has(name)) {
-      // Also when written `<script/>`: browsers ignore the slash on an element that is not void.
-      // Raw text up to `</name` followed by whitespace, `/` or `>`, as browsers end it.
-      const pattern = new RegExp(`</${name}[\\t\\n\\f\\r />]`, 'ig')
-      pattern.lastIndex = at
-      const end = pattern.exec(html)
-      const stop = end ? end.index : html.length
-      if (stop > at) tokens.push({ type: 'text', text: name === 'textarea' || name === 'title' ? decodeEntities(html.slice(at, stop)) : html.slice(at, stop) })
-      at = stop
-    }
+    tokens.push({ type: 'start', name: tag.name, attributes: tag.attributes, selfClosing: tag.selfClosing })
+    const raw = readRawText(html, tag.name, at)
+    if (raw.text !== undefined) tokens.push({ type: 'text', text: raw.text })
+    at = raw.at
   }
   flush()
   return tokens
