@@ -190,6 +190,24 @@ describe('client islands (decision 0017)', () => {
     expect(keys[2]).not.toBe(keys[0])
   })
 
+  it('makes the idempotency key without crypto.randomUUID, as on a page over plain HTTP', async () => {
+    const data = islandOf([
+      el('b', 'button', { type: 'button' }, [text('t', 'Pay')], { events: click([{ action: 'callRoute', plugin: 'shop', route: '/checkout', method: 'POST', idempotent: true, status: 'how' }]) })
+    ], { how: { type: 'text', initial: lit('') } })
+    const real = globalThis.crypto
+    vi.stubGlobal('crypto', { getRandomValues: (array: Uint8Array<ArrayBuffer>) => real.getRandomValues(array) })
+    try {
+      const callRoute = vi.fn(async (_plugin: string, _route: string, _options: { idempotencyKey?: string }) => null)
+      const island = createIsland(data, { callRoute })
+      await island.dispatch(0, 'click', { value: '', checked: false })
+      expect(callRoute).toHaveBeenCalledTimes(1)
+      expect(callRoute.mock.calls[0]![2].idempotencyKey).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+      expect(island.state()).not.toMatchObject({ how: 'failed' })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('repeats a GET call while its condition holds, for two minutes at most', async () => {
     const data = islandOf([
       el('p', 'p', {}, [text('t', bound('state.order.status ?? \'\''))], { events: [{ on: 'load', actions: [{ action: 'callRoute', plugin: 'shop', route: '/status', method: 'GET', result: 'order', repeat: { every: 2, while: ex('state.order.status == \'pending\'') } }] }] })

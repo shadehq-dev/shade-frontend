@@ -2,6 +2,7 @@ import type { ConsentBannerData } from './banner.ts'
 import { cookiesToExpire, expiringAssignments } from './cookies.ts'
 import { EMBED_FRAME_ATTRIBUTES, embedOrigin } from './embed.ts'
 import { CONSENT_STORAGE_KEY, makeChoice, readChoice, receiptBody, withdrawnKeys, type ConsentChoice } from './store.ts'
+import { randomUuid } from './uuid.ts'
 
 /*
  * The consent banner in the browser (decision 0018 point 6), one module for every framework: each wrapper renders the
@@ -112,7 +113,7 @@ export function startConsent(doc: Document = document): void {
 
   const decide = (granted: string[]) => {
     const before = choice
-    choice = makeChoice(data.categories, granted, new Date(), data.receipts ? (before?.receiptId ?? crypto.randomUUID()) : before?.receiptId)
+    choice = makeChoice(data.categories, granted, new Date(), data.receipts ? (before?.receiptId ?? randomUuid()) : before?.receiptId)
     try {
       localStorage.setItem(CONSENT_STORAGE_KEY, JSON.stringify(choice))
     } catch {
