@@ -84,8 +84,8 @@ const NEVER_IN_THE_BROWSER = [
 /**
  * What a visitor downloads for an entry, in bytes minified and gzipped. Comments and well-named parts cost nothing here,
  * so the code can stay readable. Each file is stripped of types and JSX and minified on its own, with no tree shaking, so
- * this can only overestimate what a bundler ships. On 26 November 2026 Next's entry, the largest, was about 26.4 KB (Nuxt's
- * about 26.2 KB), which leaves about 3.6 KB of room. Raising the budget needs a reason.
+ * this can only overestimate what a bundler ships. On 26 November 2026 Next's entry, the largest, was about 27.3 KB (Nuxt's
+ * about 27.2 KB), which leaves about 2.7 KB of room. Raising the budget needs a reason.
  */
 const BUDGET = 30_000
 

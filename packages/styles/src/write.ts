@@ -8,6 +8,14 @@
 /** The pointer's place over the node that follows it, from its box's left and top edges, in percent. */
 export const POINTER_PROPERTIES = { x: 'shade-pointer-x', y: 'shade-pointer-y' } as const
 
+/**
+ * What a client island writes on its wrapper (`@shadestack/render/island`): its fixed sets' values as one attribute,
+ * `name:value` each, space-separated (`data-shade-state="picked:site plan:pro"`), and each number with a range as
+ * `--shade-value-<name>`, kept to its range. A style rule for an island's state and a number from an island read them.
+ */
+export const ISLAND_STATE_ATTRIBUTE = 'data-shade-state'
+export const ISLAND_VALUE_PREFIX = 'shade-value-'
+
 /** What a writer needs of an element: its inline style. */
 export interface StyledElement {
   readonly style: Pick<CSSStyleDeclaration, 'setProperty' | 'removeProperty'>

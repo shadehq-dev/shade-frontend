@@ -160,14 +160,31 @@ export interface SlotNode {
  * shares it (a cart's id on every page). `kept: true` lasts (local storage); `kept: 'session'` lasts until the browser
  * closes (session storage), for what is personal, such as a typed address. Islands that share a name use the same kind. An `account` holds who is signed in (`name`, `email`), as the account action
  * reads it, and starts as nothing. A `socket` holds what `listenSocket` hears (`{ status, messages }`, events.ts), and starts as nothing.
+ *
+ * Styles may read two kinds of state, through the island's wrapper: a text state of a fixed set (`options`, 2–16
+ * names such as `site` or `plugins`), which styles take as a condition ("while picked is site"), and a number with a
+ * `range`, which a style value may follow (its place between the two ends, clamped). Neither may be `kept`: a kept
+ * value comes from the visitor's browser and is never one the page wrote.
  */
 export interface StateDeclaration {
   type: 'text' | 'number' | 'boolean' | 'list' | 'answer' | 'account' | 'socket'
   items?: 'text' | 'number' | 'boolean' | 'searchResult' | undefined
   route?: RouteRef | undefined
   kept?: true | 'session' | undefined
+  options?: string[] | undefined
+  range?: StateRange | undefined
   initial: Value<JsonValue>
 }
+
+/** The ends a number state that styles follow is clamped to. */
+export interface StateRange {
+  min: number
+  max: number
+}
+
+/** One of a text state's fixed set: a short lower-case name, as a style condition and the island's wrapper write it. */
+export const StateOption = z.string().regex(/^[a-z][a-z0-9-]{0,31}$/, 'A short lower-case name such as site or all-plugins')
+export const MAX_STATE_OPTIONS = 16
 
 /** A plugin's visitor route, as an `answer` state names it. */
 export interface RouteRef {
@@ -307,11 +324,16 @@ const StateDeclaration: z.ZodType<StateDeclaration> = z.strictObject({
   items: z.enum(['text', 'number', 'boolean', 'searchResult']).optional(),
   route: RouteRefSchema.optional(),
   kept: z.union([z.literal(true), z.literal('session')]).optional(),
+  options: z.array(StateOption).min(2).max(MAX_STATE_OPTIONS).refine(options => new Set(options).size === options.length, 'Each option once').optional(),
+  range: z.strictObject({ min: z.number().finite(), max: z.number().finite() }).refine(range => range.min < range.max, 'The first end is below the second').optional(),
   initial: valueOf(Json)
 })
   .refine(state => state.items === undefined || state.type === 'list', { message: 'Only a list says what its items are', params: { key: 'tree.errors.itemsOnlyOnList' }, path: ['items'] })
   .refine(state => (state.route !== undefined) === (state.type === 'answer'), { message: 'A route\'s answer names its route, and only it does', params: { key: 'tree.errors.answerNamesRoute' }, path: ['route'] })
   .refine(state => !state.kept || state.type === 'text' || state.type === 'number' || state.type === 'boolean', { message: 'Only text, a number or on/off is kept in the browser', params: { key: 'tree.errors.keptTypes' }, path: ['kept'] })
+  .refine(state => state.options === undefined || state.type === 'text', { message: 'Only text has a fixed set of options', params: { key: 'tree.errors.optionsOnlyOnText' }, path: ['options'] })
+  .refine(state => state.range === undefined || state.type === 'number', { message: 'Only a number has a range', params: { key: 'tree.errors.rangeOnlyOnNumber' }, path: ['range'] })
+  .refine(state => !state.kept || (state.options === undefined && state.range === undefined), { message: 'What styles read is never kept in the browser', params: { key: 'tree.errors.styledNotKept' }, path: ['kept'] })
 
 export const IslandNodeSchema = z.strictObject({
   id: NodeId,

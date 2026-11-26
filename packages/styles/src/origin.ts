@@ -1,5 +1,5 @@
-import { breakpointsInOrder, cascadeOrder, ruleApplies, supportsKey, type StyleContext, type StyleSource } from './cascade.ts'
-import type { MediaCondition, Mode, StyleRule, StyleSheet, SupportsCondition, VariableType } from './model.ts'
+import { breakpointsInOrder, cascadeOrder, islandKey, ruleApplies, supportsKey, type StyleContext, type StyleSource } from './cascade.ts'
+import type { IslandCondition, MediaCondition, Mode, StyleRule, StyleSheet, SupportsCondition, VariableType } from './model.ts'
 import { own } from './names.ts'
 import { INHERITED } from './properties.ts'
 import { findVariable, resolveValue, sheetModes } from './variables.ts'
@@ -24,7 +24,7 @@ export interface StyledElement {
 
 /**
  * What the editor is editing: a source's rule at a breakpoint (or the base), under a container query, or for a
- * visitor's setting or a feature test; in a state; on the element or one of its pseudo-elements. `breakpoint` is also
+ * visitor's setting, a feature test or an island's state; in a state; on the element or one of its pseudo-elements. `breakpoint` is also
  * the screen previewed; `containers` the container queries that hold in the preview (the edited one always does); `states` the states that hold with the edited one,
  * as the browser would match them (by default `IMPLIED_STATES`: editing `focus-visible` previews `focus` too).
  */
@@ -36,6 +36,8 @@ export interface Editing extends StyleContext {
   setting?: MediaCondition | null | undefined
   /** The feature test the edited rule is for, when it is for one (it holds in the preview). */
   test?: SupportsCondition | null | undefined
+  /** The island's state the edited rule is for, when it is for one (it holds in the preview). */
+  island?: IslandCondition | null | undefined
 }
 
 /**
@@ -43,7 +45,7 @@ export interface Editing extends StyleContext {
  * - `here`: set on the edited source in exactly this context (it can be changed or cleared here);
  * - `breakpoint`: the edited source, from another breakpoint (the base or a wider screen desktop-first);
  * - `container`: the edited source, under a container query that holds;
- * - `condition`: the edited source, for a visitor's setting or a feature test that holds;
+ * - `condition`: the edited source, for a visitor's setting, a feature test or an island's state that holds;
  * - `state`: the edited source without the state being edited, or in another state that holds with it (a hover style
  *   starts from the stateless one; a `focus-visible` style from the `focus` one);
  * - `class`: another class on the element;
@@ -59,6 +61,7 @@ export interface Contribution {
   container?: string | undefined
   media?: MediaCondition | undefined
   supports?: SupportsCondition | undefined
+  island?: IslandCondition | undefined
   state?: StyleRule['state']
   value: StyleValue
   wins: boolean
@@ -112,7 +115,8 @@ function contributions(styles: StyleSheet, element: StyledElement, editing: Edit
     ...editing,
     containers: [...(editing.containers ?? []), ...(editing.container ? [editing.container] : [])],
     media: [...(editing.media ?? []), ...(editing.setting ? [editing.setting] : [])],
-    supports: [...(editing.supports ?? []), ...(editing.test ? [supportsKey(styles, editing.test)] : [])]
+    supports: [...(editing.supports ?? []), ...(editing.test ? [supportsKey(styles, editing.test)] : [])],
+    islands: [...(editing.islands ?? []), ...(editing.island ? [islandKey(editing.island)] : [])]
   }
   // The edited source counts as on the element, so a class being added shows what it would do.
   for (const { source, rule } of cascadeOrder(styles)) {
@@ -120,7 +124,7 @@ function contributions(styles: StyleSheet, element: StyledElement, editing: Edit
     if (!ruleApplies(styles, rule, context)) continue
     for (const property of Object.keys(rule.declarations)) {
       const list = byProperty.get(property) ?? []
-      list.push({ source, breakpoint: rule.breakpoint, container: rule.container, media: rule.media, supports: rule.supports, state: rule.state, value: rule.declarations[property]!, wins: false })
+      list.push({ source, breakpoint: rule.breakpoint, container: rule.container, media: rule.media, supports: rule.supports, island: rule.island, state: rule.state, value: rule.declarations[property]!, wins: false })
       byProperty.set(property, list)
     }
   }
@@ -129,14 +133,15 @@ function contributions(styles: StyleSheet, element: StyledElement, editing: Edit
 }
 
 /**
- * Whether a contribution is from the condition being edited: its container query, setting or feature test, else its
+ * Whether a contribution is from the condition being edited: its container query, setting, feature test or island's state, else its
  * breakpoint (or the base).
  */
 function sameCondition(styles: StyleSheet, item: Contribution, editing: Editing): boolean {
   if (editing.container) return item.container === editing.container
   if (editing.setting) return item.media === editing.setting
   if (editing.test) return item.supports !== undefined && supportsKey(styles, item.supports) === supportsKey(styles, editing.test)
-  return item.container === undefined && item.media === undefined && item.supports === undefined && (item.breakpoint ?? null) === (editing.breakpoint ?? null)
+  if (editing.island) return item.island !== undefined && islandKey(item.island) === islandKey(editing.island)
+  return item.container === undefined && item.media === undefined && item.supports === undefined && item.island === undefined && (item.breakpoint ?? null) === (editing.breakpoint ?? null)
 }
 
 function kindOf(styles: StyleSheet, winner: Contribution, editing: Editing): OriginKind {
@@ -144,7 +149,7 @@ function kindOf(styles: StyleSheet, winner: Contribution, editing: Editing): Ori
   if ((winner.state ?? null) !== (editing.state ?? null)) return 'state'
   if (sameCondition(styles, winner, editing)) return 'here'
   if (winner.container !== undefined) return 'container'
-  return winner.media !== undefined || winner.supports !== undefined ? 'condition' : 'breakpoint'
+  return winner.media !== undefined || winner.supports !== undefined || winner.island !== undefined ? 'condition' : 'breakpoint'
 }
 
 function variableOrigin(styles: StyleSheet, value: StyleValue): VariableOrigin | null {

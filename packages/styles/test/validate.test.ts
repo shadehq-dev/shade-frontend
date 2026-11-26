@@ -258,6 +258,36 @@ describe('validateStyles: nothing free reaches CSS', () => {
     refusedWith(withDeclarations({ color: hex('#000') }, { state: 'has-checked' }), 'structure')
   })
 
+  it('takes an island\'s state as one condition, by a state\'s name and one of its options', () => {
+    const island = (value: unknown, rule: Record<string, unknown> = {}) => withDeclarations({ color: hex('#000') }, { island: value, ...rule })
+    expect(codes(island({ state: 'picked', is: 'all-plugins' }, { state: 'hover', pseudo: 'before' }))).toEqual([])
+    for (const value of [{ state: 'picked' }, { state: 'picked', is: 'site', not: true }, 'picked:site']) refusedWith(island(value), 'structure')
+    for (const value of [{ state: 'Picked', is: 'site' }, { state: 'picked', is: 'Site' }, { state: 'picked', is: 'site"] body' }]) refusedWith(island(value), 'name')
+    refusedWith(island({ state: 'picked', is: 'site' }, { breakpoint: 'mobile' }), 'structure')
+    refusedWith(island({ state: 'picked', is: 'site' }, { media: 'reduced-motion' }), 'structure')
+    const styles = siteStyles()
+    styles.classes.push({ id: 'probe', name: 'Probe', rules: [{ island: { state: 'picked', is: 'site' }, declarations: { color: hex('#000') } }, { island: { is: 'site', state: 'picked' }, declarations: { color: hex('#111') } }] })
+    refusedWith(styles, 'duplicate')
+  })
+
+  it('takes a number from an island where the property takes its unit, within the property\'s range', () => {
+    const value = (property: string, number: Record<string, unknown>) => withDeclarations({ [property]: { kind: 'state-number', state: 'size', min: 0, max: 96, rest: 40, ...number } })
+    expect(codes(value('width', { unit: 'px' }))).toEqual([])
+    expect(codes(value('opacity', { min: 0, max: 1, rest: 0.5 }))).toEqual([])
+    expect(codes(value('rotate', { min: -90, max: 90, rest: 0, unit: 'deg' }))).toEqual([])
+    refusedWith(value('width', {}), 'unit')
+    refusedWith(value('width', { unit: 'deg' }), 'unit')
+    refusedWith(value('width', { unit: 'fr' }), 'unit')
+    refusedWith(value('z-index', { min: 0, max: 9, rest: 1 }), 'unit')
+    refusedWith(value('opacity', { min: 0, max: 2, rest: 0.5 }), 'range')
+    refusedWith(value('padding-top', { min: -4, unit: 'px' }), 'range')
+    refusedWith(value('width', { min: 96, max: 0, unit: 'px' }), 'range')
+    refusedWith(value('width', { rest: 97, unit: 'px' }), 'range')
+    refusedWith(value('width', { state: 'size-1', unit: 'px' }), 'name')
+    refusedWith(value('width', { unit: 'px', initial: 3 }), 'structure')
+    refusedWith(withDeclarations({ color: hex('#000') }, { supports: { property: 'width', value: { kind: 'state-number', state: 'size', min: 0, max: 96, rest: 40, unit: 'px' } } }), 'value')
+  })
+
   it('limits selectors to the states and pseudo-elements', () => {
     for (const state of ['visited', 'hover;', 'not(.a)', 'hover, body', 'focus-within']) refusedWith(withDeclarations({ color: hex('#000') }, { state }), 'structure')
     for (const pseudo of ['selection', 'before, body', 'first-line', '-webkit-scrollbar']) refusedWith(withDeclarations({ color: hex('#000') }, { pseudo }), 'structure')

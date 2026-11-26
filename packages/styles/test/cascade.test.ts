@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeStates, breakpointsInOrder, cascadeOrder, IMPLIED_STATES, ruleApplies, supportsKey } from '../src/cascade.ts'
+import { activeStates, breakpointsInOrder, cascadeOrder, IMPLIED_STATES, islandKey, ruleApplies, supportsKey } from '../src/cascade.ts'
 import { siteStyles, valid } from './testing/helpers.ts'
 import type { StyleRule } from '../src/model.ts'
 import { hex, keyword } from '../src/values.ts'
@@ -98,14 +98,26 @@ describe('the cascade: visitors\' settings and feature tests', () => {
     { media: 'reduced-motion', declarations: { color: hex('#002') } },
     { media: 'forced-colors', declarations: { color: hex('#001') } },
     { breakpoint: 'mobile', declarations: { color: hex('#000') } },
+    { island: { state: 'picked', is: 'site' }, state: 'hover', declarations: { color: hex('#105') } },
+    { island: { state: 'picked', is: 'site' }, declarations: { color: hex('#005') } },
     { supports: { ...grid, not: true }, declarations: { color: hex('#004') } }
   ]
   const sheet = siteStyles()
   sheet.classes.push({ id: 'probe', name: 'Probe', rules })
   const styles = valid(sheet)
 
-  it('places them after every breakpoint: forced colours, reduced motion, then feature tests in source order', () => {
-    expect(cascadeOrder(styles).filter(({ source }) => source.kind === 'class' && source.id === 'probe').map(({ rule }) => rule.declarations.color)).toEqual(['#000', '#001', '#002', '#003', '#004'].map(hex))
+  it('places them after every breakpoint: forced colours, reduced motion, feature tests in source order, then island states', () => {
+    expect(cascadeOrder(styles).filter(({ source }) => source.kind === 'class' && source.id === 'probe').map(({ rule }) => rule.declarations.color)).toEqual(['#000', '#001', '#002', '#003', '#004', '#005', '#105'].map(hex))
+  })
+
+  it('applies an island state\'s rule only while that state holds, with its state too', () => {
+    const [, , , , hovered, island] = rules
+    expect(islandKey({ state: 'picked', is: 'site' })).toBe('picked:site')
+    expect(ruleApplies(styles, island!, {})).toBe(false)
+    expect(ruleApplies(styles, island!, { islands: ['picked:all'] })).toBe(false)
+    expect(ruleApplies(styles, island!, { islands: ['plan:pro', 'picked:site'], breakpoint: 'mobile' })).toBe(true)
+    expect(ruleApplies(styles, hovered!, { islands: ['picked:site'] })).toBe(false)
+    expect(ruleApplies(styles, hovered!, { islands: ['picked:site'], state: 'hover' })).toBe(true)
   })
 
   it('applies one only while its setting or test holds', () => {
