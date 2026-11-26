@@ -7,6 +7,7 @@ import { addressOf } from './attributes.ts'
 import { RENDER_LIMITS, RenderLimitError, type RenderBudget } from './limits.ts'
 import { HANDLER_ATTRIBUTE, type ClientIslandData, type ResolvedNode, type StateType, type TemplateAction, type TemplateEvent, type TemplateValue } from './resolved.ts'
 import { evaluateLive, evaluateTemplate, type Handler, type LiveScope, type TemplateIssue } from './template.ts'
+import { randomUuid } from './uuid.ts'
 
 /*
  * The client islands' runtime (decision 0017), shared by the four renderers: an island's state, what it shows for that
@@ -546,7 +547,7 @@ export function createIsland(data: ClientIslandData, options: IslandOptions = {}
         body.altcha = await options.solveChallenge(challenge)
         if (gone()) return 'stop'
       }
-      if (action.idempotent && !idempotencyKeys.has(action)) idempotencyKeys.set(action, globalThis.crypto.randomUUID())
+      if (action.idempotent && !idempotencyKeys.has(action)) idempotencyKeys.set(action, randomUuid())
       answer = await options.callRoute!(action.plugin, action.route, {
         method: action.method,
         baseUrl: accountApiBase(),
