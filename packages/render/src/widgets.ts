@@ -98,6 +98,12 @@ export function embedMarkup(marks: AttributeValues, embed: { category: string, u
 /** A widget's own markup element. */
 export const widgetElement = (tag: string, attributes: AttributeValues, children: TemplateNode[]): TemplateNode => ({ kind: 'element', tag, attributes, children })
 
+/** An instance's classes for its widget's named parts (`ComponentInterface.parts`): `{ tab: 'pill' }`. */
+export type PartClasses = Readonly<Record<string, string>>
+
+/** A part's own class, then the instance's classes for that part. */
+const part = (base: string, parts: PartClasses, name: string): string => (Object.hasOwn(parts, name) && parts[name] ? `${base} ${parts[name]}` : base)
+
 /** A tab or a menu item, as its widget gathers them from its slot. */
 export interface WidgetPart {
   widget: 'shade:tab' | 'shade:menu-item'
@@ -115,10 +121,10 @@ export interface WidgetPart {
  * A site's navigation: a labelled `nav` around its content, and a button (hidden until the script upgrades it, so
  * without script the menu shows) that opens and closes it on narrow screens (`render.css`).
  */
-export function navigationMarkup(id: string, marks: AttributeValues, label: string, toggle: TemplateNode[], content: TemplateNode[], foldAt?: string): TemplateNode {
+export function navigationMarkup(id: string, marks: AttributeValues, label: string, toggle: TemplateNode[], content: TemplateNode[], foldAt?: string, parts: PartClasses = {}): TemplateNode {
   return widgetElement('shade-navigation', { class: 'shade-navigation', ...(foldAt ? { 'data-shade-fold': foldAt } : {}), ...marks }, [
-    widgetElement('button', { 'type': 'button', 'class': 'shade-navigation__toggle', 'aria-expanded': 'false', 'aria-controls': id, 'hidden': true }, toggle),
-    widgetElement('nav', { 'id': id, 'class': 'shade-navigation__nav', 'aria-label': label }, [widgetElement('div', { class: 'shade-navigation__content' }, content)])
+    widgetElement('button', { 'type': 'button', 'class': part('shade-navigation__toggle', parts, 'toggle'), 'aria-expanded': 'false', 'aria-controls': id, 'hidden': true }, toggle),
+    widgetElement('nav', { 'id': id, 'class': part('shade-navigation__nav', parts, 'nav'), 'aria-label': label }, [widgetElement('div', { class: part('shade-navigation__content', parts, 'content') }, content)])
   ])
 }
 
@@ -135,9 +141,9 @@ export function yearMarkup(marks: AttributeValues, year: string): TemplateNode {
  * one of the two shown, named "`label`: Light"; hidden until `shade-mode-switch` upgrades it (without script it could
  * do nothing), which shows the page's mode and switches to the other on a press. No `aria-pressed`: it says what is.
  */
-export function modeSwitchMarkup(marks: AttributeValues, label: string, light: TemplateNode[], dark: TemplateNode[]): TemplateNode {
+export function modeSwitchMarkup(marks: AttributeValues, label: string, light: TemplateNode[], dark: TemplateNode[], parts: PartClasses = {}): TemplateNode {
   return widgetElement('shade-mode-switch', { ...marks }, [
-    widgetElement('button', { 'type': 'button', 'class': 'shade-mode-switch', 'data-label': label, 'hidden': true }, [
+    widgetElement('button', { 'type': 'button', 'class': part('shade-mode-switch', parts, 'button'), 'data-label': label, 'hidden': true }, [
       widgetElement('span', { class: 'shade-mode-switch__light' }, light),
       widgetElement('span', { class: 'shade-mode-switch__dark', hidden: true }, dark)
     ])
@@ -159,9 +165,9 @@ export function codeMarkup(marks: AttributeValues, language: string, tokens: Tem
  * The pause control: a button saying `label`, hidden until `shade-pause-motion` upgrades it (without script nothing
  * moves by itself), then pressed while the page's animations are paused (WCAG 2.2.2).
  */
-export function pauseMotionMarkup(marks: AttributeValues, label: TemplateNode[]): TemplateNode {
+export function pauseMotionMarkup(marks: AttributeValues, label: TemplateNode[], parts: PartClasses = {}): TemplateNode {
   return widgetElement('shade-pause-motion', { ...marks }, [
-    widgetElement('button', { 'type': 'button', 'class': 'shade-pause-motion', 'aria-pressed': 'false', 'hidden': true }, label)
+    widgetElement('button', { 'type': 'button', 'class': part('shade-pause-motion', parts, 'button'), 'aria-pressed': 'false', 'hidden': true }, label)
   ])
 }
 
@@ -175,10 +181,10 @@ export function skipLinkMarkup(marks: AttributeValues, target: string, label: Te
 }
 
 /** A disclosure: `<details>` with its summary; `name` when it is one of an exclusive accordion's. */
-export function disclosureMarkup(marks: AttributeValues, summary: TemplateNode[], content: TemplateNode[], open: boolean, name: string | undefined): TemplateNode {
+export function disclosureMarkup(marks: AttributeValues, summary: TemplateNode[], content: TemplateNode[], open: boolean, name: string | undefined, parts: PartClasses = {}): TemplateNode {
   return widgetElement('details', { class: 'shade-disclosure', ...(name ? { name } : {}), ...(open ? { open: true } : {}), ...marks }, [
-    widgetElement('summary', { class: 'shade-disclosure__summary' }, summary),
-    widgetElement('div', { class: 'shade-disclosure__content' }, content)
+    widgetElement('summary', { class: part('shade-disclosure__summary', parts, 'summary') }, summary),
+    widgetElement('div', { class: part('shade-disclosure__content', parts, 'content') }, content)
   ])
 }
 
@@ -187,15 +193,15 @@ export function disclosureMarkup(marks: AttributeValues, summary: TemplateNode[]
  * `showModal`, which keeps focus inside and closes on Escape), the dialog labelled by its title, and a close button;
  * focus goes back to the button when it closes.
  */
-export function dialogMarkup(id: string, marks: AttributeValues, label: TemplateNode[], title: TemplateNode[], closeLabel: TemplateNode[], level: string, content: TemplateNode[]): TemplateNode {
+export function dialogMarkup(id: string, marks: AttributeValues, label: TemplateNode[], title: TemplateNode[], closeLabel: TemplateNode[], level: string, content: TemplateNode[], parts: PartClasses = {}): TemplateNode {
   return widgetElement('shade-dialog', { class: 'shade-dialog', ...marks }, [
-    widgetElement('button', { 'type': 'button', 'class': 'shade-dialog__open', 'aria-haspopup': 'dialog', 'aria-controls': id }, label),
-    widgetElement('dialog', { 'id': id, 'class': 'shade-dialog__dialog', 'aria-labelledby': `${id}-title` }, [
+    widgetElement('button', { 'type': 'button', 'class': part('shade-dialog__open', parts, 'button'), 'aria-haspopup': 'dialog', 'aria-controls': id }, label),
+    widgetElement('dialog', { 'id': id, 'class': part('shade-dialog__dialog', parts, 'dialog'), 'aria-labelledby': `${id}-title` }, [
       widgetElement('div', { class: 'shade-dialog__header' }, [
-        widgetElement(`h${level}`, { id: `${id}-title`, class: 'shade-dialog__title' }, title),
-        widgetElement('button', { type: 'button', class: 'shade-dialog__close' }, closeLabel)
+        widgetElement(`h${level}`, { id: `${id}-title`, class: part('shade-dialog__title', parts, 'title') }, title),
+        widgetElement('button', { type: 'button', class: part('shade-dialog__close', parts, 'close') }, closeLabel)
       ]),
-      widgetElement('div', { class: 'shade-dialog__body' }, content)
+      widgetElement('div', { class: part('shade-dialog__body', parts, 'body') }, content)
     ])
   ])
 }
@@ -206,16 +212,17 @@ export function dialogMarkup(id: string, marks: AttributeValues, label: Template
  * and End). Every panel shows and the list is hidden until `shade-tabs` upgrades them (its buttons need the script),
  * which shows the list and hides the other panels: without script every panel can be reached.
  */
-export function tabsMarkup(id: string, marks: AttributeValues, label: string | undefined, tabs: readonly WidgetPart[]): TemplateNode {
+export function tabsMarkup(id: string, marks: AttributeValues, label: string | undefined, tabs: readonly WidgetPart[], parts: PartClasses = {}): TemplateNode {
+  const tabClass = part('shade-tabs__tab', parts, 'tab')
   return widgetElement('shade-tabs', { class: 'shade-tabs', ...marks }, [
-    widgetElement('div', { role: 'tablist', class: 'shade-tabs__list', ...(label ? { 'aria-label': label } : {}), hidden: true }, tabs.map((tab, index) => {
-      // The tab instance's own classes come in its marks: after the widget's.
+    widgetElement('div', { role: 'tablist', class: part('shade-tabs__list', parts, 'list'), ...(label ? { 'aria-label': label } : {}), hidden: true }, tabs.map((tab, index) => {
+      // The tab instance's own classes come in its marks: after the widget's and the tabs' part classes.
       const { class: own, ...marks } = tab.marks
       return widgetElement('button', {
         'type': 'button',
         'role': 'tab',
         'id': `${id}-tab-${index + 1}`,
-        'class': typeof own === 'string' ? `shade-tabs__tab ${own}` : 'shade-tabs__tab',
+        'class': typeof own === 'string' ? `${tabClass} ${own}` : tabClass,
         'aria-controls': `${id}-panel-${index + 1}`,
         'aria-selected': index === 0 ? 'true' : 'false',
         'tabindex': index === 0 ? '0' : '-1',
@@ -225,7 +232,7 @@ export function tabsMarkup(id: string, marks: AttributeValues, label: string | u
     ...tabs.map((tab, index) => widgetElement('div', {
       'role': 'tabpanel',
       'id': `${id}-panel-${index + 1}`,
-      'class': 'shade-tabs__panel',
+      'class': part('shade-tabs__panel', parts, 'panel'),
       'aria-labelledby': `${id}-tab-${index + 1}`,
       'tabindex': '0'
     }, tab.content))
@@ -239,12 +246,12 @@ export function tabsMarkup(id: string, marks: AttributeValues, label: string | u
  * the button is hidden (it needs the script); the script gives the list and links their roles, closes it and shows
  * the button.
  */
-export function menuMarkup(id: string, marks: AttributeValues, label: TemplateNode[], items: readonly WidgetPart[]): TemplateNode {
+export function menuMarkup(id: string, marks: AttributeValues, label: TemplateNode[], items: readonly WidgetPart[], parts: PartClasses = {}): TemplateNode {
   return widgetElement('shade-menu', { class: 'shade-menu', ...marks }, [
-    widgetElement('button', { 'type': 'button', 'id': `${id}-button`, 'class': 'shade-menu__button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': `${id}-menu`, 'hidden': true }, label),
-    widgetElement('ul', { 'id': `${id}-menu`, 'class': 'shade-menu__list', 'aria-labelledby': `${id}-button` }, items.map(item =>
+    widgetElement('button', { 'type': 'button', 'id': `${id}-button`, 'class': part('shade-menu__button', parts, 'button'), 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': `${id}-menu`, 'hidden': true }, label),
+    widgetElement('ul', { 'id': `${id}-menu`, 'class': part('shade-menu__list', parts, 'list'), 'aria-labelledby': `${id}-button` }, items.map(item =>
       widgetElement('li', { ...item.marks }, [
-        widgetElement('a', { class: 'shade-menu__item', href: item.href!, ...(item.newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {}) }, item.label)
+        widgetElement('a', { class: part('shade-menu__item', parts, 'item'), href: item.href!, ...(item.newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {}) }, item.label)
       ])))
   ])
 }

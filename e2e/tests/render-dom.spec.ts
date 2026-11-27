@@ -134,6 +134,51 @@ test.describe('SHADE\'s widgets in the browser (decision 0016)', () => {
     await expect(page.getByText('Snow')).toBeVisible()
   })
 
+  test('tabs follow ARIA\'s tabs pattern in full, are 24px high at least, and take their parts\' classes', async ({ page }) => {
+    type Node = TreeNode
+    const tab = (id: string, label: string): Node => ({ id, type: 'component', component: 'shade:tab', props: { label: lit({ en: label }) }, slots: { content: [text(`${id}-text`, `${label} panel`)] } }) as Node
+    const tabs = (parts?: Record<string, string[]>) => ({ id: 'tabs', type: 'component', component: 'shade:tabs', props: { label: lit({ en: 'Options' }) }, slots: { tabs: [tab('t1', 'One'), tab('t2', 'Two'), tab('t3', 'Three')] }, ...(parts ? { parts } : {}) }) as Node
+    await open(page, { tree: tree(tabs()), locale: 'en' })
+    const list = page.getByRole('tablist', { name: 'Options' })
+    const all = list.getByRole('tab')
+    await expect(all).toHaveCount(3)
+    // Each tab controls its panel, and each panel is named by its tab.
+    for (const name of ['One', 'Two', 'Three']) {
+      const one = list.getByRole('tab', { name })
+      const panelId = await one.getAttribute('aria-controls')
+      await expect(page.locator(`[id="${panelId}"]`)).toHaveAttribute('role', 'tabpanel')
+      await expect(page.locator(`[id="${panelId}"]`)).toHaveAttribute('aria-labelledby', (await one.getAttribute('id'))!)
+      // A target 24px high at least (WCAG 2.5.8), from render.css alone.
+      expect((await one.boundingBox())!.height).toBeGreaterThanOrEqual(24)
+    }
+    const selected = async () => all.evaluateAll(items => items.map(item => `${item.getAttribute('aria-selected')}:${item.getAttribute('tabindex')}`))
+    expect(await selected()).toEqual(['true:0', 'false:-1', 'false:-1'])
+    // The arrows move round, Home and End to the ends, each selecting the tab it reaches (only it in the tab order).
+    await list.getByRole('tab', { name: 'One' }).focus()
+    await page.keyboard.press('ArrowLeft')
+    await expect(list.getByRole('tab', { name: 'Three' })).toBeFocused()
+    expect(await selected()).toEqual(['false:-1', 'false:-1', 'true:0'])
+    await page.keyboard.press('ArrowRight')
+    await expect(list.getByRole('tab', { name: 'One' })).toBeFocused()
+    await page.keyboard.press('End')
+    await expect(list.getByRole('tab', { name: 'Three' })).toBeFocused()
+    await page.keyboard.press('Home')
+    await expect(list.getByRole('tab', { name: 'One' })).toBeFocused()
+    await page.keyboard.press('ArrowRight')
+    await expect(page.getByRole('tabpanel', { name: 'Two' })).toBeVisible()
+    await expect(page.getByText('One panel')).toBeHidden()
+    // Tab leaves the list for the panel shown.
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('tabpanel', { name: 'Two' })).toBeFocused()
+    await expectAccessible(page)
+
+    // A site's class for the tab part reaches every tab button.
+    const styles = emptyStyleSheet()
+    styles.classes.push({ id: 'pill', name: 'Pill', rules: [{ declarations: { 'min-height': px(44) } }] })
+    await open(page, { tree: tree(tabs({ tab: ['pill'] })), locale: 'en' }, compiled(styles))
+    for (const name of ['One', 'Two', 'Three']) expect((await page.getByRole('tab', { name }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  })
+
   test('in a right-to-left page ArrowLeft moves to the next tab and ArrowRight to the previous one', async ({ page }) => {
     type Node = TreeNode
     const tab = (id: string, label: string): Node => ({ id, type: 'component', component: 'shade:tab', props: { label: lit({ en: label }) }, slots: { content: [text(`${id}-text`, label)] } }) as Node

@@ -24,6 +24,7 @@ const text = { type: 'text', required: true } as const
 export const WIDGETS: Readonly<Record<WidgetName, ComponentInterface>> = {
   'shade:disclosure': {
     props: { summary: text, open: { type: 'toggle' } },
+    parts: ['summary', 'content'],
     slots: { content: {} },
     root: 'details',
     phrasing: false,
@@ -40,6 +41,7 @@ export const WIDGETS: Readonly<Record<WidgetName, ComponentInterface>> = {
   },
   'shade:dialog': {
     props: { label: text, title: text, closeLabel: { type: 'text' }, level: { type: 'choice', choices: DIALOG_LEVELS } },
+    parts: ['button', 'dialog', 'title', 'close', 'body'],
     slots: { content: {} },
     phrasing: false,
     interactive: true,
@@ -47,6 +49,7 @@ export const WIDGETS: Readonly<Record<WidgetName, ComponentInterface>> = {
   },
   'shade:tabs': {
     props: { label: { type: 'text' } },
+    parts: ['list', 'tab', 'panel'],
     slots: { tabs: { allow: ['shade:tab'] } },
     phrasing: false,
     interactive: true,
@@ -59,8 +62,10 @@ export const WIDGETS: Readonly<Record<WidgetName, ComponentInterface>> = {
     interactive: true,
     tags: ['button', 'div']
   },
+  // A menu button; `icon`, a Lucide name, stands before its label (a globe for a language menu).
   'shade:menu': {
-    props: { label: text },
+    props: { label: text, icon: { type: 'text', translatable: false } },
+    parts: ['button', 'list', 'item'],
     slots: { items: { allow: ['shade:menu-item'] } },
     phrasing: false,
     interactive: true,
@@ -87,6 +92,7 @@ export const WIDGETS: Readonly<Record<WidgetName, ComponentInterface>> = {
   // below which it folds (48rem without one).
   'shade:navigation': {
     props: { label: { type: 'text' }, toggleLabel: { type: 'text' }, foldAt: { type: 'text', translatable: false } },
+    parts: ['toggle', 'nav', 'content'],
     slots: { items: {} },
     phrasing: false,
     interactive: true,
@@ -112,6 +118,7 @@ export const WIDGETS: Readonly<Record<WidgetName, ComponentInterface>> = {
   // the page is in: an icon and `light` or `dark`, named "`label`: Light" (UI review 6b).
   'shade:mode-switch': {
     props: { label: { type: 'text' }, light: { type: 'text' }, dark: { type: 'text' } },
+    parts: ['button'],
     slots: {},
     phrasing: true,
     interactive: true,
@@ -121,6 +128,7 @@ export const WIDGETS: Readonly<Record<WidgetName, ComponentInterface>> = {
   // paused. A page whose animations repeat forever by themselves needs one.
   'shade:pause-motion': {
     props: { label: { type: 'text' } },
+    parts: ['button'],
     slots: {},
     phrasing: true,
     interactive: true,

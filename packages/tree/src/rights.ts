@@ -49,7 +49,7 @@ export interface RightsProblem {
 
 /** A problem with `code` about node `nodeId` (and `field`). */
 function problem(code: RightsProblemCode, nodeId: string, field?: string): RightsProblem {
-  const shown = field === 'classes' ? 'styles' : field ?? ''
+  const shown = field === 'classes' || field?.split('.')[0] === 'parts' ? 'styles' : field ?? ''
   return { nodeId, ...(field ? { field } : {}), code, message: RIGHTS_PROBLEMS[code].replace('{field}', shown) }
 }
 

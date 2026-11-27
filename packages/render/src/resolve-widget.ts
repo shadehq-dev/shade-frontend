@@ -6,7 +6,7 @@ import { iconSvg } from './icons.ts'
 import { resolveProps } from './resolve-component.ts'
 import type { LiveValue, TemplateNode } from './resolved.ts'
 import type { Ctx, Resolver } from './resolver.ts'
-import { codeMarkup, DIALOG_LEVELS, dialogMarkup, disclosureMarkup, EMBED_RATIOS, embedMarkup, embedOrigin, menuMarkup, modeSwitchMarkup, navigationMarkup, pauseMotionMarkup, skipLinkMarkup, tabsMarkup, WIDGETS, yearMarkup, type RenderWords, type WidgetName, type WidgetPart } from './widgets.ts'
+import { codeMarkup, DIALOG_LEVELS, dialogMarkup, disclosureMarkup, EMBED_RATIOS, embedMarkup, embedOrigin, menuMarkup, modeSwitchMarkup, navigationMarkup, pauseMotionMarkup, skipLinkMarkup, tabsMarkup, WIDGETS, yearMarkup, type PartClasses, type RenderWords, type WidgetName, type WidgetPart } from './widgets.ts'
 
 /** A text property as nodes: a widget's label. */
 function labelNodes(r: Resolver, value: unknown, live: LiveValue | undefined): TemplateNode[] {
@@ -42,6 +42,8 @@ interface WidgetCall {
   live: Record<string, LiveValue>
   /** The edit-mode markers of the node. */
   nodeMarks: ReturnType<Resolver['marks']>
+  /** The instance's classes for the widget's named parts. */
+  parts: PartClasses
   /** A slot's content, resolved inside the widget's own elements. */
   slot: (slotName: string, inner?: Partial<Ctx>) => TemplateNode[]
   /** A text property as nodes: its live value, its text or nothing. */
@@ -75,7 +77,7 @@ function reportLiveProps(call: WidgetCall, reason: string): void {
 function resolveDisclosure(call: WidgetCall): TemplateNode[] {
   const { r, ctx, node, values, live, nodeMarks, slot, label } = call
   if (live.open) r.report(ctx, node.id, { code: 'widget', place: 'props.open', reason: 'Whether a disclosure starts open is fixed when it renders' })
-  return [disclosureMarkup(nodeMarks, label('summary'), slot('content'), values.open === true, ctx.accordion)]
+  return [disclosureMarkup(nodeMarks, label('summary'), slot('content'), values.open === true, ctx.accordion, call.parts)]
 }
 
 function resolveAccordion({ r, values, nodeMarks, slot }: WidgetCall): TemplateNode[] {
@@ -89,7 +91,7 @@ function resolveDialog(call: WidgetCall): TemplateNode[] {
   const closeLabel = live.closeLabel ? label('closeLabel') : labelNodes(r, close, undefined)
   // The heading's level names a tag: only one of the levels the widget declares, whatever a binding gave.
   const level = typeof values.level === 'string' && DIALOG_LEVELS.includes(values.level) ? values.level : '2'
-  return [dialogMarkup(r.nextId(), nodeMarks, label('label'), label('title'), closeLabel, level, slot('content'))]
+  return [dialogMarkup(r.nextId(), nodeMarks, label('label'), label('title'), closeLabel, level, slot('content'), call.parts)]
 }
 
 /** A condition or a repeat that holds nothing: its parts were refused (and reported) where they stand. */
@@ -114,13 +116,19 @@ function resolveTabs(call: WidgetCall): TemplateNode[] {
   const id = r.nextId()
   const name = typeof values.label === 'string' && values.label ? values.label : undefined
   if (name) r.spendText(name)
-  return [tabsMarkup(id, nodeMarks, name, own)]
+  return [tabsMarkup(id, nodeMarks, name, own, call.parts)]
 }
 
 function resolveMenu(call: WidgetCall): TemplateNode[] {
+  const { r, ctx, node, values } = call
   const own = ownParts(call, 'items', 'shade:menu-item')
   if (!own.length) return []
-  return [menuMarkup(call.r.nextId(), call.nodeMarks, call.label('label'), own)]
+  // Its icon, the icon set's own SVG, decorative before the label, which names the button. Fixed when it renders.
+  const iconName = typeof values.icon === 'string' && values.icon ? values.icon : null
+  const svg = iconName === null ? null : iconSvg(iconName)
+  if (iconName !== null && !svg) r.report(ctx, node.id, { code: 'widget', place: 'props.icon', reason: `There is no icon "${iconName.slice(0, 64)}"` })
+  const icon: TemplateNode[] = svg ? [{ kind: 'icon', name: iconName!, svg, attributes: {} }, { kind: 'text', text: ' ' }] : []
+  return [menuMarkup(r.nextId(), call.nodeMarks, [...icon, ...call.label('label')], own, call.parts)]
 }
 
 function resolveNavigation(call: WidgetCall): TemplateNode[] {
@@ -136,7 +144,7 @@ function resolveNavigation(call: WidgetCall): TemplateNode[] {
   const foldAt = typeof values.foldAt === 'string' && values.foldAt ? values.foldAt : undefined
   const folds = foldAt !== undefined && KEY.test(foldAt)
   if (foldAt !== undefined && !folds) r.report(call.ctx, call.node.id, { code: 'widget', place: 'props.foldAt', reason: 'A navigation folds at a breakpoint of the site\'s styles, named by its id' })
-  return [navigationMarkup(r.nextId(), nodeMarks, navLabel, [{ kind: 'text', text: toggle }], slot('items'), folds ? foldAt : undefined)]
+  return [navigationMarkup(r.nextId(), nodeMarks, navLabel, [{ kind: 'text', text: toggle }], slot('items'), folds ? foldAt : undefined, call.parts)]
 }
 
 function resolveIcon(call: WidgetCall): TemplateNode[] {
@@ -174,7 +182,7 @@ function resolveModeSwitch(call: WidgetCall): TemplateNode[] {
   // Each mode's icon, the icon set's own SVG, decorative: the word names the mode.
   const icon = (name: string): TemplateNode[] => [{ kind: 'icon', name, svg: iconSvg(name)!, attributes: {} }, { kind: 'text', text: ' ' }]
   for (const text of [label, light, dark]) r.spendText(text)
-  return [modeSwitchMarkup(nodeMarks, label, [...icon('sun'), { kind: 'text', text: light }], [...icon('moon'), { kind: 'text', text: dark }])]
+  return [modeSwitchMarkup(nodeMarks, label, [...icon('sun'), { kind: 'text', text: light }], [...icon('moon'), { kind: 'text', text: dark }], call.parts)]
 }
 
 function resolveCode(call: WidgetCall): TemplateNode[] {
@@ -235,7 +243,7 @@ function resolvePauseMotion(call: WidgetCall): TemplateNode[] {
   const pause = given(values.label, all => all.pauseMotion)
   if (pause === null) return noWords()
   r.spendText(pause)
-  return [pauseMotionMarkup(nodeMarks, [{ kind: 'text', text: pause }])]
+  return [pauseMotionMarkup(nodeMarks, [{ kind: 'text', text: pause }], call.parts)]
 }
 
 function resolveSkipLink(call: WidgetCall): TemplateNode[] {
@@ -338,7 +346,7 @@ export function resolveWidget(r: Resolver, node: ComponentNode, ctx: Ctx): Templ
   const own = ownClasses(r, node)
   // A tab's or a menu item's go on its own element, which the widget around it writes.
   const partMarks = own && (name === 'shade:tab' || name === 'shade:menu-item') ? { ...nodeMarks, class: own } : nodeMarks
-  const written = WIDGET_RESOLVERS[name]({ r, node, ctx, name, values, live, nodeMarks: partMarks, slot, label, given, noWords })
+  const written = WIDGET_RESOLVERS[name]({ r, node, ctx, name, values, live, nodeMarks: partMarks, parts: partClasses(r, node, ui.parts ?? []), slot, label, given, noWords })
   return own && partMarks === nodeMarks ? written.map((root, at) => at === 0 ? withClasses(root, own) : root) : written
 }
 
@@ -347,6 +355,17 @@ function ownClasses(r: Resolver, node: ComponentNode): string | null {
   const own = (node.classes ?? []).filter(name => ClassId.safeParse(name).success)
   for (const name of own) r.classes.add(name)
   return own.length ? own.join(' ') : null
+}
+
+/** The instance's classes for the parts its widget names (as an element's, class ids only), counted for the compiled styles. */
+function partClasses(r: Resolver, node: ComponentNode, named: readonly string[]): PartClasses {
+  const out: Record<string, string> = {}
+  for (const name of named) {
+    const own = (node.parts && Object.hasOwn(node.parts, name) ? node.parts[name]! : []).filter(id => ClassId.safeParse(id).success)
+    for (const id of own) r.classes.add(id)
+    if (own.length) out[name] = own.join(' ')
+  }
+  return out
 }
 
 /** The widget's outermost element with the instance's classes after its own. */

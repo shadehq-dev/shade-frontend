@@ -440,3 +440,19 @@ describe('validateTree: component instances', () => {
     expect(codes([el('p', {}, [{ id: 'c', type: 'component', component: 'plugin.thing' }])], { components: lookup })).toEqual(['nesting'])
   })
 })
+
+describe('validateTree: the parts of a widget', () => {
+  const tabs = (parts: Record<string, string[]>) => ({ id: 'tabs', type: 'component', component: 'shade:tabs', slots: { tabs: [] }, parts }) as TreeNode
+  const widgets: ComponentLookup = name => name === 'shade:tabs' ? { props: {}, slots: { tabs: {} }, parts: ['list', 'tab', 'panel'] } : lookup(name)
+
+  it('takes classes for the parts a widget names', () => {
+    expect(codes([tabs({ list: ['strip'], tab: ['pill', 'round'], panel: [] })], { components: widgets })).toEqual([])
+  })
+
+  it('refuses a part the widget doesn\'t name, a component without parts, and a name that isn\'t a class id', () => {
+    expect(issues([tabs({ knob: ['pill'] })], { components: widgets })).toEqual([expect.objectContaining({ code: 'component', path: 'nodes.0.parts.knob', message: 'Component "shade:tabs" has no part knob' })])
+    const card = { id: 'c', type: 'component', component: 'card', props: { title: lit({ en: 'A' }) }, parts: { tab: ['pill'] } } as TreeNode
+    expect(codes([card], { components: widgets })).toEqual(['component'])
+    expect(codes([tabs({ tab: ['not a class'] })], { components: widgets })).not.toEqual([])
+  })
+})

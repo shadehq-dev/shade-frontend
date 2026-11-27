@@ -263,6 +263,9 @@ export function validateTree(input: unknown, options: ValidateTreeOptions = {}):
     for (const name of Object.keys(node.slots ?? {})) {
       if (!Object.hasOwn(found.slots, name)) report('slot', `${path}.slots.${name}`, node.id, `Component "${node.component}" has no slot ${name}`)
     }
+    for (const name of Object.keys(node.parts ?? {})) {
+      if (!found.parts?.includes(name)) report('component', `${path}.parts.${name}`, node.id, `Component "${node.component}" has no part ${name}`)
+    }
   }
 
   const checkState = (name: string, declaration: StateDeclaration, scope: Scope, path: string, nodeId: string) => {

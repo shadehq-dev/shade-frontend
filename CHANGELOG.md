@@ -8,6 +8,13 @@ SHADE versions it works with. The adapters (`next`, `nuxt`, `sveltekit`) keep ch
 Not released yet.
 
 - Works with SHADE `^0.1.0`.
+- Widgets' parts take classes, and styles read a widget's ARIA (27 November 2026): `ComponentInterface.parts` names the
+  inner elements of a widget a site may style (`shade:tabs` `list`, `tab`, `panel`, and so on), an instance's `parts`
+  gives them classes (checked by `validateTree`, a designer's change), and `@shadestack/render` writes them after the
+  widget's own class. `@shadestack/styles` gains the experimental states `selected`, `expanded` and `current`
+  (`[aria-selected="true"]`, `[aria-expanded="true"]`, `[aria-current]`), after `checked` in the cascade, and
+  `@shadestack/a11y` checks contrast in each. `shade:menu` takes an `icon`; its items may come from an Each. The
+  widgets' buttons are 24px high at least in `render.css`.
 - Widgets take classes, and the navigation folds where the site says (27 November 2026): a widget instance's classes
   go on its outermost element in `@shadestack/render` (a tab's on its tab, a menu item's on its list item), and
   `shade:navigation` takes `foldAt`, a breakpoint id of the site's styles or `none` for never (`NO_FOLD` in

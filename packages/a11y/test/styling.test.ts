@@ -2,7 +2,7 @@ import type { Declarations, StyleClass, StyleSheet } from '@shadestack/styles'
 import { hex, keyword, num, px, ref } from '@shadestack/styles/testing'
 import type { TreeNode } from '@shadestack/tree'
 import { describe, expect, it } from 'vitest'
-import { checkPage, each, el, entry, iff, inMain, issuesOf, rulesOf, slot, txt, use } from './testing/helpers.ts'
+import { checkPage, each, el, entry, iff, inMain, issuesOf, lit, rulesOf, slot, txt, use } from './testing/helpers.ts'
 
 /*
  * Contrast and focus, computed from the styles: in light and dark mode, at every breakpoint, on hover and on keyboard
@@ -146,6 +146,17 @@ describe('contrast', () => {
     expect(failing(report)).toEqual(['local-text'])
     const components = { other: { nodes: [el('div', {}, [p('Text', [], 'component-text')], { id: 'box' })] } }
     expect(issuesOf(checkPage({ page: inMain(use('other')), components, styles }), 'contrast')).toEqual([])
+  })
+
+  it('checks a text in its selected, expanded and current state, as a widget\'s ARIA puts it in them', () => {
+    for (const [state, words] of [['selected', 'when selected'], ['expanded', 'when open'], ['current', 'when it is the page shown']] as const) {
+      const styles = (declarations: Declarations) => site([style('pill', [{ declarations: { 'background-color': hex('#ffffff'), 'color': hex('#171717') } }, { state, declarations }])])
+      const page = inMain(el('a', { href: lit('/') }, [txt('Home', 'home')], { classes: ['pill'] }))
+      const report = checkPage({ page, styles: styles({ 'background-color': hex('#171717') }) })
+      expect(issuesOf(report, 'contrast')).toMatchObject([{ nodeId: 'home', state }, { mode: 'dark' }])
+      expect(issuesOf(report, 'contrast')[0]!.message).toContain(words)
+      expect(issuesOf(checkPage({ page, styles: styles({ 'background-color': hex('#171717'), 'color': hex('#ffffff') }) }), 'contrast')).toEqual([])
+    }
   })
 
   it('checks texts in every branch and in a list\'s items', () => {

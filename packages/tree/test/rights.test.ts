@@ -41,6 +41,7 @@ describe('what each editor role may change', () => {
     expect(messages(before, updateNode(before, 'heading-text', { value: bound('entry.title') as never }), 'content')).toEqual(['Only a designer binds a value to data or changes a binding'])
     expect(messages(before, updateNode(before, 'heading', { tag: 'h2' }), 'content')).toEqual(['Only a designer changes tag'])
     expect(messages(before, updateNode(before, 'heading', { classes: ['site-big'] }), 'content')).toEqual(['Only a designer changes styles'])
+    expect(messages(before, updateNode(before, 'features', { parts: { title: ['site-big'] } } as never, {}), 'build')).toEqual(['Only a designer changes styles'])
     expect(messages(before, updateNode(before, 'features', { variant: 'light' }), 'content')).toEqual(['Only a designer changes variant'])
     expect(messages(before, removeNode(before, 'features'), 'content')).toEqual(['Only a builder or a designer removes parts of a page'])
     expect(messages(before, insertNode(before, instance('new'), { parentId: null, index: 4 }), 'content')).toEqual(['Only a builder or a designer adds to a page'])

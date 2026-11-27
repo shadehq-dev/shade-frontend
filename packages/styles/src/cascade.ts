@@ -136,6 +136,9 @@ export const IMPLIED_STATES: Readonly<Record<State, readonly State[]>> = {
   'focus-visible': ['focus', 'focus-visible'],
   'active': ['hover', 'active'],
   'checked': ['checked'],
+  'selected': ['selected'],
+  'expanded': ['expanded'],
+  'current': ['current'],
   'disabled': ['disabled']
 }
 

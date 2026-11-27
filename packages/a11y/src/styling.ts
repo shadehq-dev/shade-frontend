@@ -252,9 +252,9 @@ class StyleIndex {
       && (at === null || this.applies(rule, at, HOVERED)))
   }
 
-  /** Whether an element has a checked rule that sets something, under any condition. */
-  checks(element: RenderedElement): boolean {
-    return this.rulesOf(element).some(({ rule }) => rule.state === 'checked' && Object.keys(rule.declarations).length > 0)
+  /** Whether an element has a rule for `state` (checked, selected, expanded, current) that sets something, under any condition. */
+  checks(element: RenderedElement, state: State = 'checked'): boolean {
+    return this.rulesOf(element).some(({ rule }) => rule.state === state && Object.keys(rule.declarations).length > 0)
   }
 
   /** The first condition (that can hold for `element`) and mode for which `test` is true, or null. */
@@ -499,7 +499,7 @@ interface Computed {
 interface Variant {
   /** For the cache: none, hover, or focus on one element (by its place in document order). */
   key: string
-  state?: 'hover' | 'checked' | 'focus-visible'
+  state?: 'hover' | 'focus-visible' | AriaLikeState
   /** For focus: the focused element. Only it and what is inside it can differ from no focus. */
   target?: RenderedElement
   states: (element: RenderedElement) => readonly State[]
@@ -507,8 +507,15 @@ interface Variant {
 
 const NONE: Variant = { key: '', states: () => [] }
 const HOVER: Variant = { key: 'hover', state: 'hover', states: () => ['hover'] }
-/** Checked: every element at once, as hover is, so a label around a checked radio and the radio both are. */
-const CHECKED: Variant = { key: 'checked', state: 'checked', states: () => ['checked'] }
+/**
+ * The states an element is in by what it says (a checked input, a widget's `aria-selected`, `aria-expanded`,
+ * `aria-current`): each checked as every element at once, as hover is, so a label around a checked radio and the radio
+ * both are, and a tab's text with the tab.
+ */
+type AriaLikeState = 'checked' | 'selected' | 'expanded' | 'current'
+const ARIA_LIKE: readonly AriaLikeState[] = ['checked', 'selected', 'expanded', 'current']
+const stateVariant = (state: AriaLikeState): Variant => ({ key: state, state, states: () => [state] })
+const ARIA_LIKE_VARIANTS: Readonly<Record<AriaLikeState, Variant>> = { checked: stateVariant('checked'), selected: stateVariant('selected'), expanded: stateVariant('expanded'), current: stateVariant('current') }
 const FOCUS: readonly State[] = ['focus', 'focus-visible']
 const focusOn = (target: RenderedElement): Variant => ({ key: `focus:${target.order}`, state: 'focus-visible', target, states: other => other === target ? FOCUS : [] })
 
@@ -909,11 +916,15 @@ function checkContrast(context: RuleContext, index: StyleIndex, inheritance: Inh
     if (known === undefined) hoverAround.set(element, known = index.hovers(element, null) || hovered(element.parent))
     return known
   }
-  const checkedAround = new WeakMap<RenderedElement, boolean>()
-  const checked = (element: RenderedElement | null): boolean => {
-    if (!element) return false
-    let known = checkedAround.get(element)
-    if (known === undefined) checkedAround.set(element, known = index.checks(element) || checked(element.parent))
+  const statesAround = new WeakMap<RenderedElement, readonly AriaLikeState[]>()
+  /** The checked-like states a rule of the element, or of one around it, styles. */
+  const stated = (element: RenderedElement | null): readonly AriaLikeState[] => {
+    if (!element) return []
+    let known = statesAround.get(element)
+    if (known === undefined) {
+      const around = stated(element.parent)
+      statesAround.set(element, known = ARIA_LIKE.filter(state => around.includes(state) || index.checks(element, state)))
+    }
     return known
   }
   const focusAround = new WeakMap<RenderedElement, readonly Variant[]>()
@@ -935,7 +946,7 @@ function checkContrast(context: RuleContext, index: StyleIndex, inheritance: Inh
     let verdict: Verdict | null = null
     if (!inheritance.of(element, 0, NONE).exempt) {
       verdict = { worst: new Map(), image: false, unresolved: false, effects: false, thin: null, masked: null }
-      const variants: Variant[] = [NONE, ...hovered(element) ? [HOVER] : [], ...checked(element) ? [CHECKED] : [], ...focuses(element)]
+      const variants: Variant[] = [NONE, ...hovered(element) ? [HOVER] : [], ...stated(element).map(state => ARIA_LIKE_VARIANTS[state]), ...focuses(element)]
       index.conditions.forEach((condition, conditionAt) => {
         // A container query that can't hold here is the base, already read; at the page's top only the base is.
         if (conditionAt > 0 && (!element || !index.holds(element, conditionAt))) return
@@ -1026,6 +1037,9 @@ function stateWords(variant: Variant): string {
   switch (variant.state) {
     case 'hover': return ' on hover'
     case 'checked': return ' when checked'
+    case 'selected': return ' when selected'
+    case 'expanded': return ' when open'
+    case 'current': return ' when it is the page shown'
     case 'focus-visible': return ' on keyboard focus'
     default: return ''
   }
