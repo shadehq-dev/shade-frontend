@@ -17,6 +17,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./published": "./src/published.ts",
+    "./navigation-fold": "./src/navigation-fold.ts",
     "./island": "./src/island-entry.ts",
     "./dom": "./src/dom/index.ts",
     "./server-islands": "./src/dom/server-islands.ts",

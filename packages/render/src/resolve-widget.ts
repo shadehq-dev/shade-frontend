@@ -1,5 +1,6 @@
 import { LINK_SCHEMES } from '@shadestack/expressions'
-import { LinkLiteral, placeInside, type ComponentNode, type Place, type TreeNode } from '@shadestack/tree'
+import { KEY } from '@shadestack/styles'
+import { ClassId, LinkLiteral, placeInside, type ComponentNode, type Place, type TreeNode } from '@shadestack/tree'
 import { highlightCode } from './code.ts'
 import { iconSvg } from './icons.ts'
 import { resolveProps } from './resolve-component.ts'
@@ -131,7 +132,11 @@ function resolveNavigation(call: WidgetCall): TemplateNode[] {
   if (navLabel === null || toggle === null) return noWords()
   r.spendText(navLabel)
   r.spendText(toggle)
-  return [navigationMarkup(r.nextId(), nodeMarks, navLabel, [{ kind: 'text', text: toggle }], slot('items'))]
+  // A breakpoint's id, as the site's styles name it: the compiled styles fold it there (`navigationFoldCss`).
+  const foldAt = typeof values.foldAt === 'string' && values.foldAt ? values.foldAt : undefined
+  const folds = foldAt !== undefined && KEY.test(foldAt)
+  if (foldAt !== undefined && !folds) r.report(call.ctx, call.node.id, { code: 'widget', place: 'props.foldAt', reason: 'A navigation folds at a breakpoint of the site\'s styles, named by its id' })
+  return [navigationMarkup(r.nextId(), nodeMarks, navLabel, [{ kind: 'text', text: toggle }], slot('items'), folds ? foldAt : undefined)]
 }
 
 function resolveIcon(call: WidgetCall): TemplateNode[] {
@@ -330,5 +335,23 @@ export function resolveWidget(r: Resolver, node: ComponentNode, ctx: Ctx): Templ
     return []
   }
   const label = (prop: string) => labelNodes(r, values[prop], live[prop])
-  return WIDGET_RESOLVERS[name]({ r, node, ctx, name, values, live, nodeMarks, slot, label, given, noWords })
+  const own = ownClasses(r, node)
+  // A tab's or a menu item's go on its own element, which the widget around it writes.
+  const partMarks = own && (name === 'shade:tab' || name === 'shade:menu-item') ? { ...nodeMarks, class: own } : nodeMarks
+  const written = WIDGET_RESOLVERS[name]({ r, node, ctx, name, values, live, nodeMarks: partMarks, slot, label, given, noWords })
+  return own && partMarks === nodeMarks ? written.map((root, at) => at === 0 ? withClasses(root, own) : root) : written
+}
+
+/** The instance's classes that are class ids (as an element's), counted for the compiled styles; null for none. */
+function ownClasses(r: Resolver, node: ComponentNode): string | null {
+  const own = (node.classes ?? []).filter(name => ClassId.safeParse(name).success)
+  for (const name of own) r.classes.add(name)
+  return own.length ? own.join(' ') : null
+}
+
+/** The widget's outermost element with the instance's classes after its own. */
+function withClasses(root: TemplateNode, classes: string): TemplateNode {
+  if (root.kind !== 'element' && root.kind !== 'icon') return root
+  const before = root.attributes.class
+  return { ...root, attributes: { ...root.attributes, class: typeof before === 'string' && before ? `${before} ${classes}` : classes } }
 }

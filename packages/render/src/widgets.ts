@@ -115,8 +115,8 @@ export interface WidgetPart {
  * A site's navigation: a labelled `nav` around its content, and a button (hidden until the script upgrades it, so
  * without script the menu shows) that opens and closes it on narrow screens (`render.css`).
  */
-export function navigationMarkup(id: string, marks: AttributeValues, label: string, toggle: TemplateNode[], content: TemplateNode[]): TemplateNode {
-  return widgetElement('shade-navigation', { class: 'shade-navigation', ...marks }, [
+export function navigationMarkup(id: string, marks: AttributeValues, label: string, toggle: TemplateNode[], content: TemplateNode[], foldAt?: string): TemplateNode {
+  return widgetElement('shade-navigation', { class: 'shade-navigation', ...(foldAt ? { 'data-shade-fold': foldAt } : {}), ...marks }, [
     widgetElement('button', { 'type': 'button', 'class': 'shade-navigation__toggle', 'aria-expanded': 'false', 'aria-controls': id, 'hidden': true }, toggle),
     widgetElement('nav', { 'id': id, 'class': 'shade-navigation__nav', 'aria-label': label }, [widgetElement('div', { class: 'shade-navigation__content' }, content)])
   ])
@@ -208,17 +208,20 @@ export function dialogMarkup(id: string, marks: AttributeValues, label: Template
  */
 export function tabsMarkup(id: string, marks: AttributeValues, label: string | undefined, tabs: readonly WidgetPart[]): TemplateNode {
   return widgetElement('shade-tabs', { class: 'shade-tabs', ...marks }, [
-    widgetElement('div', { role: 'tablist', class: 'shade-tabs__list', ...(label ? { 'aria-label': label } : {}), hidden: true }, tabs.map((tab, index) =>
-      widgetElement('button', {
+    widgetElement('div', { role: 'tablist', class: 'shade-tabs__list', ...(label ? { 'aria-label': label } : {}), hidden: true }, tabs.map((tab, index) => {
+      // The tab instance's own classes come in its marks: after the widget's.
+      const { class: own, ...marks } = tab.marks
+      return widgetElement('button', {
         'type': 'button',
         'role': 'tab',
         'id': `${id}-tab-${index + 1}`,
-        'class': 'shade-tabs__tab',
+        'class': typeof own === 'string' ? `shade-tabs__tab ${own}` : 'shade-tabs__tab',
         'aria-controls': `${id}-panel-${index + 1}`,
         'aria-selected': index === 0 ? 'true' : 'false',
         'tabindex': index === 0 ? '0' : '-1',
-        ...tab.marks
-      }, tab.label))),
+        ...marks
+      }, tab.label)
+    })),
     ...tabs.map((tab, index) => widgetElement('div', {
       'role': 'tabpanel',
       'id': `${id}-panel-${index + 1}`,

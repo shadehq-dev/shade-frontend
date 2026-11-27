@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, test, type Page } from '../test.ts'
 import { expectAccessible } from '../a11y.ts'
 import { initialView, resolvePage, scriptJson, toHtml, type RenderInput, type ResolvedNode } from '../../packages/render/src/index.ts'
+import { navigationFoldCss } from '../../packages/render/src/navigation-fold.ts'
 import { compileStyles, emptyStyleSheet, type StyleSheet } from '../../packages/styles/src/index.ts'
 import { hex, keyword, px } from '../../packages/styles/src/testing.ts'
 import { FIXTURES } from '../../packages/render/src/conformance/index.ts'
@@ -180,6 +181,29 @@ test.describe('SHADE\'s widgets in the browser (decision 0016)', () => {
     await expect(page.getByRole('menu')).toBeHidden()
     await expect(button).toBeFocused()
     await expect(button).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  test('a navigation folds below the breakpoint it names, stands in a row from it, and carries its classes', async ({ page }) => {
+    const link = el('a1', 'a', { href: '/about' }, [text('a1t', 'About')])
+    const nav = { id: 'nav', type: 'component', component: 'shade:navigation', classes: ['site-menu'], props: { label: lit({ en: 'Main' }), toggleLabel: lit({ en: 'Menu' }), foldAt: lit('wide') }, slots: { items: [link] } } as TreeNode
+    const fold = navigationFoldCss([{ id: 'wide', width: 1100 }], 'mobile-first')
+    const toggle = page.getByRole('button', { name: 'Menu' })
+    const about = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'About' })
+
+    // Wider than the default 48rem but narrower than its breakpoint: folded, the link behind the button.
+    await page.setViewportSize({ width: 1000, height: 700 })
+    await open(page, { tree: tree(nav), locale: 'en' }, fold)
+    await expect(page.locator('shade-navigation')).toHaveClass(/^shade-navigation site-menu( |$)/)
+    await expect(toggle).toBeVisible()
+    await expect(about).toBeHidden()
+    await toggle.click()
+    await expect(about).toBeVisible()
+
+    // From its breakpoint: no button, the link in a row.
+    await page.setViewportSize({ width: 1200, height: 700 })
+    await expect(toggle).toBeHidden()
+    await expect(about).toBeVisible()
+    await expect(page.locator('.shade-navigation__content')).toHaveCSS('display', 'flex')
   })
 
   test('an exclusive accordion keeps one disclosure open', async ({ page }) => {
