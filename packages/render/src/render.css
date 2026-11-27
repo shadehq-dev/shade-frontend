@@ -42,9 +42,11 @@ shade-island, shade-code, shade-icon, shade-dialog, shade-tabs, shade-menu { dis
 .shade-navigation__toggle { padding: 0.5rem 1rem; border: 1px solid currentColor; border-radius: var(--radius, 0.5rem); background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .shade-navigation__toggle:focus-visible { outline: 2px solid var(--color-primary, Highlight); outline-offset: 2px; }
 .shade-navigation__toggle[hidden] { display: none; }
-/* Without a breakpoint of its own it folds below 48rem. One with `data-shade-fold` folds where the site's compiled styles
-   say (`navigationFoldCss`); until they do, it stands in a row and never folds. */
-.shade-navigation[data-shade-fold] > .shade-navigation__toggle { display: none; }
+/* Without a breakpoint of its own it folds below 48rem. One with `data-shade-fold` stands in a row at every width (with
+   `none`, or a breakpoint the site's styles have no rules for) except where the compiled styles fold it
+   (`navigationFoldCss`, more specific than these: the `:where()` keeps these to one class and one attribute). */
+.shade-navigation:where([data-shade-fold]) > .shade-navigation__toggle { display: none; }
+.shade-navigation:where([data-shade-fold]) > .shade-navigation__nav > .shade-navigation__content { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
 @media (max-width: 47.99rem) { .shade-navigation--scripted:not([data-shade-fold]):not(.shade-navigation--open) > .shade-navigation__nav { display: none; } }
 @media (min-width: 48rem) {
   .shade-navigation:not([data-shade-fold]) > .shade-navigation__toggle { display: none; }

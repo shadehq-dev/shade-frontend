@@ -206,6 +206,20 @@ test.describe('SHADE\'s widgets in the browser (decision 0016)', () => {
     await expect(page.locator('.shade-navigation__content')).toHaveCSS('display', 'flex')
   })
 
+  test('a navigation set never to fold, or at a breakpoint with no rules, stands in a row at every width', async ({ page }) => {
+    const link = el('a1', 'a', { href: '/about' }, [text('a1t', 'About')])
+    const nav = (foldAt: string) => ({ id: 'nav', type: 'component', component: 'shade:navigation', props: { label: lit({ en: 'Main' }), toggleLabel: lit({ en: 'Menu' }), foldAt: lit(foldAt) }, slots: { items: [link] } }) as TreeNode
+    for (const foldAt of ['none', 'gone']) {
+      for (const width of [375, 1200]) {
+        await page.setViewportSize({ width, height: 700 })
+        await open(page, { tree: tree(nav(foldAt)), locale: 'en' }, navigationFoldCss([{ id: 'wide', width: 1100 }], 'mobile-first'))
+        await expect(page.getByRole('button', { name: 'Menu' })).toBeHidden()
+        await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'About' })).toBeVisible()
+        await expect(page.locator('.shade-navigation__content')).toHaveCSS('display', 'flex')
+      }
+    }
+  })
+
   test('an exclusive accordion keeps one disclosure open', async ({ page }) => {
     await open(page, widgets)
     await expect(page.getByText('9 to 5')).toBeVisible()
