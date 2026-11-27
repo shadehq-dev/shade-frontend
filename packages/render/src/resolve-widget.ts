@@ -274,6 +274,9 @@ function menuItemLink({ r }: WidgetCall, value: unknown): { href: string, newTab
   return href ? { href, newTab: link.data.newTab === true } : null
 }
 
+/** A language code, as `attributes.ts` takes one for lang and hreflang. */
+const LANGUAGE_CODE = /^[a-z]{2,3}(-[A-Z]{2})?$/
+
 /** A tab or a menu item: handed to the tabs or menu around it, which writes it. */
 function resolvePart(call: WidgetCall): TemplateNode[] {
   const { r, ctx, node, name, values, nodeMarks, slot, label } = call
@@ -294,6 +297,12 @@ function resolvePart(call: WidgetCall): TemplateNode[] {
     }
     part.href = link.href
     part.newTab = link.newTab
+    // The link's language, as an element's lang and hreflang take it: a language code, else left out, with an issue.
+    if (typeof values.language === 'string' && values.language) {
+      if (LANGUAGE_CODE.test(values.language)) part.language = values.language
+      else r.report(ctx, node.id, { code: 'widget', place: 'props.language', reason: 'A menu item\'s language is a language code, such as nl or en' })
+    }
+    if (values.current === true) part.current = true
   }
   ctx.collect.push(part)
   return []

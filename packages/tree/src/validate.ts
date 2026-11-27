@@ -6,6 +6,7 @@ import { attributeSpec, bindingType, isDomPropertyName, isEventAttribute, isVoid
 import { inputProblem, DEFAULT_MAX_DEPTH, DEFAULT_MAX_EXPRESSION_PARTS, DEFAULT_MAX_NODES } from './limits.ts'
 import { ClassId, LanguageCode, Name, type NodeId } from './names.ts'
 import { placeInside, placementProblem, TOP, type Place, type TreeRules } from './nesting.ts'
+import { widgetPropertyProblem } from './widgets.ts'
 import { childLists, NodeTree, SCHEMA_VERSION, type ComponentNode, type EachNode, type ElementNode, type IslandNode, type ListName, type NodeType, type SlotNode, type StateDeclaration, type TreeNode } from './nodes.ts'
 import { LINK_SCHEMES, MEDIA_SCHEMES, SITE_ONLY, urlProblem } from './urls.ts'
 import type { ExpressionType } from '@shadestack/expressions'
@@ -255,7 +256,11 @@ export function validateTree(input: unknown, options: ValidateTreeOptions = {}):
     for (const [name, value] of Object.entries(props)) {
       const property = Object.hasOwn(found.props, name) ? found.props[name] : undefined
       if (!property) report('property', `${path}.props.${name}`, node.id, `Component "${node.component}" has no property ${name}`)
-      else checkProperty(property, name, value, scope, `${path}.props.${name}`, node.id)
+      else {
+        checkProperty(property, name, value, scope, `${path}.props.${name}`, node.id)
+        const problem = value.kind === 'literal' ? widgetPropertyProblem(node.component, name, value.value) : null
+        if (problem) report('property', `${path}.props.${name}.value`, node.id, `The property ${name}: ${problem}`)
+      }
     }
     for (const [name, property] of Object.entries(found.props)) {
       if (property.required && !Object.hasOwn(props, name)) report('property', `${path}.props`, node.id, `Component "${node.component}" needs the property ${name}`)

@@ -701,18 +701,30 @@ describe('resolvePage: widgets', () => {
 
   it('builds a language menu: an icon on its button, its items from a loop over the page\'s languages, each link bound', () => {
     const languages = [{ code: 'en', name: 'English', url: '/about', current: true }, { code: 'nl', name: 'Nederlands', url: '/nl/over', current: false }]
-    const item = widget('li1', 'shade:menu-item', { label: bound('language.name'), link: bound('language.url') })
+    const item = widget('li1', 'shade:menu-item', { label: bound('language.name'), link: bound('language.url'), language: bound('language.code'), current: bound('language.current') })
     const loop = { id: 'langs', type: 'each', source: bound('page.languages'), item: 'language', key: ex('language.code'), children: [item] } as TreeNode
     const result = render([widget('m', 'shade:menu', { label: lit({ en: 'Language' }), icon: lit('globe') }, { items: [loop] })], { page: { languages } })
     expect(result.issues).toEqual([])
     const written = pageHtml(result)
     expect(written).toMatch(/<button [^>]*class="shade-menu__button"[^>]*><shade-icon><svg [^>]*aria-hidden="true"[^>]*>.*<\/svg><\/shade-icon> Language<\/button>/)
-    expect(written).toContain('<a class="shade-menu__item" href="/about">English</a>')
-    expect(written).toContain('<a class="shade-menu__item" href="/nl/over">Nederlands</a>')
+    // Each link in its language (hreflang, lang), the page shown marked as it is (aria-current, the styles' current).
+    expect(written).toContain('<a class="shade-menu__item" href="/about" hreflang="en" lang="en" aria-current="page">English</a>')
+    expect(written).toContain('<a class="shade-menu__item" href="/nl/over" hreflang="nl" lang="nl">Nederlands</a>')
     // An address the link allow-list refuses is left out, with an issue.
     const refused = render([widget('m', 'shade:menu', { label: lit({ en: 'Language' }) }, { items: [loop] })], { page: { languages: [{ code: 'x', name: 'X', url: 'javascript:alert(1)', current: false }] } })
     expect(refused.issues.map(issue => `${issue.place}: ${issue.reason}`)).toEqual(['props.link: link takes a link', 'props.link: A menu item needs a link that is allowed'])
     expect(pageHtml(refused)).not.toContain('javascript')
+    // A language that isn't a language code: the link without it, and an issue.
+    const odd = render([widget('m', 'shade:menu', { label: lit({ en: 'Language' }) }, { items: [loop] })], { page: { languages: [{ code: 'en" onclick="x', name: 'E', url: '/e', current: false }] } })
+    expect(odd.issues.map(issue => issue.place)).toEqual(['props.language'])
+    expect(pageHtml(odd)).toContain('<a class="shade-menu__item" href="/e">E</a>')
+  })
+
+  it('draws a menu without an icon it doesn\'t know, and says so', () => {
+    const item = widget('a', 'shade:menu-item', { label: lit({ en: 'A' }), link: lit({ kind: 'url', url: 'https://example.com' }) })
+    const result = render([widget('m', 'shade:menu', { label: lit({ en: 'More' }), icon: lit('no-such-icon') }, { items: [item] })])
+    expect(result.issues).toEqual([expect.objectContaining({ code: 'widget', place: 'props.icon', reason: 'There is no icon "no-such-icon"' })])
+    expect(pageHtml(result)).toMatch(/class="shade-menu__button"[^>]*>More<\/button>/)
   })
 
   it('writes this year in the site\'s time zone, never in an interactive part', () => {

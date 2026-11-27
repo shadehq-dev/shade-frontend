@@ -115,6 +115,9 @@ export interface WidgetPart {
   /** For a menu item: its checked link and whether it opens a new tab. */
   href?: string
   newTab?: boolean
+  /** For a menu item: the language its link is in (hreflang and lang), and whether it is the page shown. */
+  language?: string
+  current?: boolean
 }
 
 /**
@@ -251,7 +254,7 @@ export function menuMarkup(id: string, marks: AttributeValues, label: TemplateNo
     widgetElement('button', { 'type': 'button', 'id': `${id}-button`, 'class': part('shade-menu__button', parts, 'button'), 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': `${id}-menu`, 'hidden': true }, label),
     widgetElement('ul', { 'id': `${id}-menu`, 'class': part('shade-menu__list', parts, 'list'), 'aria-labelledby': `${id}-button` }, items.map(item =>
       widgetElement('li', { ...item.marks }, [
-        widgetElement('a', { class: part('shade-menu__item', parts, 'item'), href: item.href!, ...(item.newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {}) }, item.label)
+        widgetElement('a', { class: part('shade-menu__item', parts, 'item'), href: item.href!, ...(item.newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {}), ...(item.language ? { hreflang: item.language, lang: item.language } : {}), ...(item.current ? { 'aria-current': 'page' } : {}) }, item.label)
       ])))
   ])
 }

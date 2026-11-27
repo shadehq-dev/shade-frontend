@@ -159,6 +159,20 @@ describe('contrast', () => {
     }
   })
 
+  it('checks a widget\'s labels with its parts\' classes, in their states, and what it holds with its own classes', () => {
+    const tabStyle = (selected: Declarations) => site([style('pill', [{ declarations: { 'background-color': hex('#ffffff'), 'color': hex('#171717') } }, { state: 'selected', declarations: selected }])])
+    const tab = use('shade:tab', { props: { label: lit({ en: 'Overview' }) }, slots: { content: [p('Panel text')] } }, 'first-tab')
+    const tabs = { ...use('shade:tabs', { slots: { tabs: [tab] } }, 'tabs'), parts: { tab: ['pill'] } } as TreeNode
+    const report = checkPage({ page: inMain(tabs), styles: tabStyle({ 'background-color': hex('#171717') }) })
+    expect(issuesOf(report, 'contrast')).toMatchObject([{ nodeId: 'first-tab', state: 'selected' }, { mode: 'dark' }])
+    expect(issuesOf(report, 'contrast')[0]!.message).toContain('Overview')
+    expect(issuesOf(checkPage({ page: inMain(tabs), styles: tabStyle({ 'background-color': hex('#171717'), 'color': hex('#ffffff') }) }), 'contrast')).toEqual([])
+    // A navigation with a dark class: the text in it is checked on that background.
+    const dark = site([style('night', [{ declarations: { 'background-color': hex('#111111') } }])])
+    const nav = { ...use('shade:navigation', { slots: { items: [p('Unreadable', [], 'nav-text')] } }, 'nav'), classes: ['night'] } as TreeNode
+    expect(failing(checkPage({ page: inMain(nav), styles: dark }))).toEqual(['nav-text'])
+  })
+
   it('checks texts in every branch and in a list\'s items', () => {
     const styles = site([style('dark', [{ declarations: { 'background-color': hex('#111111') } }])])
     const report = checkPage({ page: inMain(el('div', {}, [iff(entry('x'), [p('Then')], [p('Else', [], 'else-text')]), each([p('Item', [], 'item-text')])], { classes: ['dark'] })), styles })
