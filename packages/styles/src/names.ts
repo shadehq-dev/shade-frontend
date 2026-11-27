@@ -32,6 +32,9 @@ export const VARIABLE_NAME = /^[a-z][a-z0-9-]{0,63}$/
 /** The id of a breakpoint, a container query, a variable collection or a mode: `tablet`, `card-wide`, `dark`. */
 export const KEY = /^[a-z][a-z0-9-]{0,31}$/
 
+/** What a navigation's `foldAt` says for never folding (`shade:navigation`), so no breakpoint has this id. */
+export const NO_FOLD = 'none'
+
 /**
  * The prefixes SHADE keeps for itself (decision 0015). Renderers, widgets and the editor (the consent banner's
  * `shade-consent`, the blocks' `shade-hero`, the old site's `site-header` and `site-footer`, an editor overlay) use

@@ -10,9 +10,11 @@ Not released yet.
 - Works with SHADE `^0.1.0`.
 - Widgets take classes, and the navigation folds where the site says (27 November 2026): a widget instance's classes
   go on its outermost element in `@shadestack/render` (a tab's on its tab, a menu item's on its list item), and
-  `shade:navigation` takes `foldAt`, a breakpoint id of the site's styles, written as `data-shade-fold`. Its rules
-  come from `navigationFoldCss(breakpoints, base)` (`@shadestack/render/navigation-fold`), which a site appends to its
-  compiled styles; `render.css` keeps the 48rem fold for a navigation without one.
+  `shade:navigation` takes `foldAt`, a breakpoint id of the site's styles or `none` for never (`NO_FOLD` in
+  `@shadestack/styles`, whose validation now refuses a breakpoint called `none`), written as `data-shade-fold`. Its
+  rules come from `navigationFoldCss(breakpoints, base)` (`@shadestack/render/navigation-fold`), which a site appends
+  to its compiled styles; `render.css` keeps the 48rem fold for a navigation without one. `@shadestack/a11y` warns of a
+  navigation whose breakpoint the styles don't have (`navigation-fold`), which would never fold.
 - Live updates, stores and kept state for any frontend (26 November 2026): `@shadestack/client/live` (`listenForChanges`,
   `openSocket`, `socketAddress`, moved from `@shadestack/render`, which imports them from there), `@shadestack/client/store`
   (`createStore`: the `subscribe` and `getSnapshot` contract) and `@shadestack/client/kept` (the `shade.kept.<name>` keys and

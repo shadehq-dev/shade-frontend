@@ -4,6 +4,7 @@ import {
   composite,
   contrastRatio,
   findVariable,
+  NO_FOLD,
   isLargeText,
   islandKey,
   resolveColor,
@@ -1326,6 +1327,18 @@ function checkMissingFocus({ context, index, element, what, look }: FocusCheck, 
   context.reporter.add('focus-style', element, message, { mode, ...focusPlace(condition) })
 }
 
+/**
+ * A navigation folds at a breakpoint the styles have, or `none`: one whose breakpoint is gone would never fold, its
+ * whole menu open on a phone. The website plugin refuses that on a save; this shows it beside the page.
+ */
+function checkFolds({ page, reporter }: RuleContext, styles: StyleSheet): void {
+  const breakpoints = new Set(styles.breakpoints.map(breakpoint => breakpoint.id))
+  for (const element of page.elements) {
+    if (element.foldAt === undefined || element.foldAt === NO_FOLD || breakpoints.has(element.foldAt)) continue
+    reporter.add('navigation-fold', element, `The navigation folds at the breakpoint ${element.foldAt}, which the site's styles don't have, so it never folds: pick one of the breakpoints, or set it never to fold`)
+  }
+}
+
 /** No style takes the focus outline away without something else showing focus. */
 function checkRemovedOutline({ context, index, element, what, look }: FocusCheck): void {
   const removed = index.find(element, (condition, modeAt, mode) => {
@@ -1338,6 +1351,7 @@ function checkRemovedOutline({ context, index, element, what, look }: FocusCheck
 }
 
 export function checkStyles(context: RuleContext, styles: StyleSheet, colors: { text?: ColorInput | undefined, background?: ColorInput | undefined } | undefined): void {
+  checkFolds(context, styles)
   const index = new StyleIndex(styles)
   const inheritance = new Inheritance(index, pageColors(styles, colors))
   // Keyboard focus on one focusable element whose styles change on focus: its own variant.

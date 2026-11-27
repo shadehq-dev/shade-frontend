@@ -29,6 +29,7 @@ export {
   isObjectMember,
   isReserved,
   KEY,
+  NO_FOLD,
   NODE_ID,
   own,
   RESERVED_CLASS_PREFIXES,

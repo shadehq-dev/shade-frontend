@@ -856,3 +856,16 @@ describe('what an element takes from the one around it', () => {
     expect({ failing: failing(report), unresolved: ids('contrast-unresolved'), thin: ids('text-outline-thin') }).toEqual({ failing: failed, unresolved, thin })
   })
 })
+
+describe('where a navigation folds', () => {
+  const nav = (foldAt: string) => use('shade:navigation', { props: { foldAt: { kind: 'literal', value: foldAt } }, slots: { items: [] } }, 'menu')
+
+  it('passes a navigation that folds at one of the styles\' breakpoints, or never', () => {
+    for (const foldAt of ['mobile', 'none']) expect(issuesOf(checkPage({ page: inMain(nav(foldAt)), styles: site([]) }), 'navigation-fold')).toEqual([])
+  })
+
+  it('warns of a navigation whose breakpoint the styles don\'t have: it would never fold', () => {
+    const issues = issuesOf(checkPage({ page: inMain(nav('wide')), styles: site([]) }), 'navigation-fold')
+    expect(issues).toEqual([expect.objectContaining({ nodeId: 'menu', severity: 'warning', message: expect.stringContaining('wide') })])
+  })
+})

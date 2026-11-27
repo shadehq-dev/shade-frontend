@@ -136,6 +136,13 @@ describe('validateStyles: names', () => {
     expect(codes(styles).filter(code => code === 'duplicate')).toHaveLength(5)
   })
 
+  it('refuses a breakpoint called none, which a navigation\'s foldAt keeps for never folding', () => {
+    const styles = siteStyles()
+    styles.breakpoints.push({ id: 'none', width: 1200 })
+    const result = validateStyles(styles)
+    expect(result.ok ? [] : result.issues).toEqual([expect.objectContaining({ path: `breakpoints.${styles.breakpoints.length - 1}.id`, message: expect.stringContaining('none') })])
+  })
+
   it('refuses labels with control characters, and keeps class names out of the CSS', () => {
     const styles = siteStyles()
     styles.classes[0]!.name = 'Card\u0000'

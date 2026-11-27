@@ -5,7 +5,7 @@ import {
   ISLAND_STATE_NAME, ISLAND_STATE_OPTION, MEDIA_CONDITIONS, MODES, PSEUDO_ELEMENTS, STATES, STYLES_VERSION, VARIABLE_TYPES,
   type Mode, type StyleSheet, type VariableType
 } from './model.ts'
-import { CLASS_ID, isName, isReserved, KEY, NODE_ID, RESERVED_CLASS_PREFIXES, RESERVED_VARIABLE_PREFIXES, TREE_ID, VARIABLE_NAME } from './names.ts'
+import { CLASS_ID, isName, isReserved, KEY, NO_FOLD, NODE_ID, RESERVED_CLASS_PREFIXES, RESERVED_VARIABLE_PREFIXES, TREE_ID, VARIABLE_NAME } from './names.ts'
 import { propertySpec, type ValueSpec } from './properties.ts'
 import { DOT_SEGMENT, ESCAPED_SEPARATOR, treeHook } from './serialize.ts'
 import {
@@ -228,6 +228,8 @@ function checkBreakpoints(check: Checker, value: unknown): void {
     const path = `breakpoints.${index}`
     if (!check.shape(item, path, ['id', 'label', 'width'], ['id', 'width'])) return
     if (check.name(item.id, `${path}.id`, KEY, 'breakpoint id')) {
+      // A navigation's `foldAt` names a breakpoint, or `none` for never folding.
+      if (item.id === NO_FOLD) check.add('name', `${path}.id`, `A breakpoint can't be called ${NO_FOLD}: a navigation that never folds is set to ${NO_FOLD}`)
       if (check.breakpoints.has(item.id)) check.add('duplicate', `${path}.id`, `Two breakpoints are called ${item.id}`)
       check.breakpoints.add(item.id)
     }
