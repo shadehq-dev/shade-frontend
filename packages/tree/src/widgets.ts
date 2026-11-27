@@ -1,4 +1,5 @@
 import type { ComponentInterface } from './components.ts'
+import { LanguageCode } from './names.ts'
 
 /*
  * SHADE's accessible widgets' interfaces (decision 0016): components a tree names by a reserved id (`shade:dialog`),
@@ -24,6 +25,7 @@ const text = { type: 'text', required: true } as const
 export const WIDGETS: Readonly<Record<WidgetName, ComponentInterface>> = {
   'shade:disclosure': {
     props: { summary: text, open: { type: 'toggle' } },
+    parts: ['summary', 'content'],
     slots: { content: {} },
     root: 'details',
     phrasing: false,
@@ -40,6 +42,7 @@ export const WIDGETS: Readonly<Record<WidgetName, ComponentInterface>> = {
   },
   'shade:dialog': {
     props: { label: text, title: text, closeLabel: { type: 'text' }, level: { type: 'choice', choices: DIALOG_LEVELS } },
+    parts: ['button', 'dialog', 'title', 'close', 'body'],
     slots: { content: {} },
     phrasing: false,
     interactive: true,
@@ -47,6 +50,7 @@ export const WIDGETS: Readonly<Record<WidgetName, ComponentInterface>> = {
   },
   'shade:tabs': {
     props: { label: { type: 'text' } },
+    parts: ['list', 'tab', 'panel'],
     slots: { tabs: { allow: ['shade:tab'] } },
     phrasing: false,
     interactive: true,
@@ -59,15 +63,20 @@ export const WIDGETS: Readonly<Record<WidgetName, ComponentInterface>> = {
     interactive: true,
     tags: ['button', 'div']
   },
+  // A menu button; `icon`, a Lucide name, stands before its label (a globe for a language menu).
   'shade:menu': {
-    props: { label: text },
-    slots: { items: { allow: ['shade:menu-item'] } },
+    props: { label: text, icon: { type: 'text', translatable: false } },
+    parts: ['button', 'list', 'item'],
+    // Its items stand in its list, each a list item.
+    slots: { items: { allow: ['shade:menu-item'], parentTag: 'ul' } },
     phrasing: false,
     interactive: true,
     tags: ['a', 'button', 'li', 'ul']
   },
+  // A link in a menu; `language` (a language code) writes its hreflang and lang, `current` marks the page shown
+  // (aria-current="page"), both bindable: a language menu loops over `page.languages`.
   'shade:menu-item': {
-    props: { label: text, link: { type: 'link', required: true } },
+    props: { label: text, link: { type: 'link', required: true }, language: { type: 'text', translatable: false }, current: { type: 'toggle' } },
     slots: {},
     root: 'li',
     phrasing: false,
@@ -87,6 +96,7 @@ export const WIDGETS: Readonly<Record<WidgetName, ComponentInterface>> = {
   // below which it folds (48rem without one).
   'shade:navigation': {
     props: { label: { type: 'text' }, toggleLabel: { type: 'text' }, foldAt: { type: 'text', translatable: false } },
+    parts: ['toggle', 'nav', 'content'],
     slots: { items: {} },
     phrasing: false,
     interactive: true,
@@ -112,6 +122,7 @@ export const WIDGETS: Readonly<Record<WidgetName, ComponentInterface>> = {
   // the page is in: an icon and `light` or `dark`, named "`label`: Light" (UI review 6b).
   'shade:mode-switch': {
     props: { label: { type: 'text' }, light: { type: 'text' }, dark: { type: 'text' } },
+    parts: ['button'],
     slots: {},
     phrasing: true,
     interactive: true,
@@ -121,6 +132,7 @@ export const WIDGETS: Readonly<Record<WidgetName, ComponentInterface>> = {
   // paused. A page whose animations repeat forever by themselves needs one.
   'shade:pause-motion': {
     props: { label: { type: 'text' } },
+    parts: ['button'],
     slots: {},
     phrasing: true,
     interactive: true,
@@ -149,3 +161,21 @@ export const WIDGETS: Readonly<Record<WidgetName, ComponentInterface>> = {
 
 /** Whether `name` is one of SHADE's reserved component ids (`shade:…`). */
 export const isWidgetName = (name: string): boolean => name.startsWith('shade:')
+
+/** An icon's name as the icon set (Lucide) writes them: lowercase words and digits joined by dashes. */
+const ICON_NAME = /^[a-z0-9]{1,32}(?:-[a-z0-9]{1,32}){0,7}$/
+
+/**
+ * Why a literal `value` of widget `component`'s property `prop` can't be what the widget takes, or null: an icon's name
+ * that no icon could have (whether the icon set has it is the renderer's to say), a menu item's language that isn't a
+ * language code. What a property's type says is checked with every component's.
+ */
+export function widgetPropertyProblem(component: string, prop: string, value: unknown): string | null {
+  if ((component === 'shade:icon' && prop === 'name') || (component === 'shade:menu' && prop === 'icon')) {
+    return typeof value === 'string' && ICON_NAME.test(value) ? null : 'takes an icon\'s name, such as globe or arrow-right'
+  }
+  if (component === 'shade:menu-item' && prop === 'language') {
+    return LanguageCode.safeParse(value).success ? null : 'takes a language code such as nl, en or nl-BE'
+  }
+  return null
+}

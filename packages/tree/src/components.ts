@@ -80,6 +80,11 @@ export interface ComponentInterface {
    * Absent: a flow element that is not interactive, unless the fields below say otherwise.
    */
   root?: string
+  /**
+   * The inner elements a site may give classes, by name (`tab`, `toggle`): a SHADE widget's, whose markup is the
+   * renderer's. An instance sets them in `parts`. Absent: none.
+   */
+  parts?: readonly string[]
   /** Whether it may stand where only phrasing content may (everything at its top is). Absent: whether `root` is. */
   phrasing?: boolean
   /**

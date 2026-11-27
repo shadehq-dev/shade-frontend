@@ -132,6 +132,23 @@ describe('compileStyles', () => {
     expect(cssProblem(output)).toBeNull()
   })
 
+  it('writes the selected, expanded and current states from their ARIA attributes, after checked and before disabled', () => {
+    const styles = siteStyles()
+    styles.classes.push({ id: 'pill', name: 'Pill', rules: [
+      { state: 'selected', declarations: { 'background-color': hex('#000') } },
+      { state: 'expanded', declarations: { color: hex('#111') } },
+      { state: 'current', declarations: { color: hex('#222') } },
+      { state: 'checked', declarations: { color: hex('#333') } }
+    ] })
+    const output = css(styles)
+    expect(output).toContain('.pill:where([aria-selected="true"]){background-color:#000}')
+    expect(output).toContain('.pill:where([aria-expanded="true"]){color:#111}')
+    expect(output).toContain('.pill:where([aria-current]:not([aria-current="false"])){color:#222}')
+    expect(output.indexOf('.pill:where([aria-selected')).toBeGreaterThan(output.indexOf('.pill:where(:checked'))
+    expect(output.indexOf('.pill:where([aria-current')).toBeLessThan(output.indexOf('.button:where(:disabled)'))
+    expect(cssProblem(output)).toBeNull()
+  })
+
   it('escapes a class id that starts with a digit', () => {
     expect(cssIdentifier('2col')).toBe('\\32 col')
     expect(cssIdentifier('-1x')).toBe('-\\31 x')

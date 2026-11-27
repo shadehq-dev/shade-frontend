@@ -12,6 +12,9 @@ shade-island, shade-code, shade-icon, shade-dialog, shade-tabs, shade-menu { dis
 .shade-dialog__header { display: flex; align-items: start; justify-content: space-between; gap: 1rem; }
 
 .shade-tabs__list { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+/* SHADE's widget buttons are targets 24px high at least (WCAG 2.5.8), whatever a site's reset does to buttons; a site's
+   classes for their parts can make them larger. */
+.shade-tabs__tab, .shade-menu__button, .shade-dialog__open, .shade-dialog__close, .shade-navigation__toggle, .shade-mode-switch, .shade-pause-motion { min-height: 24px; }
 .shade-tabs__tab[aria-selected="true"] { font-weight: 600; text-decoration: underline; text-underline-offset: 0.3em; }
 /* Without script every tab panel and menu link shows; the tab list and the menu's button show once their script upgraded them. */
 .shade-tabs__list[hidden], .shade-tabs__panel[hidden], .shade-menu__button[hidden], .shade-menu__list[hidden] { display: none; }

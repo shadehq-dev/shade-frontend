@@ -170,10 +170,11 @@ describe('the expansion\'s edges', () => {
     expect(over.report.errors).toMatchObject([{ rule: 'too-large', message: expect.stringContaining(`${MAX_RENDERED_DEPTH} levels deep`) }])
   })
 
-  it('renders a widget whose slots are given no content as an empty wrapper', () => {
+  it('renders a widget whose slots are given no content as its wrapper around an empty part', () => {
     const widget: TreeNode = { id: 'details', type: 'component', component: 'shade:disclosure' }
     const { page, report } = expand([widget])
     expect(report).toEqual({ errors: [], warnings: [] })
-    expect(page!.elements).toMatchObject([{ tag: 'div', synthetic: 'widget', children: [] }])
+    // The disclosure, then the part its content stands in (with no summary given, no label: the site's words say it).
+    expect(page!.elements).toMatchObject([{ tag: 'div', synthetic: 'widget', children: [{ tag: 'div' }] }, { tag: 'div', synthetic: 'widget', children: [] }])
   })
 })

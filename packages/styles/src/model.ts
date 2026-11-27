@@ -21,12 +21,14 @@ import type { StyleValue } from './values.ts'
  * The states a rule may be for, in cascade order (`cascade.ts`). Selectors are limited to these and the
  * pseudo-elements: no free selectors.
  */
-export const STATES = ['hover', 'focus', 'focus-visible', 'active', 'checked', 'disabled'] as const
+export const STATES = ['hover', 'focus', 'focus-visible', 'active', 'checked', 'selected', 'expanded', 'current', 'disabled'] as const
 export type State = typeof STATES[number]
 
 /**
  * What each state matches, as the compiler writes it inside `:where()`. `checked` holds for a checked checkbox or
  * radio (or a selected option) and for what holds one, such as the label around it: a choice styled as a button.
+ * `selected`, `expanded` and `current` hold while the element's `aria-selected`, `aria-expanded` or `aria-current` says
+ * so: a tab, a menu's or navigation's button, a link to the page shown.
  */
 export const STATE_SELECTORS: Readonly<Record<State, string>> = {
   'hover': ':hover',
@@ -34,6 +36,11 @@ export const STATE_SELECTORS: Readonly<Record<State, string>> = {
   'focus-visible': ':focus-visible',
   'active': ':active',
   'checked': ':checked,:has(:checked)',
+  // Experimental (decision 0015): what SHADE's widgets say of themselves in ARIA, so a site styles the selected tab,
+  // an open menu's or navigation's button, and the link to the page it is on.
+  'selected': '[aria-selected="true"]',
+  'expanded': '[aria-expanded="true"]',
+  'current': '[aria-current]:not([aria-current="false"])',
   'disabled': ':disabled'
 }
 

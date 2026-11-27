@@ -2,7 +2,7 @@ import type { Declarations, StyleClass, StyleSheet } from '@shadestack/styles'
 import { hex, keyword, num, px, ref } from '@shadestack/styles/testing'
 import type { TreeNode } from '@shadestack/tree'
 import { describe, expect, it } from 'vitest'
-import { checkPage, each, el, entry, iff, inMain, issuesOf, rulesOf, slot, txt, use } from './testing/helpers.ts'
+import { checkPage, each, el, entry, iff, inMain, issuesOf, lit, rulesOf, slot, txt, use } from './testing/helpers.ts'
 
 /*
  * Contrast and focus, computed from the styles: in light and dark mode, at every breakpoint, on hover and on keyboard
@@ -146,6 +146,37 @@ describe('contrast', () => {
     expect(failing(report)).toEqual(['local-text'])
     const components = { other: { nodes: [el('div', {}, [p('Text', [], 'component-text')], { id: 'box' })] } }
     expect(issuesOf(checkPage({ page: inMain(use('other')), components, styles }), 'contrast')).toEqual([])
+  })
+
+  it('checks a text in its selected, expanded and current state, as a widget\'s ARIA puts it in them', () => {
+    for (const [state, words] of [['selected', 'when selected'], ['expanded', 'when open'], ['current', 'when it is the page shown']] as const) {
+      const styles = (declarations: Declarations) => site([style('pill', [{ declarations: { 'background-color': hex('#ffffff'), 'color': hex('#171717') } }, { state, declarations }])])
+      const page = inMain(el('a', { href: lit('/') }, [txt('Home', 'home')], { classes: ['pill'] }))
+      const report = checkPage({ page, styles: styles({ 'background-color': hex('#171717') }) })
+      expect(issuesOf(report, 'contrast')).toMatchObject([{ nodeId: 'home', state }, { mode: 'dark' }])
+      expect(issuesOf(report, 'contrast')[0]!.message).toContain(words)
+      expect(issuesOf(checkPage({ page, styles: styles({ 'background-color': hex('#171717'), 'color': hex('#ffffff') }) }), 'contrast')).toEqual([])
+    }
+  })
+
+  it('checks a widget\'s labels with its parts\' classes, in their states, and what it holds with its own classes', () => {
+    const tabStyle = (selected: Declarations) => site([style('pill', [{ declarations: { 'background-color': hex('#ffffff'), 'color': hex('#171717') } }, { state: 'selected', declarations: selected }])])
+    const tab = use('shade:tab', { props: { label: lit({ en: 'Overview' }) }, slots: { content: [p('Panel text')] } }, 'first-tab')
+    const tabs = { ...use('shade:tabs', { slots: { tabs: [tab] } }, 'tabs'), parts: { tab: ['pill'] } } as TreeNode
+    const report = checkPage({ page: inMain(tabs), styles: tabStyle({ 'background-color': hex('#171717') }) })
+    expect(issuesOf(report, 'contrast')).toMatchObject([{ nodeId: 'first-tab', state: 'selected' }, { mode: 'dark' }])
+    expect(issuesOf(report, 'contrast')[0]!.message).toContain('Overview')
+    expect(issuesOf(checkPage({ page: inMain(tabs), styles: tabStyle({ 'background-color': hex('#171717'), 'color': hex('#ffffff') }) }), 'contrast')).toEqual([])
+    // A menu's links with its item part's classes: the page shown's style too.
+    const linkStyle = (current: Declarations) => site([style('entry', [{ declarations: { 'background-color': hex('#ffffff'), 'color': hex('#171717') } }, { state: 'current', declarations: current }])])
+    const link = use('shade:menu-item', { props: { label: lit({ en: 'English' }), link: lit({ kind: 'url', url: '/en' }) } }, 'english')
+    const menu = { ...use('shade:menu', { props: { label: lit({ en: 'Language' }) }, slots: { items: [link] } }, 'languages'), parts: { item: ['entry'] } } as TreeNode
+    expect(issuesOf(checkPage({ page: inMain(menu), styles: linkStyle({ 'background-color': hex('#171717') }) }), 'contrast')).toMatchObject([{ nodeId: 'english', state: 'current' }, { mode: 'dark' }])
+    expect(issuesOf(checkPage({ page: inMain(menu), styles: linkStyle({ 'background-color': hex('#171717'), 'color': hex('#ffffff') }) }), 'contrast')).toEqual([])
+    // A navigation with a dark class: the text in it is checked on that background.
+    const dark = site([style('night', [{ declarations: { 'background-color': hex('#111111') } }])])
+    const nav = { ...use('shade:navigation', { slots: { items: [p('Unreadable', [], 'nav-text')] } }, 'nav'), classes: ['night'] } as TreeNode
+    expect(failing(checkPage({ page: inMain(nav), styles: dark }))).toEqual(['nav-text'])
   })
 
   it('checks texts in every branch and in a list\'s items', () => {

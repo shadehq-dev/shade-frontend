@@ -3,6 +3,10 @@ import { PROPERTY_TYPES, type ComponentInterface, type ComponentLookup } from '.
 import type { TreeNode } from '../src/nodes.ts'
 import { bound, el, ex, lit, pathChecker, text, tree } from './testing/helpers.ts'
 import { validateTree, type IssueCode, type ValidateTreeOptions } from '../src/validate.ts'
+import { WIDGETS, type WidgetName } from '../src/widgets.ts'
+
+/** SHADE's widgets as a lookup, as the website plugin answers for them. */
+const WIDGET_LOOKUP: ComponentLookup = name => (Object.hasOwn(WIDGETS, name) ? WIDGETS[name as WidgetName] : undefined)
 
 /** The issue codes `validateTree` reports for these nodes. */
 function codes(nodes: TreeNode[], options: ValidateTreeOptions = {}): IssueCode[] {
@@ -438,5 +442,39 @@ describe('validateTree: component instances', () => {
     expect(codes([el('a', { href: '/' }, [{ id: 'b', type: 'component', component: 'button' }])], { components: lookup })).toEqual(['interactive'])
     expect(codes([el('ul', {}, [{ id: 'li', type: 'component', component: 'list-item' }])], { components: lookup })).toEqual([])
     expect(codes([el('p', {}, [{ id: 'c', type: 'component', component: 'plugin.thing' }])], { components: lookup })).toEqual(['nesting'])
+  })
+})
+
+describe('validateTree: the parts of a widget', () => {
+  const tabs = (parts: Record<string, string[]>) => ({ id: 'tabs', type: 'component', component: 'shade:tabs', slots: { tabs: [] }, parts }) as TreeNode
+  const widgets: ComponentLookup = name => name === 'shade:tabs' ? { props: {}, slots: { tabs: {} }, parts: ['list', 'tab', 'panel'] } : lookup(name)
+
+  it('takes classes for the parts a widget names', () => {
+    expect(codes([tabs({ list: ['strip'], tab: ['pill', 'round'], panel: [] })], { components: widgets })).toEqual([])
+  })
+
+  it('refuses a part the widget doesn\'t name, a component without parts, and a name that isn\'t a class id', () => {
+    expect(issues([tabs({ knob: ['pill'] })], { components: widgets })).toEqual([expect.objectContaining({ code: 'component', path: 'nodes.0.parts.knob', message: 'Component "shade:tabs" has no part knob' })])
+    const card = { id: 'c', type: 'component', component: 'card', props: { title: lit({ en: 'A' }) }, parts: { tab: ['pill'] } } as TreeNode
+    expect(codes([card], { components: widgets })).toEqual(['component'])
+    expect(codes([tabs({ tab: ['not a class'] })], { components: widgets })).toEqual(['structure'])
+  })
+})
+
+describe('validateTree: what SHADE\'s widgets take', () => {
+  const use = (component: string, props: Record<string, unknown>, id = 'w') => ({ id, type: 'component', component, props, slots: {} }) as TreeNode
+  /** A menu item, in a menu as it stands. */
+  const item = (props: Record<string, unknown>) => ({ id: 'w', type: 'component', component: 'shade:menu', props: { label: lit({ en: 'Language' }) }, slots: { items: [use('shade:menu-item', props, 'i')] } }) as TreeNode
+
+  it('takes an icon\'s name as Lucide writes it, and a menu item\'s language as a language code', () => {
+    expect(issues([use('shade:icon', { name: lit('arrow-right') })], { components: WIDGET_LOOKUP })).toEqual([])
+    expect(issues([use('shade:menu', { label: lit({ en: 'Language' }), icon: lit('globe') })], { components: WIDGET_LOOKUP })).toEqual([])
+    expect(issues([item({ label: lit({ en: 'English' }), link: lit({ kind: 'url', url: '/en' }), language: lit('en'), current: lit(true) })], { components: WIDGET_LOOKUP })).toEqual([])
+  })
+
+  it('refuses an icon name that no icon has the shape of, and a language that isn\'t a code', () => {
+    expect(issues([use('shade:menu', { label: lit({ en: 'Language' }), icon: lit('Globe Icon') })], { components: WIDGET_LOOKUP })).toEqual([expect.objectContaining({ code: 'property', path: 'nodes.0.props.icon.value' })])
+    expect(issues([use('shade:icon', { name: lit('../x') })], { components: WIDGET_LOOKUP })).toEqual([expect.objectContaining({ code: 'property', path: 'nodes.0.props.name.value' })])
+    expect(issues([item({ label: lit({ en: 'E' }), link: lit({ kind: 'url', url: '/e' }), language: lit('english') })], { components: WIDGET_LOOKUP })).toEqual([expect.objectContaining({ code: 'property', path: 'nodes.0.slots.items.0.props.language.value' })])
   })
 })

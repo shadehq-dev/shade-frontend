@@ -101,6 +101,8 @@ export interface ComponentNode {
   props?: Record<Name, Value<JsonValue>> | undefined
   slots?: Record<Name, TreeNode[]> | undefined
   classes?: ClassId[] | undefined
+  /** Classes for the inner elements its component names (`ComponentInterface.parts`): a widget's tab, its button. */
+  parts?: Record<Name, ClassId[]> | undefined
   locks?: NodeLocks | undefined
 }
 
@@ -285,6 +287,7 @@ export const ComponentNodeSchema = z.strictObject({
   props: z.record(Name, valueOf(Json)).optional(),
   slots: z.record(Name, NodeList).optional(),
   classes: Classes.optional(),
+  parts: z.record(Name, Classes).optional(),
   locks: NodeLocks.optional()
 })
 

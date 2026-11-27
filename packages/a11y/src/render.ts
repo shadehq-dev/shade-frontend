@@ -1,4 +1,4 @@
-import { attributeSpec, isAllowedTag, isEventAttribute, isWidgetName, WIDGETS, type ComponentNode, type EachNode, type ElementNode, type EmbedNode, type Expression, type IfNode, type IslandNode, type JsonValue, type NodeTree, type SlotNode, type TextNode, type TreeNode, type Value, type WidgetName } from '@shadestack/tree'
+import { attributeSpec, ClassId, isAllowedTag, isEventAttribute, isWidgetName, WIDGETS, type ComponentNode, type EachNode, type ElementNode, type EmbedNode, type Expression, type IfNode, type IslandNode, type JsonValue, type NodeTree, type SlotNode, type TextNode, type TreeNode, type Value, type WidgetName } from '@shadestack/tree'
 import { DEFAULT_LIMITS, MAX_RENDERED_DEPTH, type ComponentEntry, type InstanceStep, type NodeLocation } from './model.ts'
 import { quote, type Reporter } from './report.ts'
 
@@ -68,6 +68,8 @@ export interface RenderedElement extends RenderedBase {
   children: RenderedNode[]
   /** A navigation's `foldAt` (`shade:navigation`): the breakpoint it folds at, or `none`. */
   foldAt?: string | undefined
+  /** A widget's instance's classes for its named parts, for the tabs or menu items inside it. */
+  parts?: Readonly<Record<string, readonly string[]>> | undefined
 }
 
 export interface RenderedText extends RenderedBase {
@@ -402,25 +404,77 @@ function expandWidget(state: Expansion, task: Task, node: ComponentNode): void {
     if (node.props?.label !== undefined) out.push({ kind: 'opaque', what: 'icon', ref, choices, parent, order: count(state) })
     return
   }
-  const wrapper: RenderedElement = {
-    kind: 'element',
-    tag: node.component === 'shade:navigation' ? 'nav' : 'div',
-    synthetic: 'widget',
-    ...(node.component === 'shade:navigation' ? foldOf(node.props?.foldAt) : {}),
-    attributes: new Map(),
-    classes: [],
-    local: [],
-    events: [],
-    children: [],
-    ref,
-    choices,
-    parent,
-    order: count(state)
+  const own = classIds(node.classes)
+  // A tab's and a menu item's parts are the tabs' or menu's around them.
+  const partsOf = (name: string): readonly string[] => {
+    const parts = node.component === 'shade:tab' || node.component === 'shade:menu-item' ? parent?.parts : node.parts
+    return classIds(parts && Object.hasOwn(parts, name) ? parts[name] : undefined)
   }
-  out.push(wrapper)
-  state.elements.push(wrapper)
-  for (const slot of Object.keys(widget.slots)) push(state, node.slots?.[slot] ?? [], { scope, out: wrapper.children, parent: wrapper, choices, root: null, depth: depth + 1 })
+  const element = (tag: string, classes: readonly string[], into: RenderedNode[], at: RenderedElement | null, extra: Partial<RenderedElement> = {}): RenderedElement => {
+    const made: RenderedElement = { kind: 'element', tag, synthetic: 'widget', attributes: new Map(), classes, local: [], events: [], children: [], ref, choices, parent: at, order: count(state), ...extra }
+    into.push(made)
+    state.elements.push(made)
+    return made
+  }
+  // A label the widget shows in one of its parts, when the instance gives it (without it the site's words, which the
+  // checker doesn't have, say it), as text in an element with that part's classes.
+  const label = (prop: string, classes: readonly string[], into: RenderedElement) => {
+    const value = node.props?.[prop]
+    if (value === undefined) return
+    const holder = element('span', classes, into.children, into)
+    const text: RenderedText = { kind: 'text', value: resolve(value, scope), ref, choices, parent: holder, order: count(state) }
+    holder.children.push(text)
+    state.texts.push(text)
+  }
+  // The instance's own classes on its outermost element (a tab's on its tab, a menu item's on its list item).
+  const wrapper = element(node.component === 'shade:navigation' ? 'nav' : 'div', node.component === 'shade:tab' ? [] : own, out, parent, {
+    ...(node.component === 'shade:navigation' ? foldOf(node.props?.foldAt) : {}),
+    ...(node.parts ? { parts: node.parts } : {})
+  })
+  // Its labels, then what it holds in the part that holds it: as the renderer writes them (`@shadestack/render`'s widgets).
+  let holds: RenderedElement = wrapper
+  switch (node.component) {
+    case 'shade:tab':
+      label('label', [...partsOf('tab'), ...own], element('div', partsOf('list'), wrapper.children, wrapper))
+      holds = element('div', partsOf('panel'), wrapper.children, wrapper)
+      break
+    case 'shade:menu-item':
+      label('label', partsOf('item'), wrapper)
+      break
+    case 'shade:menu':
+      label('label', partsOf('button'), wrapper)
+      // Its items stand in its list, and read the menu's `item` part from it.
+      holds = element('div', partsOf('list'), wrapper.children, wrapper, node.parts ? { parts: node.parts } : {})
+      break
+    case 'shade:navigation':
+      label('toggleLabel', partsOf('toggle'), wrapper)
+      holds = element('div', [...partsOf('nav'), ...partsOf('content')], wrapper.children, wrapper)
+      break
+    case 'shade:disclosure':
+      label('summary', partsOf('summary'), wrapper)
+      holds = element('div', partsOf('content'), wrapper.children, wrapper)
+      break
+    case 'shade:dialog': {
+      label('label', partsOf('button'), wrapper)
+      const dialog = element('div', partsOf('dialog'), wrapper.children, wrapper)
+      label('title', partsOf('title'), dialog)
+      label('closeLabel', partsOf('close'), dialog)
+      holds = element('div', partsOf('body'), dialog.children, dialog)
+      break
+    }
+    case 'shade:mode-switch':
+      label('light', partsOf('button'), wrapper)
+      label('dark', partsOf('button'), wrapper)
+      break
+    case 'shade:pause-motion':
+      label('label', partsOf('button'), wrapper)
+      break
+  }
+  for (const slot of Object.keys(widget.slots)) push(state, node.slots?.[slot] ?? [], { scope, out: holds.children, parent: holds, choices, root: null, depth: depth + 1 })
 }
+
+/** The class ids of a list, as the renderer writes them (others are dropped). */
+const classIds = (classes: readonly string[] | undefined): string[] => (classes ?? []).filter(name => ClassId.safeParse(name).success)
 
 /** The variant an instance uses: undefined for none, null for one the library doesn't describe. */
 function variantOf(entry: LoadedComponent, name: string | undefined) {

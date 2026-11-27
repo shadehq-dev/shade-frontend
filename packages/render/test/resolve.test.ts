@@ -669,6 +669,64 @@ describe('resolvePage: widgets', () => {
     expect(html([widget('ts', 'shade:tabs', {}, { tabs: [tab] })])).toMatch(/class="shade-tabs__tab pill"/)
   })
 
+  it('puts a widget\'s part classes on those inner elements, after their own, and counts them', () => {
+    const withParts = (node: TreeNode, parts: Record<string, string[]>) => ({ ...node, parts }) as TreeNode
+    const tab = (id: string, label: string) => widget(id, 'shade:tab', { label: lit({ en: label }) }, { content: [] })
+    const tabs = render([withParts(widget('ts', 'shade:tabs', {}, { tabs: [tab('t1', 'One'), { ...tab('t2', 'Two'), classes: ['wide'] } as TreeNode] }), { list: ['strip'], tab: ['pill'], panel: ['sheet'] })])
+    const written = pageHtml(tabs)
+    expect(written).toContain('class="shade-tabs__list strip"')
+    expect(written.match(/class="shade-tabs__tab pill"/g)).toHaveLength(1)
+    // A tab's own classes after the part's.
+    expect(written).toContain('class="shade-tabs__tab pill wide"')
+    expect(written.match(/class="shade-tabs__panel sheet"/g)).toHaveLength(2)
+    expect(tabs.classes).toEqual(['pill', 'sheet', 'strip', 'wide'])
+
+    const nav = html([withParts(widget('n', 'shade:navigation', {}, { items: [] }), { toggle: ['round'], nav: ['bar'], content: ['row'] })])
+    expect(nav).toContain('class="shade-navigation__toggle round"')
+    expect(nav).toContain('class="shade-navigation__nav bar"')
+    expect(nav).toContain('class="shade-navigation__content row"')
+    const item = widget('a', 'shade:menu-item', { label: lit({ en: 'A' }), link: lit({ kind: 'url', url: 'https://example.com' }) })
+    const menu = html([withParts(widget('m', 'shade:menu', { label: lit({ en: 'More' }) }, { items: [item] }), { button: ['globe'], list: ['drop'], item: ['entry'] })])
+    expect(menu).toContain('class="shade-menu__button globe"')
+    expect(menu).toContain('class="shade-menu__list drop"')
+    expect(menu).toContain('class="shade-menu__item entry"')
+    expect(html([withParts(widget('s', 'shade:mode-switch', {}), { button: ['round'] })])).toContain('class="shade-mode-switch round"')
+    expect(html([withParts(widget('p', 'shade:pause-motion', {}), { button: ['round'] })])).toContain('class="shade-pause-motion round"')
+    const disclosure = html([withParts(widget('d', 'shade:disclosure', { summary: lit({ en: 'More' }) }, { content: [] }), { summary: ['head'], content: ['body'] })])
+    expect(disclosure).toContain('class="shade-disclosure__summary head"')
+    expect(disclosure).toContain('class="shade-disclosure__content body"')
+    const dialog = html([withParts(widget('g', 'shade:dialog', { label: lit({ en: 'Open' }), title: lit({ en: 'Title' }) }, { content: [] }), { button: ['b'], dialog: ['d'], title: ['t'], close: ['c'], body: ['y'] })])
+    for (const [base, extra] of [['open', 'b'], ['dialog', 'd'], ['title', 't'], ['close', 'c'], ['body', 'y']]) expect(dialog).toContain(`class="shade-dialog__${base} ${extra}"`)
+  })
+
+  it('builds a language menu: an icon on its button, its items from a loop over the page\'s languages, each link bound', () => {
+    const languages = [{ code: 'en', name: 'English', url: '/about', current: true }, { code: 'nl', name: 'Nederlands', url: '/nl/over', current: false }]
+    const item = widget('li1', 'shade:menu-item', { label: bound('language.name'), link: bound('language.url'), language: bound('language.code'), current: bound('language.current') })
+    const loop = { id: 'langs', type: 'each', source: bound('page.languages'), item: 'language', key: ex('language.code'), children: [item] } as TreeNode
+    const result = render([widget('m', 'shade:menu', { label: lit({ en: 'Language' }), icon: lit('globe') }, { items: [loop] })], { page: { languages } })
+    expect(result.issues).toEqual([])
+    const written = pageHtml(result)
+    expect(written).toMatch(/<button [^>]*class="shade-menu__button"[^>]*><shade-icon><svg [^>]*aria-hidden="true"[^>]*>.*<\/svg><\/shade-icon> Language<\/button>/)
+    // Each link in its language (hreflang, lang), the page shown marked as it is (aria-current, the styles' current).
+    expect(written).toContain('<a class="shade-menu__item" href="/about" hreflang="en" lang="en" aria-current="page">English</a>')
+    expect(written).toContain('<a class="shade-menu__item" href="/nl/over" hreflang="nl" lang="nl">Nederlands</a>')
+    // An address the link allow-list refuses is left out, with an issue.
+    const refused = render([widget('m', 'shade:menu', { label: lit({ en: 'Language' }) }, { items: [loop] })], { page: { languages: [{ code: 'x', name: 'X', url: 'javascript:alert(1)', current: false }] } })
+    expect(refused.issues.map(issue => `${issue.place}: ${issue.reason}`)).toEqual(['props.link: link takes a link', 'props.link: A menu item needs a link that is allowed'])
+    expect(pageHtml(refused)).not.toContain('javascript')
+    // A language that isn't a language code: the link without it, and an issue.
+    const odd = render([widget('m', 'shade:menu', { label: lit({ en: 'Language' }) }, { items: [loop] })], { page: { languages: [{ code: 'en" onclick="x', name: 'E', url: '/e', current: false }] } })
+    expect(odd.issues.map(issue => issue.place)).toEqual(['props.language'])
+    expect(pageHtml(odd)).toContain('<a class="shade-menu__item" href="/e">E</a>')
+  })
+
+  it('draws a menu without an icon it doesn\'t know, and says so', () => {
+    const item = widget('a', 'shade:menu-item', { label: lit({ en: 'A' }), link: lit({ kind: 'url', url: 'https://example.com' }) })
+    const result = render([widget('m', 'shade:menu', { label: lit({ en: 'More' }), icon: lit('no-such-icon') }, { items: [item] })])
+    expect(result.issues).toEqual([expect.objectContaining({ code: 'widget', place: 'props.icon', reason: 'There is no icon "no-such-icon"' })])
+    expect(pageHtml(result)).toMatch(/class="shade-menu__button"[^>]*>More<\/button>/)
+  })
+
   it('writes this year in the site\'s time zone, never in an interactive part', () => {
     const year = (timeZone: string) => html([widget('y', 'shade:year', {})], { now: new Date('2030-12-31T23:30:00Z'), timeZone })
     expect(year('UTC')).toBe('<shade-year>2030</shade-year>')
