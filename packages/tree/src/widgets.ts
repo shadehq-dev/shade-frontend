@@ -83,9 +83,10 @@ export const WIDGETS: Readonly<Record<WidgetName, ComponentInterface>> = {
     tags: ['a']
   },
   // A site's menu: what it holds (links, dropdowns, a loop over the navigation) in a labelled nav; on narrow screens a
-  // button opens and closes it, and without script it simply shows.
+  // button opens and closes it, and without script it simply shows. `foldAt` names the breakpoint of the site's styles
+  // below which it folds (48rem without one).
   'shade:navigation': {
-    props: { label: { type: 'text' }, toggleLabel: { type: 'text' } },
+    props: { label: { type: 'text' }, toggleLabel: { type: 'text' }, foldAt: { type: 'text', translatable: false } },
     slots: { items: {} },
     phrasing: false,
     interactive: true,

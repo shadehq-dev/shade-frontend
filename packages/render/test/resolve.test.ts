@@ -653,6 +653,22 @@ describe('resolvePage: widgets', () => {
     expect(render([bound]).issues.map(issue => issue.reason)).toContain('An icon\'s properties are fixed when it renders')
   })
 
+  it('puts an instance\'s classes on the widget\'s outermost element, after its own, and counts them', () => {
+    const classed = (node: TreeNode, classes: string[]) => ({ ...node, classes }) as TreeNode
+    const nav = render([classed(widget('n', 'shade:navigation', {}, { items: [] }), ['site-menu', 'wide'])])
+    expect(pageHtml(nav)).toMatch(/^<shade-navigation class="shade-navigation site-menu wide">/)
+    expect(nav.classes).toEqual(['site-menu', 'wide'])
+    // A widget with no class of its own, and one written as a framework's icon.
+    expect(html([classed(widget('y', 'shade:year', {}), ['small'])], { now: new Date('2030-06-01T12:00:00Z') })).toBe('<shade-year class="small">2030</shade-year>')
+    expect(html([classed(widget('i', 'shade:icon', { name: lit('mail') }), ['big'])])).toMatch(/^<shade-icon class="big">/)
+    expect(html([classed(widget('c', 'shade:code', { code: lit({ en: 'x' }), language: lit('plain') }), ['tight'])])).toMatch(/^<pre class="shade-code-block tight"/)
+    // A menu item's on its list item, a tab's on its tab.
+    const item = classed(widget('a', 'shade:menu-item', { label: lit({ en: 'A' }), link: lit({ kind: 'url', url: 'https://example.com' }) }), ['entry'])
+    expect(html([widget('m', 'shade:menu', { label: lit({ en: 'More' }) }, { items: [item] })])).toContain('<li class="entry">')
+    const tab = classed(widget('t', 'shade:tab', { label: lit({ en: 'One' }) }, { content: [] }), ['pill'])
+    expect(html([widget('ts', 'shade:tabs', {}, { tabs: [tab] })])).toMatch(/class="shade-tabs__tab pill"/)
+  })
+
   it('writes this year in the site\'s time zone, never in an interactive part', () => {
     const year = (timeZone: string) => html([widget('y', 'shade:year', {})], { now: new Date('2030-12-31T23:30:00Z'), timeZone })
     expect(year('UTC')).toBe('<shade-year>2030</shade-year>')
@@ -857,6 +873,15 @@ describe('resolvePage: widget refusals, live properties and ids', () => {
     }
     // Its name and button are read before the page is: fixed when it renders.
     expect(reasons([interactive(nav({ label: bound('state.word') }))])).toContain('A navigation\'s properties are fixed when it renders')
+  })
+
+  it('marks a navigation with the breakpoint it folds at, and refuses one that is no breakpoint id', () => {
+    const nav = (props: Record<string, unknown> = {}) => widget('n', 'shade:navigation', props, { items: [] })
+    expect(html([nav()])).toMatch(/^<shade-navigation class="shade-navigation">/)
+    expect(html([nav({ foldAt: lit('wide') })])).toMatch(/^<shade-navigation class="shade-navigation" data-shade-fold="wide">/)
+    const odd = render([nav({ foldAt: lit('Not a key') })])
+    expect(pageHtml(odd)).toMatch(/^<shade-navigation class="shade-navigation">/)
+    expect(odd.issues).toEqual([expect.objectContaining({ code: 'widget', place: 'props.foldAt' })])
   })
 
   it('reports a property that is fixed when a widget renders, and says nothing of one that may change', () => {

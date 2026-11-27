@@ -66,6 +66,8 @@ export interface RenderedElement extends RenderedBase {
   /** The events it answers (decision 0015: `click`, `keydown`…), inside a client island. */
   events: readonly string[]
   children: RenderedNode[]
+  /** A navigation's `foldAt` (`shade:navigation`): the breakpoint it folds at, or `none`. */
+  foldAt?: string | undefined
 }
 
 export interface RenderedText extends RenderedBase {
@@ -404,6 +406,7 @@ function expandWidget(state: Expansion, task: Task, node: ComponentNode): void {
     kind: 'element',
     tag: node.component === 'shade:navigation' ? 'nav' : 'div',
     synthetic: 'widget',
+    ...(node.component === 'shade:navigation' ? foldOf(node.props?.foldAt) : {}),
     attributes: new Map(),
     classes: [],
     local: [],
@@ -498,6 +501,12 @@ function expandNode(state: Expansion, task: Task): void {
     case 'embed': return expandEmbed(state, task, node)
     case 'component': return expandComponent(state, task, node)
   }
+}
+
+/** A navigation's `foldAt` when it is a literal text (the editor and the AI set it so); nothing otherwise. */
+function foldOf(value: unknown): { foldAt?: string } {
+  const literal = value as { kind?: unknown, value?: unknown } | undefined
+  return literal?.kind === 'literal' && typeof literal.value === 'string' && literal.value ? { foldAt: literal.value } : {}
 }
 
 /**

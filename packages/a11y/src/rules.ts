@@ -75,6 +75,7 @@ export const RULES = {
   'main-missing': warning('A page has a main landmark', '1.3.1', '2.4.1'),
   'nav-label': warning('When a page has more than one navigation, each has a label'),
   'nav-label-unique': warning('Navigations have different labels', '2.4.1'),
+  'navigation-fold': warning('A navigation folds at one of the site\'s breakpoints, or is set never to fold'),
 
   // Styles.
   'contrast': error('Text contrasts with its background in every mode: 4.5:1, or 3:1 for large text', '1.4.3'),

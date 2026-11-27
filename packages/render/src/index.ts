@@ -84,6 +84,7 @@ export {
 export { islandDataScript } from './island-script.ts'
 export { MODE_ATTRIBUTE, MODE_SCRIPT, MODE_STORAGE_KEY, startingMode } from './mode.ts'
 export { type RenderWords } from './widgets.ts'
+export { navigationFoldCss } from './navigation-fold.ts'
 export {
   cacheHeaders,
   renderServerIsland,
