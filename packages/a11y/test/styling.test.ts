@@ -167,6 +167,12 @@ describe('contrast', () => {
     expect(issuesOf(report, 'contrast')).toMatchObject([{ nodeId: 'first-tab', state: 'selected' }, { mode: 'dark' }])
     expect(issuesOf(report, 'contrast')[0]!.message).toContain('Overview')
     expect(issuesOf(checkPage({ page: inMain(tabs), styles: tabStyle({ 'background-color': hex('#171717'), 'color': hex('#ffffff') }) }), 'contrast')).toEqual([])
+    // A menu's links with its item part's classes: the page shown's style too.
+    const linkStyle = (current: Declarations) => site([style('entry', [{ declarations: { 'background-color': hex('#ffffff'), 'color': hex('#171717') } }, { state: 'current', declarations: current }])])
+    const link = use('shade:menu-item', { props: { label: lit({ en: 'English' }), link: lit({ kind: 'url', url: '/en' }) } }, 'english')
+    const menu = { ...use('shade:menu', { props: { label: lit({ en: 'Language' }) }, slots: { items: [link] } }, 'languages'), parts: { item: ['entry'] } } as TreeNode
+    expect(issuesOf(checkPage({ page: inMain(menu), styles: linkStyle({ 'background-color': hex('#171717') }) }), 'contrast')).toMatchObject([{ nodeId: 'english', state: 'current' }, { mode: 'dark' }])
+    expect(issuesOf(checkPage({ page: inMain(menu), styles: linkStyle({ 'background-color': hex('#171717'), 'color': hex('#ffffff') }) }), 'contrast')).toEqual([])
     // A navigation with a dark class: the text in it is checked on that background.
     const dark = site([style('night', [{ declarations: { 'background-color': hex('#111111') } }])])
     const nav = { ...use('shade:navigation', { slots: { items: [p('Unreadable', [], 'nav-text')] } }, 'nav'), classes: ['night'] } as TreeNode

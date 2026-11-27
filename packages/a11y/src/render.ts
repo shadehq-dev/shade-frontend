@@ -443,7 +443,8 @@ function expandWidget(state: Expansion, task: Task, node: ComponentNode): void {
       break
     case 'shade:menu':
       label('label', partsOf('button'), wrapper)
-      holds = element('div', partsOf('list'), wrapper.children, wrapper)
+      // Its items stand in its list, and read the menu's `item` part from it.
+      holds = element('div', partsOf('list'), wrapper.children, wrapper, node.parts ? { parts: node.parts } : {})
       break
     case 'shade:navigation':
       label('toggleLabel', partsOf('toggle'), wrapper)
