@@ -120,7 +120,7 @@ describe('the live and kept code `@shadestack/render` keeps its own copy of', ()
   // The client's entries are for the plugins' client packages; the islands' runtime cannot import them (the client has
   // `@shadestack/render` as a dev dependency), so it holds the same code, kept equal here.
   it('has the live updates and sockets as the client has them', () => {
-    const names = ['listenForChanges', 'FIRST_RETRY_MS', 'MAX_RETRY_MS', 'FINAL', 'FIRST_WAIT_MS', 'MAX_WAIT_MS', 'MAX_ATTEMPTS', 'backoff', 'socketAddress', 'openSocket']
+    const names = ['listenForChanges', 'FIRST_RETRY_MS', 'MAX_RETRY_MS', 'MAX_RETRIES', 'FINAL', 'FIRST_WAIT_MS', 'MAX_WAIT_MS', 'MAX_ATTEMPTS', 'backoff', 'socketAddress', 'openSocket']
     expect(differences(resolve(root, 'packages/client/src/live.ts'), resolve(root, 'packages/render/src/live.ts'), names)).toEqual([])
   })
 

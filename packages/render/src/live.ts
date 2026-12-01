@@ -19,35 +19,35 @@ export type SocketStatus = 'connecting' | 'open' | 'closed' | 'failed'
 /** How long `listenForChanges` waits before it opens a stream the browser gave up on again: doubling up to the maximum. */
 const FIRST_RETRY_MS = 500
 const MAX_RETRY_MS = 10_000
+/** Failures in a row, none of them followed by an open, after which `listenForChanges` stops trying. */
+const MAX_RETRIES = 20
 
 /**
  * A route's realtime updates as server-sent events (decision 0014 point 11), with the visitor's cookies. Each `changed`
  * event only says "ask again", never what changed: the route's own check decides what the page sees. The browser
  * reconnects by itself after a dropped stream; once it is back, something may have changed meanwhile. When the browser
  * gives up on the stream (the server answered something other than a stream, such as a 502 or 503 while a container
- * restarts), it is opened again after 500 ms, then twice as long each time up to 10 s, starting over once it opens.
- * Returns the function that stops listening.
+ * restarts), it is opened again after about 500 ms, then twice as long each time up to 10 s (each wait drawn from half
+ * to one and a half times that, so pages do not all return together), starting over once it opens, and it gives up after
+ * 20 failures in a row. Returns the function that stops listening.
  */
-export function listenForChanges(address: string, changed: () => void, options: { schedule?: (run: () => void, ms: number) => () => void } = {}): () => void {
+export function listenForChanges(address: string, changed: () => void): () => void {
   const Source = globalThis.EventSource as typeof EventSource | undefined
   if (!Source) return () => {}
-  const schedule = options.schedule ?? ((run, ms) => {
-    const timer = setTimeout(run, ms)
-    return () => clearTimeout(timer)
-  })
   let source: EventSource | null = null
-  let cancel: (() => void) | null = null
+  let timer: ReturnType<typeof setTimeout> | undefined
   let stopped = false
   let wait = FIRST_RETRY_MS
+  let failures = 0
   // True once the stream has been open or has failed: the next time it opens, the page asks again.
   let behind = false
   const connect = () => {
-    cancel = null
     const current = new Source(address, { withCredentials: true })
     source = current
     current.addEventListener('changed', () => changed())
     current.addEventListener('open', () => {
       wait = FIRST_RETRY_MS
+      failures = 0
       if (behind) changed()
       behind = true
     })
@@ -56,14 +56,15 @@ export function listenForChanges(address: string, changed: () => void, options: 
       // Still connecting: the browser tries again by itself. Closed: it will not.
       if (stopped || current.readyState !== 2) return
       current.close()
-      cancel = schedule(connect, wait)
+      if (++failures >= MAX_RETRIES) return
+      timer = setTimeout(connect, wait * (0.5 + Math.random()))
       wait = Math.min(MAX_RETRY_MS, wait * 2)
     })
   }
   connect()
   return () => {
     stopped = true
-    cancel?.()
+    clearTimeout(timer)
     source?.close()
   }
 }
