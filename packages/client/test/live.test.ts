@@ -41,6 +41,8 @@ class FakeSocket extends EventTarget {
 class FakeSource extends EventTarget {
   static all: FakeSource[] = []
   closed = false
+  /** 0 connecting, 1 open, 2 closed, as an EventSource's. */
+  readyState = 0
   readonly url: string
   readonly init: EventSourceInit
   constructor(url: string, init: EventSourceInit) {
@@ -52,6 +54,13 @@ class FakeSource extends EventTarget {
 
   close() {
     this.closed = true
+    this.readyState = 2
+  }
+
+  /** The browser gave up: the server answered with something that is no stream (a 502, a 503). */
+  refused() {
+    this.readyState = 2
+    this.dispatchEvent(new Event('error'))
   }
 }
 
@@ -77,6 +86,74 @@ describe('listenForChanges', () => {
     expect(changed).toHaveBeenCalledTimes(2)
     stop()
     expect(source.closed).toBe(true)
+  })
+
+  it('opens the stream again after the browser gave up on it, waiting 500 ms and then twice as long up to 10 s, and asks again once it is back', () => {
+    vi.stubGlobal('EventSource', FakeSource)
+    const changed = vi.fn()
+    const waits: number[] = []
+    const runs: (() => void)[] = []
+    listenForChanges('/x', changed, { schedule: (run, ms) => {
+      waits.push(ms)
+      runs.push(run)
+      return () => {}
+    } })
+    FakeSource.all[0]!.dispatchEvent(new Event('open'))
+    // A 502 as the container restarts: closed for good by the browser, so it is opened again.
+    FakeSource.all[0]!.refused()
+    expect(waits).toEqual([500])
+    runs.shift()!()
+    expect(FakeSource.all).toHaveLength(2)
+    FakeSource.all[1]!.refused()
+    runs.shift()!()
+    FakeSource.all[2]!.refused()
+    runs.shift()!()
+    expect(waits).toEqual([500, 1000, 2000])
+    expect(changed).not.toHaveBeenCalled()
+    // Back: the page asks again, and the wait starts over.
+    FakeSource.all[3]!.dispatchEvent(new Event('open'))
+    expect(changed).toHaveBeenCalledTimes(1)
+    FakeSource.all[3]!.refused()
+    expect(waits.at(-1)).toBe(500)
+    for (let i = 0; i < 8; i++) {
+      runs.shift()!()
+      FakeSource.all.at(-1)!.refused()
+    }
+    expect(Math.max(...waits)).toBe(10_000)
+  })
+
+  it('asks again when the stream opens after a failure that came before it ever opened', () => {
+    vi.stubGlobal('EventSource', FakeSource)
+    const changed = vi.fn()
+    const runs: (() => void)[] = []
+    listenForChanges('/x', changed, { schedule: (run) => {
+      runs.push(run)
+      return () => {}
+    } })
+    FakeSource.all[0]!.refused()
+    runs.shift()!()
+    FakeSource.all[1]!.dispatchEvent(new Event('open'))
+    expect(changed).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves a stream the browser is retrying by itself alone, and stops for good when told to', () => {
+    vi.stubGlobal('EventSource', FakeSource)
+    const waits: number[] = []
+    const cancelled = vi.fn()
+    const stop = listenForChanges('/x', vi.fn(), { schedule: (_run, ms) => {
+      waits.push(ms)
+      return cancelled
+    } })
+    // Still connecting after a dropped stream: the browser's own retry.
+    FakeSource.all[0]!.dispatchEvent(new Event('error'))
+    expect(waits).toEqual([])
+    FakeSource.all[0]!.refused()
+    expect(waits).toEqual([500])
+    stop()
+    expect(cancelled).toHaveBeenCalled()
+    // A stream refused after stopping is not opened again.
+    FakeSource.all[0]!.refused()
+    expect(FakeSource.all).toHaveLength(1)
   })
 
   it('listens to nothing without EventSource (a server, an old browser)', () => {
