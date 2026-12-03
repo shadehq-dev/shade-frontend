@@ -1,0 +1,83 @@
+---
+/**
+ * A product's page: read on the server from the shop (`getProduct`: its variants, today's prices and whether each can
+ * be bought now), and its Add to cart, a small island on the visitor's cart (`createCart`). The cart lives on SHADE;
+ * the browser keeps its id under `shade.kept.cart`, the key the shop's own starter components keep it under.
+ */
+import { ShadeApiError } from '@shadestack/client'
+import { getProduct } from '@shadestack/commerce-client'
+import { SHADE_API_URL } from 'astro:env/server'
+import Layout from '../../layouts/Layout.astro'
+import { fill } from '../../lib/words'
+import { language, words } from '../../lib/shade'
+
+const slug = Astro.params.slug ?? ''
+const product = await getProduct({ slug, locale: language }, { baseUrl: SHADE_API_URL }).catch((error: unknown) => {
+  if (error instanceof ShadeApiError && error.status === 404) return null
+  throw error
+})
+if (!product) Astro.response.status = 404
+const buyable = product?.variants.filter(variant => variant.available) ?? []
+---
+
+<Layout title={product?.title ?? words.notFound}>
+  {product ? (
+    <article aria-labelledby="product-title">
+      <h1 id="product-title">{product.title}</h1>
+      {!product.choose && <p class="price">{product.price}{product.was && <> <s>{fill(words.was, { price: product.was })}</s></>}</p>}
+      <form class="add" data-sku={product.choose ? '' : product.sku}>
+        {product.choose && (
+          <label>
+            <span>{words.variant}</span>
+            <select name="sku" required>
+              {product.variants.map(variant => (
+                <option value={variant.sku} disabled={!variant.available}>
+                  {variant.label}: {variant.price}{!variant.available ? ` (${words.soldOut})` : variant.low ? ` (${words.low})` : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label>
+          <span>{words.quantity}</span>
+          <input name="quantity" type="number" inputmode="numeric" min="1" max="99" value="1" required />
+        </label>
+        <button type="submit" disabled={buyable.length === 0}>{buyable.length ? words.addToCart : words.soldOut}</button>
+        <p role="status" aria-live="polite"></p>
+        <noscript><p>{words.noScript}</p></noscript>
+      </form>
+    </article>
+  ) : (
+    <p>{words.notFound} <a href="/">{words.shop}</a></p>
+  )}
+</Layout>
+
+<script>
+  import { createCart } from '@shadestack/commerce-client'
+  import { h, pageSettings, say } from '../../lib/dom'
+  import { problemText } from '../../lib/words'
+
+  const form = document.querySelector<HTMLFormElement>('form.add')
+  if (form) {
+    const { accountUrl, language, words } = pageSettings()
+    const cart = createCart({ baseUrl: accountUrl, locale: language })
+    const status = form.querySelector('[role="status"]')!
+    const button = form.querySelector('button')!
+    form.addEventListener('submit', (event) => {
+      event.preventDefault()
+      if (!form.reportValidity()) return
+      const values = new FormData(form)
+      const sku = form.dataset.sku || String(values.get('sku') ?? '')
+      button.disabled = true
+      say(status, words.adding)
+      cart.add(sku, Number(values.get('quantity') ?? 1)).then(() => {
+        status.replaceChildren(`${words.added} `, h('a', { href: '/cart' }, words.viewCart))
+      }, () => {
+        const { error } = cart.store.getSnapshot()
+        say(status, error ? problemText(words, error) : words.failed)
+      }).finally(() => {
+        button.disabled = false
+      })
+    })
+  }
+</script>

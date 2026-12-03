@@ -1,0 +1,180 @@
+---
+/**
+ * The visitor's account: signing in with SHADE's accounts (`/api/v1/account/sign-in`, from the browser, so the session
+ * cookie is SHADE's), then their appointments from today on, which they can cancel (`createMyAppointments`), and how
+ * their reminders reach them (`createReminderChoice`). Appointments are theirs when they were placed with the
+ * account's email address, as a guest too.
+ */
+import Layout from '../layouts/Layout.astro'
+import { words } from '../lib/shade'
+---
+
+<Layout title={words.accountTitle}>
+  <h1>{words.accountTitle}</h1>
+  <p class="who" role="status" aria-live="polite">{words.loading}</p>
+
+  <form class="sign-in" hidden>
+    <p>{words.signInIntro}</p>
+    <label>
+      <span>{words.email}</span>
+      <input name="email" type="email" autocomplete="email" required />
+    </label>
+    <label>
+      <span>{words.password}</span>
+      <input name="password" type="password" autocomplete="current-password" required />
+    </label>
+    <button type="submit">{words.signIn}</button>
+    <p role="alert"></p>
+  </form>
+
+  <div class="mine" hidden>
+    <button type="button" class="quiet sign-out">{words.signOut}</button>
+    <section class="appointments" aria-labelledby="appointments-title">
+      <h2 id="appointments-title">{words.myAppointments}</h2>
+      <p role="status" aria-live="polite"></p>
+      <div class="list"></div>
+    </section>
+    <form class="reminders" aria-labelledby="reminders-title">
+      <h2 id="reminders-title">{words.reminders}</h2>
+      <p>{words.remindersIntro}</p>
+      <div class="list"></div>
+      <button type="submit" class="quiet">{words.saveReminders}</button>
+      <p role="status" aria-live="polite"></p>
+    </form>
+  </div>
+  <noscript><p>{words.noScript}</p></noscript>
+</Layout>
+
+<style is:global>
+  .mine { display: grid; gap: 2rem; }
+  .mine ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.75rem; }
+  .mine li { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; border-bottom: 1px solid var(--soft); padding-bottom: 0.75rem; }
+</style>
+
+<script>
+  import { createMyAppointments, createReminderChoice } from '@shadestack/appointments-client'
+  import { h, pageSettings, say, show } from '../lib/dom'
+  import { fill, problemText } from '../lib/words'
+
+  const { accountUrl, language, words } = pageSettings()
+  const who = document.querySelector('.who')!
+  const signInForm = document.querySelector<HTMLFormElement>('form.sign-in')!
+  const mine = document.querySelector<HTMLElement>('.mine')!
+
+  /** SHADE's accounts' own routes (not a plugin's): JSON, with the visitor's cookies. */
+  const accounts = (path: string, body?: unknown) => fetch(`${accountUrl}/api/v1/account${path}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    credentials: 'include',
+    headers: { accept: 'application/json', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) })
+  })
+
+  const dateAndTime = new Intl.DateTimeFormat(language, { dateStyle: 'full', timeStyle: 'short' })
+
+  function showAppointments() {
+    const appointments = createMyAppointments({ baseUrl: accountUrl })
+    const section = document.querySelector('.appointments')!
+    const status = section.querySelector('[role="status"]')!
+    let cancelled = false
+    appointments.store.subscribe(({ status: now, data, error }) => {
+      if (now === 'loading' && !data.appointments) say(status, words.loading)
+      else if (now === 'saving') say(status, words.saving)
+      else if (error) say(status, problemText(words, error))
+      else if (cancelled) say(status, words.cancelledNow)
+      else say(status, data.appointments?.length === 0 ? words.noAppointments : '')
+      if (!data.appointments) return
+      show(section.querySelector('.list')!, h('ul', {}, ...data.appointments.map((appointment) => {
+        const when = dateAndTime.format(new Date(appointment.start))
+        return h('li', {},
+          h('span', {}, when),
+          appointment.location && h('span', {}, appointment.location),
+          appointment.service && h('span', {}, appointment.service),
+          appointment.canceled && h('strong', {}, words.cancelled),
+          appointment.cancel && !appointment.canceled && h('button', {
+            'type': 'button',
+            'class': 'quiet',
+            'id': `cancel-${appointment.id}`,
+            'aria-label': fill(words.cancelAppointment, { date: when }),
+            'disabled': data.cancelling === appointment.id,
+            'onclick': () => appointments.cancel(appointment.id).then(() => {
+              cancelled = true
+              say(status, words.cancelledNow)
+              // The button is gone with the cancelled appointment: the focus goes to its list's heading.
+              section.querySelector<HTMLElement>('h2')!.focus()
+            }, () => {})
+          }, words.cancel)
+        )
+      })))
+    })
+    section.querySelector('h2')!.setAttribute('tabindex', '-1')
+    appointments.load().catch(() => {})
+  }
+
+  function showReminders() {
+    const reminders = createReminderChoice({ baseUrl: accountUrl })
+    const form = document.querySelector<HTMLFormElement>('form.reminders')!
+    const status = form.querySelector('[role="status"]')!
+    let drawn = false
+    reminders.store.subscribe(({ status: now, data, error }) => {
+      if (error) say(status, problemText(words, error))
+      else if (now === 'saving') say(status, words.saving)
+      if (!data.methods || drawn) return
+      drawn = true
+      show(form.querySelector('.list')!, ...data.methods.map(method => h('label', {},
+        h('input', { type: 'checkbox', name: 'method', value: method.name, checked: method.chosen }),
+        `${words.method[method.name] ?? method.name}${method.ready ? '' : ` ${words.notReady}`}`
+      )))
+    })
+    form.addEventListener('submit', (event) => {
+      event.preventDefault()
+      const chosen = new FormData(form).getAll('method').map(String)
+      reminders.choose(chosen).then(() => say(status, words.remindersSaved), () => {})
+    })
+    reminders.load().catch(() => {})
+  }
+
+  function signedIn(account: { name: string, email: string }) {
+    signInForm.hidden = true
+    mine.hidden = false
+    say(who, fill(words.signedInAs, { name: account.name || account.email }))
+    showAppointments()
+    showReminders()
+  }
+
+  function signedOut() {
+    mine.hidden = true
+    signInForm.hidden = false
+    say(who, '')
+  }
+
+  accounts('/session').then(async (response) => {
+    const { account } = (response.ok ? await response.json() : { account: null }) as { account: { name: string, email: string } | null }
+    if (account) signedIn(account)
+    else signedOut()
+  }, () => say(who, words.offline))
+
+  signInForm.addEventListener('submit', (event) => {
+    event.preventDefault()
+    const alert = signInForm.querySelector('[role="alert"]')!
+    say(alert, '')
+    if (!signInForm.reportValidity()) return
+    const values = new FormData(signInForm)
+    say(who, words.signingIn)
+    accounts('/sign-in', { email: String(values.get('email') ?? ''), password: String(values.get('password') ?? '') }).then(async (response) => {
+      if (response.ok) {
+        signedIn(((await response.json()) as { account: { name: string, email: string } }).account)
+        return
+      }
+      say(who, '')
+      const body = await response.json().catch(() => null) as { error?: { code?: string, key?: string } } | null
+      say(alert, response.status === 401 || response.status === 403 ? words.signInRefused : problemText(words, { status: response.status, code: body?.error?.code ?? null, key: body?.error?.key ?? null }))
+    }, () => {
+      say(who, '')
+      say(alert, words.offline)
+    })
+  })
+
+  document.querySelector('.sign-out')!.addEventListener('click', () => {
+    accounts('/sign-out', {}).then(() => location.reload(), () => say(who, words.offline))
+  })
+</script>

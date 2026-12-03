@@ -1,0 +1,129 @@
+---
+/**
+ * The visitor's account: signing in with SHADE's accounts (`/api/v1/account/sign-in`, from the browser, so the session
+ * cookie is SHADE's), then their own orders (`createMyOrders`). Orders are theirs when they were placed with the
+ * account's email address, as a guest too.
+ */
+import Layout from '../layouts/Layout.astro'
+import { words } from '../lib/shade'
+---
+
+<Layout title={words.accountTitle}>
+  <h1>{words.accountTitle}</h1>
+  <p class="who" role="status" aria-live="polite">{words.loading}</p>
+
+  <form class="sign-in" hidden>
+    <p>{words.signInIntro}</p>
+    <label>
+      <span>{words.email}</span>
+      <input name="email" type="email" autocomplete="email" required />
+    </label>
+    <label>
+      <span>{words.password}</span>
+      <input name="password" type="password" autocomplete="current-password" required />
+    </label>
+    <button type="submit">{words.signIn}</button>
+    <p role="alert"></p>
+  </form>
+
+  <div class="mine" hidden>
+    <button type="button" class="quiet sign-out">{words.signOut}</button>
+    <section class="orders" aria-labelledby="orders-title">
+      <h2 id="orders-title">{words.myOrders}</h2>
+      <p role="status" aria-live="polite"></p>
+      <div class="list"></div>
+    </section>
+  </div>
+  <noscript><p>{words.noScript}</p></noscript>
+</Layout>
+
+<style is:global>
+  .mine { display: grid; gap: 2rem; }
+  .mine ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.75rem; }
+  .mine li { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; border-bottom: 1px solid var(--soft); padding-bottom: 0.75rem; }
+</style>
+
+<script>
+  import { createMyOrders } from '@shadestack/commerce-client'
+  import { h, pageSettings, say, show } from '../lib/dom'
+  import { fill, problemText } from '../lib/words'
+
+  const { accountUrl, language, words } = pageSettings()
+  const who = document.querySelector('.who')!
+  const signInForm = document.querySelector<HTMLFormElement>('form.sign-in')!
+  const mine = document.querySelector<HTMLElement>('.mine')!
+
+  /** SHADE's accounts' own routes (not a plugin's): JSON, with the visitor's cookies. */
+  const accounts = (path: string, body?: unknown) => fetch(`${accountUrl}/api/v1/account${path}`, {
+    method: body === undefined ? 'GET' : 'POST',
+    credentials: 'include',
+    headers: { accept: 'application/json', ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) })
+  })
+
+  const date = new Intl.DateTimeFormat(language, { dateStyle: 'long' })
+
+  function showOrders() {
+    const orders = createMyOrders({ baseUrl: accountUrl, locale: language })
+    const section = document.querySelector('.orders')!
+    const status = section.querySelector('[role="status"]')!
+    orders.store.subscribe(({ status: now, data, error }) => {
+      if (now === 'loading') say(status, words.loading)
+      else if (error) say(status, problemText(words, error))
+      else say(status, data.orders?.length === 0 ? words.noOrders : '')
+      if (data.orders) {
+        show(section.querySelector('.list')!, h('ul', {}, ...data.orders.map(order => h('li', {},
+          h('a', { href: `/order?order=${encodeURIComponent(order.id)}` }, order.number),
+          h('span', {}, fill(words.placedOn, { date: date.format(new Date(order.placed)) })),
+          h('span', {}, words.orderStatus[order.status] ?? order.status),
+          h('span', {}, order.total)
+        ))))
+      }
+    })
+    orders.load().catch(() => {})
+  }
+
+  function signedIn(account: { name: string, email: string }) {
+    signInForm.hidden = true
+    mine.hidden = false
+    say(who, fill(words.signedInAs, { name: account.name || account.email }))
+    showOrders()
+  }
+
+  function signedOut() {
+    mine.hidden = true
+    signInForm.hidden = false
+    say(who, '')
+  }
+
+  accounts('/session').then(async (response) => {
+    const { account } = (response.ok ? await response.json() : { account: null }) as { account: { name: string, email: string } | null }
+    if (account) signedIn(account)
+    else signedOut()
+  }, () => say(who, words.offline))
+
+  signInForm.addEventListener('submit', (event) => {
+    event.preventDefault()
+    const alert = signInForm.querySelector('[role="alert"]')!
+    say(alert, '')
+    if (!signInForm.reportValidity()) return
+    const values = new FormData(signInForm)
+    say(who, words.signingIn)
+    accounts('/sign-in', { email: String(values.get('email') ?? ''), password: String(values.get('password') ?? '') }).then(async (response) => {
+      if (response.ok) {
+        signedIn(((await response.json()) as { account: { name: string, email: string } }).account)
+        return
+      }
+      say(who, '')
+      const body = await response.json().catch(() => null) as { error?: { code?: string, key?: string } } | null
+      say(alert, response.status === 401 || response.status === 403 ? words.signInRefused : problemText(words, { status: response.status, code: body?.error?.code ?? null, key: body?.error?.key ?? null }))
+    }, () => {
+      say(who, '')
+      say(alert, words.offline)
+    })
+  })
+
+  document.querySelector('.sign-out')!.addEventListener('click', () => {
+    accounts('/sign-out', {}).then(() => location.reload(), () => say(who, words.offline))
+  })
+</script>

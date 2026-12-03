@@ -1,0 +1,24 @@
+{
+  "name": "@shadestack/starter-shop",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "description": "A shop on SHADE in Astro: product pages, a cart and checkout, an order page that follows the payment, and an account page with the visitor's own orders, on the commerce plugin's client package, without the website plugin.",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "typecheck": "astro check",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "@astrojs/node": "^11.1.11",
+    "@shadestack/client": "workspace:*",
+    "@shadestack/commerce-client": "workspace:*",
+    "astro": "^7.4.6"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "typescript": "npm:@typescript/typescript6@^6.0.2"
+  }
+}

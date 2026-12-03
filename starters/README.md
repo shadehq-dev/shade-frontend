@@ -21,11 +21,14 @@ Template sites on SHADE: Shade Desk copies `starters/<name>/` into a new site's 
 | `content-site/` | A blog or news site in the site's languages: lists, article pages, search, a sitemap, the consent banner, rebuild on publish | Astro 7, Node server |
 | `internal-tool/` | Not a website: a stock view for the team on the data API with a data token, behind a password; saves checked against what the page read | Astro 7, Node server |
 | `lead-site/` | A landing page with a form of the forms plugin (its consent box and SHADE's spam check), sent to the forms inbox | Astro 7, Node server |
-| `shop-and-booking/` | A shop and bookings on the commerce and appointments plugins' client packages: product pages, cart and checkout, an order page that follows the payment, booking free times live, and the visitor's own orders and appointments | Astro 7, Node server |
+| `shop/` | A shop on the commerce plugin's client package, without bookings: product pages, cart and checkout, an order page that follows the payment, and the visitor's own orders | Astro 7, Node server |
+| `bookings/` | Appointments on the appointments plugin's client package, without a shop: booking free times live, a waitlist for full times, and the visitor's own appointments and reminders | Astro 7, Node server |
+| `shop-and-booking/` | `shop/` and `bookings/` on one site, as the example of both: one account page lists the orders, the appointments and the reminders choice | Astro 7, Node server |
 
 Each depends on SHADE's packages by `workspace:*`, so SHADE's checks build it: `pnpm test:starters` (every starter's
 typecheck and its own tests, where it has them, and its build; `scripts/starters.mjs`), on every CI run. A copy outside this repository
 depends on the published packages instead, or links them from a SHADE checkout. A starter that needs SHADE's test
-instance to show it works has browser tests in `e2e/starters/`, run in the SHADE workspace: `pnpm test:e2e:starters`.
+instance to show it works has browser tests in `e2e/starters/`, run in the SHADE workspace: `pnpm test:e2e:starters`
+(every starter that has them, one after the other) or `pnpm test:e2e:starters shop` for one.
 
 The guide: shade-docs `content/4.developers/7.frameworks/index.md` (Sites in other frameworks).

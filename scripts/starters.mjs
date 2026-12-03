@@ -1,7 +1,7 @@
 // The template sites in starters/ (Desk copies one into a new site) built by SHADE's own checks, so a starter never
 // drifts from the packages it shows:
 //
-//   pnpm test:starters [<starter>…]   → every starter, or those named (astro, content-site, next, nuxt, sveltekit)
+//   pnpm test:starters [<starter>…]   → every starter, or those named (astro, bookings, content-site, internal-tool, lead-site, next, nuxt, shop, shop-and-booking, sveltekit)
 //
 // Each starter's `typecheck` and its own `test`, when it has them, then its `build`. A starter reads SHADE per request, so its build needs
 // no running SHADE: only stand-in values for the variables a build reads.

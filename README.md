@@ -16,7 +16,7 @@ Free under the Apache License 2.0 (`LICENSE`, `NOTICE`). The name and logo come 
 | `packages/next`, `nuxt`, `sveltekit` | The adapters for Next.js, Nuxt and SvelteKit, each on a version line of its own. |
 | `packages/cloudflare` | `@shadestack/cloudflare`: running a site on Cloudflare's runtime. |
 | `packages/tree`, `expressions`, `styles`, `render`, `interactions`, `a11y` | The website editor's packages: the node tree, expressions, styles, the rendering core, interactions and the accessibility checker. |
-| `starters/` | Starting sites: one per framework (`astro`, `next`, `nuxt`, `sveltekit`) and by use (`content-site`, `lead-site`, `internal-tool`, `shop-and-booking`). |
+| `starters/` | Starting sites: one per framework (`astro`, `next`, `nuxt`, `sveltekit`) and by use (`content-site`, `lead-site`, `internal-tool`, `shop`, `bookings`, `shop-and-booking`). |
 | `e2e/` | Browser tests of the renderer that need no SHADE instance. |
 
 ## Versions

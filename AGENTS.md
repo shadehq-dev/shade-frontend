@@ -40,7 +40,7 @@ rule of SHADE's AGENTS.md holds here too: SHADE gets no category word, and the w
   - `@shadestack/a11y` (`packages/a11y`): the website editor's accessibility checker (decision 0015): checks a tree with its layout, component library, styles and languages, inside components and through every branch, and returns `{ errors, warnings }`; errors block publishing; framework-free, on `@shadestack/tree` and `@shadestack/styles` only; the website plugin runs it on the server as its thread task `accessibility`, in a worker thread with a budget (0013 point 21), for its publish check (0012); core doesn't depend on it.
   - `@shadestack/cloudflare` (`packages/cloudflare`): a site on Cloudflare's runtime, with its template.
 - `starters/`: starting sites, one per framework (`astro`, `next`, `nuxt`, `sveltekit`) and by use (`content-site`,
-  `lead-site`, `internal-tool`, `shop-and-booking`); each starter's README says which files only pages made in SHADE
+  `lead-site`, `internal-tool`, `shop`, `bookings`, `shop-and-booking`); each starter's README says which files only pages made in SHADE
   need. Shade Desk copies them into a new site (`shadehq-dev/shade-desk`).
 - `e2e/`: the renderer's browser tests that need no instance (`@shadestack/frontend-e2e`): the render bundles built with
   esbuild for each framework. `e2e/starters/` (`starters.config.ts`) holds the use-case starters' tests that need
