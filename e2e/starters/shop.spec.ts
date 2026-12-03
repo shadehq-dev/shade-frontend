@@ -119,6 +119,7 @@ test('signed in, the account page lists the visitor\'s own orders', async ({ pag
   await expect(order).toContainText('€ 17,45')
   // Orders only: the appointments are another starter's.
   await expect(page.getByRole('main')).not.toContainText('afspraken')
+  await expect(page.getByRole('main')).not.toContainText('Herinneringen')
   await expectAccessible(page)
 
   await page.getByRole('button', { name: 'Uitloggen' }).click()

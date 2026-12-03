@@ -38,7 +38,7 @@ export function h(tag: string, props: Props = {}, ...children: Child[]): HTMLEle
 
 /**
  * Replaces what `container` shows. The element that had the focus keeps it when the new content has one with the same
- * id, so a visitor changing a quantity with the keyboard stays where they were.
+ * id, so a visitor moving through the free times with the keyboard stays where they were.
  */
 export function show(container: Element, ...children: Child[]): void {
   const focused = container.contains(document.activeElement) ? document.activeElement?.id : undefined

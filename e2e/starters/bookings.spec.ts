@@ -104,6 +104,7 @@ test('signed in, the account page lists the visitor\'s own appointments and keep
   await signInAs(page, visitor.email)
   // Ann has booked nothing, and the shop's orders are another starter's.
   await expect(page.getByText('Je hebt geen afspraken gepland.')).toBeVisible()
+  await expect(page.getByRole('main')).not.toContainText('bestellingen')
   const email = page.getByLabel(/Per e-mail/)
   await expect(email).toBeVisible()
   await email.setChecked(!(await email.isChecked()))

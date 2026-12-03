@@ -152,7 +152,7 @@ export function fill(text: string, values: Record<string, string | number>): str
 
 /**
  * What a failed action means to a visitor, from a store's error: the words for SHADE's message key when the site
- * has them (`commerce.errors.tooManyUnpaid`), else by the answer's status. No answer at all (status null or 0) is the
+ * has them (`appointments.errors.timeTaken`), else by the answer's status. No answer at all (status null or 0) is the
  * network.
  */
 export function problemText(words: Words, error: { status: number | null, code: string | null, key: string | null }): string {

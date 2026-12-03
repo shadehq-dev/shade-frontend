@@ -12,7 +12,7 @@ describe('wordsIn', () => {
     assert.equal(wordsIn('de'), en)
   })
 
-  it('has every word in every language, the order statuses too', () => {
+  it('has every word in every language, the appointment statuses too', () => {
     const shape = (words: object): string[] => Object.entries(words).flatMap(([key, value]) => (typeof value === 'object' ? shape(value as object).map(inner => `${key}.${inner}`) : [key])).sort()
     assert.deepEqual(shape(nl), shape(en))
   })
@@ -20,8 +20,8 @@ describe('wordsIn', () => {
 
 describe('fill', () => {
   it('puts the values in by name and leaves a name it was not given', () => {
-    assert.equal(fill('Remove {title} ({count})', { title: 'Mug', count: 2 }), 'Remove Mug (2)')
-    assert.equal(fill('{price} {other}', { price: '€ 1,00' }), '€ 1,00 {other}')
+    assert.equal(fill('Cancel {title} ({count})', { title: 'Haircut', count: 2 }), 'Cancel Haircut (2)')
+    assert.equal(fill('{time} {other}', { time: '10:00' }), '10:00 {other}')
   })
 })
 
