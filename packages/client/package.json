@@ -10,7 +10,7 @@
     "url": "git+https://github.com/shadehq-dev/shade-frontend.git",
     "directory": "packages/client"
   },
-  "version": "0.1.0",
+  "version": "0.1.0-next.0",
   "private": true,
   "type": "module",
   "description": "SHADE for any framework: the typed read client (decision 0016); with the website editor's packages, a site's pages, the theme as CSS and the editor's canvas (decision website:0002).",
@@ -44,7 +44,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@shadestack/core": "workspace:^0.1.0"
+    "@shadestack/core": "workspace:^0.1.0-next.0"
   },
   "peerDependencies": {
     "@shadestack/interactions": "^0.1.0",

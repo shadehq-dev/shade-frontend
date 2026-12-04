@@ -10,7 +10,7 @@
     "url": "git+https://github.com/shadehq-dev/shade-frontend.git",
     "directory": "packages/astro"
   },
-  "version": "0.1.0",
+  "version": "0.1.0-next.0",
   "private": true,
   "type": "module",
   "description": "SHADE for an Astro site: the shade() integration, the node tree's renderer and the site parts (decisions 0012, 0016).",
@@ -31,7 +31,7 @@
   "dependencies": {
     "@shadestack/client": "workspace:*",
     "@shadestack/render": "workspace:*",
-    "@shadestack/core": "workspace:^0.1.0",
+    "@shadestack/core": "workspace:^0.1.0-next.0",
     "pagefind": "1.6.0",
     "@shadestack/interactions": "workspace:*"
   },
