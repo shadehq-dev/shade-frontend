@@ -17,9 +17,9 @@ test.beforeAll(async ({ browser }) => {
   // The shop sends customers back from paying to its Order page setting: the starter's `/order`, as its README says.
   const page = await browser.newPage()
   await signIn(page, admin.email, admin.password, { at: api })
-  const catalog = await (await page.request.get(`${api}/api/plugins/catalog`)).json() as { name: string, settings: { values: Record<string, unknown> } | null }[]
+  const catalog = await (await page.request.get(`${api}/api/packages/catalog`)).json() as { name: string, settings: { values: Record<string, unknown> } | null }[]
   const values = catalog.find(plugin => plugin.name === 'commerce')!.settings!.values
-  expect((await page.request.put(`${api}/api/plugins/catalog/commerce/settings`, { data: { values: { ...values, confirmationPath: 'order' } } })).ok()).toBe(true)
+  expect((await page.request.put(`${api}/api/packages/catalog/commerce/settings`, { data: { values: { ...values, confirmationPath: 'order' } } })).ok()).toBe(true)
   await page.close()
 })
 

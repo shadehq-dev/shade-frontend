@@ -11,7 +11,7 @@ describe('plugin packages’ site parts (roadmap 15.3)', () => {
   it('fetches them with the build token; an API without them has none', async () => {
     const fetchFn = vi.fn(async () => new Response(JSON.stringify([{ name: 'probe', version: '1.0.0', files: {} }]), { status: 200 }))
     expect(await fetchPluginSites('https://admin.test/', 'shd_x', fetchFn as typeof fetch)).toEqual([{ name: 'probe', version: '1.0.0', files: {} }])
-    expect(fetchFn).toHaveBeenCalledWith('https://admin.test/api/v1/content/plugin-sites', { headers: { authorization: 'Bearer shd_x' } })
+    expect(fetchFn).toHaveBeenCalledWith('https://admin.test/api/v1/content/module-sites', { headers: { authorization: 'Bearer shd_x' } })
     expect(await fetchPluginSites('https://admin.test', undefined, (async () => new Response('', { status: 404 })) as typeof fetch)).toEqual([])
     await expect(fetchPluginSites('https://admin.test', 'bad', (async () => new Response('', { status: 401 })) as typeof fetch)).rejects.toThrow(/answered 401/)
   })

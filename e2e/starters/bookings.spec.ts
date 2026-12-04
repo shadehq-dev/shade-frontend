@@ -19,7 +19,7 @@ test.beforeAll(async ({ browser }) => {
   const page = await browser.newPage()
   await signIn(page, admin.email, admin.password, { at: api })
   // The live free times are the appointments plugin's optional realtime capability, which an admin switches on.
-  expect((await page.request.put(`${api}/api/plugins/capabilities/appointments/realtime`, { data: { on: true } })).ok()).toBe(true)
+  expect((await page.request.put(`${api}/api/packages/capabilities/appointments/realtime`, { data: { on: true } })).ok()).toBe(true)
   await page.close()
 })
 

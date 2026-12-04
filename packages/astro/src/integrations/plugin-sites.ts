@@ -9,7 +9,7 @@ interface PluginSitesOptions {
   apiUrl: string
   /** A read- or build-scope API token (`SHADE_API_TOKEN`). */
   token?: string
-  /** Plugin folders in development mode (decision 0011, `SHADE_DEV_PLUGINS`): their site parts, used by `astro dev` only. */
+  /** Plugin folders in development mode (decision 0011, `SHADE_DEV_MODULES`): their site parts, used by `astro dev` only. */
   devPlugins?: readonly string[]
   /** For tests. */
   fetch?: typeof fetch
@@ -26,7 +26,7 @@ const SAFE_PATH = /^[A-Za-z0-9_@-][A-Za-z0-9._@-]*(\/[A-Za-z0-9_@-][A-Za-z0-9._@
  * these existed (404) has none.
  */
 export async function fetchPluginSites(apiUrl: string, token: string | undefined, fetchFn: typeof fetch = fetch): Promise<ModulePackageSite[]> {
-  const response = await fetchFn(`${apiUrl.replace(/\/+$/, '')}/api/v1/content/plugin-sites`, { headers: token ? { authorization: `Bearer ${token}` } : {} })
+  const response = await fetchFn(`${apiUrl.replace(/\/+$/, '')}/api/v1/content/module-sites`, { headers: token ? { authorization: `Bearer ${token}` } : {} })
   if (response.status === 404) return []
   if (!response.ok) throw new Error(`SHADE answered ${response.status} for the plugins' site parts (${apiUrl}); check SHADE_API_URL and SHADE_API_TOKEN`)
   return await response.json() as ModulePackageSite[]
