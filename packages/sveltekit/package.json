@@ -41,7 +41,7 @@
     "@shadestack/interactions": "workspace:*",
     "@shadestack/render": "workspace:*",
     "@shadestack/tree": "workspace:*",
-    "@sveltejs/kit": "3.3.0",
+    "@sveltejs/kit": "3.4.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
     "@typescript/native": "npm:typescript@^7.0.2",
     "svelte": "^5.57.3",
