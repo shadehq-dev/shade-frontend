@@ -27,7 +27,7 @@ The tool reads one collection, `stock` (`STOCK_COLLECTION`), with a title field 
 collection the team has. Without drafts, a saved count is live at once.
 
 ```ts
-import { defineCollection } from '@shadestack/plugin-sdk/shared'
+import { defineCollection } from '@shadestack/module-sdk/shared'
 
 export const stock = defineCollection({
   slug: 'stock',
