@@ -3,6 +3,14 @@
 The kit's packages share one version line (decision 0016 point 12 in `shadehq-dev/shade`); each release here says which
 SHADE versions it works with. The adapters (`next`, `nuxt`, `sveltekit`) keep changelogs of their own in their folders.
 
+## 0.1.0-next.2
+
+5 December 2026. The pre-release that publishes what 0.1.0-next.1 was to: that tag's release stopped before npm, at
+the framework lines, which installed inside frontend/ where the workspace refuses an install. They now run from the
+workspace's root. It holds what the 0.1.0 section below lists, and anything in it may still change before 0.1.0.
+
+- Works with SHADE `^0.1.0-next.0`, as before.
+
 ## 0.1.0-next.1
 
 4 December 2026. The second pre-release, published to npm under the `next` tag. It holds what the 0.1.0 section below

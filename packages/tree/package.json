@@ -10,7 +10,7 @@
     "url": "git+https://github.com/shadehq-dev/shade-frontend.git",
     "directory": "packages/tree"
   },
-  "version": "0.1.0-next.1",
+  "version": "0.1.0-next.2",
   "private": true,
   "type": "module",
   "description": "The website editor's page tree: node types, values, events and actions, validation, schema versions, tree operations and comparison per node (decision 0015). Framework-free.",
