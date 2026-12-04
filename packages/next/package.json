@@ -26,9 +26,9 @@
     "access": "public"
   },
   "peerDependencies": {
-    "@shadestack/client": "^0.1.0",
-    "@shadestack/interactions": "^0.1.0",
-    "@shadestack/render": "^0.1.0",
+    "@shadestack/client": "^0.1.0-next.0",
+    "@shadestack/interactions": "^0.1.0-next.0",
+    "@shadestack/render": "^0.1.0-next.0",
     "next": "^15.0.0 || ^16.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
