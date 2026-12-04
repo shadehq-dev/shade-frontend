@@ -42,6 +42,6 @@
   },
   "devDependencies": {
     "@types/prismjs": "^1.26.6",
-    "typescript": "npm:@typescript/typescript6@^6.0.2"
+    "typescript": "^7.0.2"
   }
 }
