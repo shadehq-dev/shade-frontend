@@ -14,6 +14,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { workspaceAbove } from './install-guard.mjs'
 import { pnpm } from './pnpm.mjs'
 import { compareVersions } from './version-range.ts'
 
@@ -143,6 +144,13 @@ export function commandsOf(framework, version, { e2e = false } = {}) {
   ]
 }
 
+/**
+ * Where a line's commands run: the SHADE workspace's root when this checkout is its frontend/ folder, where an install
+ * started inside frontend/ is refused (scripts/install-guard.mjs) and the workspace lists the adapters and e2e/ too;
+ * else this checkout.
+ */
+export const commandsDir = (repo = root, read = undefined) => workspaceAbove(repo, read) ?? repo
+
 async function main(args) {
   if (args[0] === 'list') {
     console.info(JSON.stringify(await matrix()))
@@ -165,7 +173,7 @@ async function main(args) {
   }
   console.info(`${FRAMEWORKS[framework].adapter} with ${FRAMEWORKS[framework].packages[0]} ${version ?? installedVersion(framework)}`)
   for (const command of commandsOf(framework, version, { e2e })) {
-    const status = pnpm(command, { cwd: root, stdio: 'inherit' }).status ?? 1
+    const status = pnpm(command, { cwd: commandsDir(), stdio: 'inherit' }).status ?? 1
     if (status !== 0) return status
   }
   return 0
