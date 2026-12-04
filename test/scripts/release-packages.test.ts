@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { afterAll, describe, expect, it } from 'vitest'
-import { builtExports, builtPath, closureOf, exportedAs, exportTarget, importedModules, kitVersion, LICENCE, licenceProblems, NPM_REGISTRY, packedProblems, publishSelection, releaseOptions, releasePackages, stagePlan, stagePlans, stagedProblems, tarballLicence, tarballPaths, tarballProblems, workspacePackages } from '../../scripts/release-packages.mjs'
+import { builtExports, builtPath, closureOf, distTag, exportedAs, exportTarget, importedModules, kitVersion, LICENCE, licenceProblems, NPM_REGISTRY, packedProblems, publishSelection, releaseOptions, releasePackages, stagePlan, stagePlans, stagedProblems, tarballLicence, tarballPaths, tarballProblems, workspacePackages } from '../../scripts/release-packages.mjs'
 
 /*
  * The release of the frontend kit (decisions 0012, 0016 point 12; `pnpm release:packages`). Publishing needs npm's
@@ -294,6 +294,15 @@ describe('a framework adapter\'s own version line (decision 0012 point 7)', () =
     expect(publishSelection(manifests)).toEqual(['@x/tree', '@x/client'])
     expect(publishSelection(manifests, ['next', '@x/nuxt', 'next'])).toEqual(['@x/next', '@x/nuxt'])
     expect(() => publishSelection(manifests, ['tree'])).toThrow('tree is no framework adapter (@x/next, @x/nuxt)')
+  })
+})
+
+describe('the npm dist-tag', () => {
+  it('publishes stable versions as latest and prereleases as next', () => {
+    expect(distTag('0.1.0')).toBe('latest')
+    expect(distTag('1.2.3')).toBe('latest')
+    expect(distTag('0.1.0-next.0')).toBe('next')
+    expect(distTag('0.1.0-rc.1')).toBe('next')
   })
 })
 
