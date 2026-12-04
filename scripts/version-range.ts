@@ -2,7 +2,7 @@
  * Version ranges as npm writes them, without a dependency: `^1.2.0`, `~1.2.0`, `1.2.3`, comparisons
  * (`>=1.2.0 <2.0.0`), alternatives (`^1.0.0 || ^2.0.0`) and `*`. A pre-release comes before its release, as in npm.
  * The release script reads the adapters' ranges of kit versions with it, and the framework matrix orders versions. It
- * is the part of SHADE's `shade/kernel/plugins/compat.ts` these scripts need, copied so this repository runs them
+ * is the part of SHADE's `shade/kernel/modules/compat.ts` these scripts need, copied so this repository runs them
  * without SHADE's source (decision 0016 point 12).
  */
 

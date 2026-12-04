@@ -46,10 +46,10 @@ function differences(ours: string, theirs: string, names: readonly string[]): st
 describe('the version ranges kept in SHADE', () => {
   const NAMES = ['VERSION', 'COMPARATOR', 'parse', 'compare', 'comparePrerelease', 'ceiling', 'matches', 'sets', 'isVersionRange', 'compareVersions', 'satisfiesVersion']
 
-  it('are read the same by scripts/version-range.ts and SHADE\'s kernel/plugins/compat.ts', ({ skip }) => {
+  it('are read the same by scripts/version-range.ts and SHADE\'s kernel/modules/compat.ts', ({ skip }) => {
     const shade = checkout('../shade')
     if (!shade) return skip('SHADE is not checked out next to the frontend kit')
-    expect(differences(resolve(root, 'scripts/version-range.ts'), resolve(shade, 'shade/kernel/plugins/compat.ts'), NAMES)).toEqual([])
+    expect(differences(resolve(root, 'scripts/version-range.ts'), resolve(shade, 'shade/kernel/modules/compat.ts'), NAMES)).toEqual([])
   })
 })
 
