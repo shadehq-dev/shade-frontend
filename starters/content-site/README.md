@@ -28,7 +28,7 @@ collection the site has. Text, slugs and rich text are kept per language and cou
 index serves the newest-first sort.
 
 ```ts
-import { defineCollection } from '@shadestack/plugin-sdk/shared'
+import { defineCollection } from '@shadestack/module-sdk/shared'
 
 export const articles = defineCollection({
   slug: 'articles',

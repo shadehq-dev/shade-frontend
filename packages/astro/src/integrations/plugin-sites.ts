@@ -2,7 +2,7 @@ import type { AstroIntegration } from 'astro'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { PluginPackageSite } from '@shadestack/core/schema'
+import type { ModulePackageSite } from '@shadestack/core/schema'
 
 interface PluginSitesOptions {
   /** SHADE's address, e.g. `https://admin.example.com`. */
@@ -25,18 +25,18 @@ const SAFE_PATH = /^[A-Za-z0-9_@-][A-Za-z0-9._@-]*(\/[A-Za-z0-9_@-][A-Za-z0-9._@
  * The site parts of the server packages installed on SHADE: their `site/` and `shared/` sources. An API from before
  * these existed (404) has none.
  */
-export async function fetchPluginSites(apiUrl: string, token: string | undefined, fetchFn: typeof fetch = fetch): Promise<PluginPackageSite[]> {
+export async function fetchPluginSites(apiUrl: string, token: string | undefined, fetchFn: typeof fetch = fetch): Promise<ModulePackageSite[]> {
   const response = await fetchFn(`${apiUrl.replace(/\/+$/, '')}/api/v1/content/plugin-sites`, { headers: token ? { authorization: `Bearer ${token}` } : {} })
   if (response.status === 404) return []
   if (!response.ok) throw new Error(`SHADE answered ${response.status} for the plugins' site parts (${apiUrl}); check SHADE_API_URL and SHADE_API_TOKEN`)
-  return await response.json() as PluginPackageSite[]
+  return await response.json() as ModulePackageSite[]
 }
 
 /**
  * Writes each package's site part into `<dir>/<name>/` (emptied first, so a removed package leaves nothing) and
  * returns the entries to import: `<dir>/<name>/site/index.ts` of every package that has one.
  */
-export function writePluginSites(sites: readonly PluginPackageSite[], dir: string): { name: string, entry: string }[] {
+export function writePluginSites(sites: readonly ModulePackageSite[], dir: string): { name: string, entry: string }[] {
   rmSync(dir, { recursive: true, force: true })
   const entries: { name: string, entry: string }[] = []
   for (const site of sites) {

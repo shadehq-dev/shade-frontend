@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { siteE2eConfig } from '@shadestack/e2e/plugin-config'
+import { siteE2eConfig } from '@shadestack/e2e/module-config'
 
 /*
  * The use-case starters' browser tests that need SHADE's test instance (decision 0016 point 12.6): run in the SHADE

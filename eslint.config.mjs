@@ -32,7 +32,7 @@ const OUTER_SUBMODULES = outerSubmoduleGlobs()
 const SITES_READ_OVER_HTTP = {
   'no-restricted-imports': ['error', {
     patterns: [{
-      regex: '^(@shadestack/(core(?!/(schema|sdk)$)|plugin-sdk|e2e)($|/.*)|drizzle-orm(/.*)?|postgres|sharp|ioredis(/.*)?|@modelcontextprotocol/.*)$',
+      regex: '^(@shadestack/(core(?!/(schema|sdk)$)|module-sdk|e2e)($|/.*)|drizzle-orm(/.*)?|postgres|sharp|ioredis(/.*)?|@modelcontextprotocol/.*)$',
       message: 'Sites read content through the read client over HTTP: of core, only @shadestack/core/sdk and /schema, never the database, the plugin SDK or SHADE\'s test instance (decision 0016 point 12).'
     }]
   }]
