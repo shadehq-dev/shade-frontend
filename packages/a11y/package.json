@@ -29,6 +29,7 @@
     "@shadestack/tree": "workspace:*"
   },
   "devDependencies": {
-    "@shadestack/render": "workspace:*"
+    "@shadestack/render": "workspace:*",
+    "typescript": "npm:@typescript/typescript6@^6.0.2"
   }
 }

@@ -29,5 +29,8 @@
   "dependencies": {
     "@shadestack/styles": "workspace:*",
     "@shadestack/tree": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "npm:@typescript/typescript6@^6.0.2"
   }
 }

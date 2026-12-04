@@ -26,5 +26,8 @@
   },
   "dependencies": {
     "@shadestack/client": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "npm:@typescript/typescript6@^6.0.2"
   }
 }

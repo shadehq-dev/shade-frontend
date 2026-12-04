@@ -65,6 +65,7 @@
   "devDependencies": {
     "@shadestack/interactions": "workspace:*",
     "@shadestack/render": "workspace:*",
-    "@shadestack/tree": "workspace:*"
+    "@shadestack/tree": "workspace:*",
+    "typescript": "npm:@typescript/typescript6@^6.0.2"
   }
 }
