@@ -1,5 +1,6 @@
 name: Full
 
+# Run inside the SHADE workspace like ci.yml (the kit only installs there; commands take `--dir frontend`).
 # What a pull request does not run (decision 0016 point 12.6), weekly, by hand, and before a release (release.yml calls
 # this workflow): the render bundles' browser tests (e2e/, no SHADE instance needed), the starters, built
 # (`pnpm test:starters`), and the framework adapters against their framework's current major and its next one
@@ -35,7 +36,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # The kit installs only inside the SHADE workspace (its lockfile is the workspace's, AGENTS.md), as in ci.yml. The
+      # workspace and its submodules are private: SHADE_WORKSPACE_TOKEN is a token that may read the shadehq-dev
+      # repositories.
       - uses: actions/checkout@v7
+        with:
+          repository: shadehq-dev/shade-workspace
+          token: ${{ secrets.SHADE_WORKSPACE_TOKEN }}
+
+      # The workspace's discord and project modules are private repositories that this token must not read: initialise
+      # every other submodule, and remove the two empty folders so pnpm's lockfile check sees those projects as absent.
+      - name: The workspace's public submodules
+        run: |
+          git submodule update --init --depth 1 -- $(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | awk '{print $2}' | grep -v -e '^modules/discord$' -e '^modules/project$')
+          rmdir modules/discord modules/project
+
+      - name: The kit at the commit under test
+        working-directory: frontend
+        run: |
+          git fetch --depth 1 origin ${{ github.sha }}
+          git checkout --quiet ${{ github.sha }}
 
       - uses: pnpm/action-setup@v6
 
@@ -44,11 +64,12 @@ jobs:
           node-version: 26
           cache: pnpm
 
+      # The workspace's lockfile locks every repository in it (decision 0005).
       - run: pnpm install --frozen-lockfile
 
       - run: pnpm --filter @shadestack/frontend-e2e exec playwright install --with-deps chromium
 
-      - run: pnpm test:e2e
+      - run: pnpm --dir frontend test:e2e
 
   starters:
     name: The starter sites, built
@@ -56,7 +77,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # The kit installs only inside the SHADE workspace (its lockfile is the workspace's, AGENTS.md), as in ci.yml. The
+      # workspace and its submodules are private: SHADE_WORKSPACE_TOKEN is a token that may read the shadehq-dev
+      # repositories.
       - uses: actions/checkout@v7
+        with:
+          repository: shadehq-dev/shade-workspace
+          token: ${{ secrets.SHADE_WORKSPACE_TOKEN }}
+
+      # The workspace's discord and project modules are private repositories that this token must not read: initialise
+      # every other submodule, and remove the two empty folders so pnpm's lockfile check sees those projects as absent.
+      - name: The workspace's public submodules
+        run: |
+          git submodule update --init --depth 1 -- $(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | awk '{print $2}' | grep -v -e '^modules/discord$' -e '^modules/project$')
+          rmdir modules/discord modules/project
+
+      - name: The kit at the commit under test
+        working-directory: frontend
+        run: |
+          git fetch --depth 1 origin ${{ github.sha }}
+          git checkout --quiet ${{ github.sha }}
 
       - uses: pnpm/action-setup@v6
 
@@ -65,10 +105,11 @@ jobs:
           node-version: 26
           cache: pnpm
 
+      # The workspace's lockfile locks every repository in it (decision 0005).
       - run: pnpm install --frozen-lockfile
 
       # The template sites Desk copies into a new site (starters/): a change to a package they use can't leave them behind.
-      - run: pnpm test:starters
+      - run: pnpm --dir frontend test:starters
 
   framework-lines:
     name: The framework lines to run
@@ -79,7 +120,26 @@ jobs:
     outputs:
       lines: ${{ steps.lines.outputs.lines }}
     steps:
+      # The kit installs only inside the SHADE workspace (its lockfile is the workspace's, AGENTS.md), as in ci.yml. The
+      # workspace and its submodules are private: SHADE_WORKSPACE_TOKEN is a token that may read the shadehq-dev
+      # repositories.
       - uses: actions/checkout@v7
+        with:
+          repository: shadehq-dev/shade-workspace
+          token: ${{ secrets.SHADE_WORKSPACE_TOKEN }}
+
+      # The workspace's discord and project modules are private repositories that this token must not read: initialise
+      # every other submodule, and remove the two empty folders so pnpm's lockfile check sees those projects as absent.
+      - name: The workspace's public submodules
+        run: |
+          git submodule update --init --depth 1 -- $(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | awk '{print $2}' | grep -v -e '^modules/discord$' -e '^modules/project$')
+          rmdir modules/discord modules/project
+
+      - name: The kit at the commit under test
+        working-directory: frontend
+        run: |
+          git fetch --depth 1 origin ${{ github.sha }}
+          git checkout --quiet ${{ github.sha }}
 
       - uses: pnpm/action-setup@v6
 
@@ -89,6 +149,7 @@ jobs:
           cache: pnpm
 
       # `list` reads the version each adapter's folder has installed, and npm's registry for the next major.
+      # The workspace's lockfile locks every repository in it (decision 0005).
       - run: pnpm install --frozen-lockfile
 
       # By hand, the line given is checked by the script (current, next or a version) before anything is installed.
@@ -97,7 +158,7 @@ jobs:
           if [ -n "$FRAMEWORK" ]; then
             echo "lines=[{\"framework\":\"$FRAMEWORK\",\"line\":\"$VERSION\"}]" >> "$GITHUB_OUTPUT"
           else
-            echo "lines=$(node scripts/framework-matrix.mjs list)" >> "$GITHUB_OUTPUT"
+            echo "lines=$(node frontend/scripts/framework-matrix.mjs list)" >> "$GITHUB_OUTPUT"
           fi
         env:
           FRAMEWORK: ${{ inputs.framework }}
@@ -114,7 +175,26 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.framework-lines.outputs.lines) }}
     steps:
+      # The kit installs only inside the SHADE workspace (its lockfile is the workspace's, AGENTS.md), as in ci.yml. The
+      # workspace and its submodules are private: SHADE_WORKSPACE_TOKEN is a token that may read the shadehq-dev
+      # repositories.
       - uses: actions/checkout@v7
+        with:
+          repository: shadehq-dev/shade-workspace
+          token: ${{ secrets.SHADE_WORKSPACE_TOKEN }}
+
+      # The workspace's discord and project modules are private repositories that this token must not read: initialise
+      # every other submodule, and remove the two empty folders so pnpm's lockfile check sees those projects as absent.
+      - name: The workspace's public submodules
+        run: |
+          git submodule update --init --depth 1 -- $(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | awk '{print $2}' | grep -v -e '^modules/discord$' -e '^modules/project$')
+          rmdir modules/discord modules/project
+
+      - name: The kit at the commit under test
+        working-directory: frontend
+        run: |
+          git fetch --depth 1 origin ${{ github.sha }}
+          git checkout --quiet ${{ github.sha }}
 
       - uses: pnpm/action-setup@v6
 
@@ -125,12 +205,13 @@ jobs:
 
       # The lockfile's versions first; the line then installs its framework version into the adapter's folder alone, on
       # this runner's checkout, never committed (scripts/framework-matrix.mjs refuses to outside CI).
+      # The workspace's lockfile locks every repository in it (decision 0005).
       - run: pnpm install --frozen-lockfile
 
       - run: pnpm --filter @shadestack/frontend-e2e exec playwright install --with-deps chromium
 
       # The adapter's typecheck and tests (with the conformance suite), then the render bundles' browser tests.
-      - run: pnpm test:frameworks "$FRAMEWORK" "$LINE" --e2e
+      - run: pnpm --dir frontend test:frameworks "$FRAMEWORK" "$LINE" --e2e
         env:
           FRAMEWORK: ${{ matrix.framework }}
           LINE: ${{ matrix.version || matrix.line }}

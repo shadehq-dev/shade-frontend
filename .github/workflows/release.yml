@@ -20,6 +20,8 @@ permissions:
 jobs:
   full:
     uses: ./.github/workflows/full.yml
+    # full.yml checks out the SHADE workspace with SHADE_WORKSPACE_TOKEN, which a called workflow only gets this way.
+    secrets: inherit
     permissions:
       contents: read
 
@@ -33,7 +35,26 @@ jobs:
       # npm provenance: the signed statement of which workflow run built each package.
       id-token: write
     steps:
+      # The kit installs only inside the SHADE workspace (its lockfile is the workspace's, AGENTS.md), as in ci.yml. The
+      # workspace and its submodules are private: SHADE_WORKSPACE_TOKEN is a token that may read the shadehq-dev
+      # repositories.
       - uses: actions/checkout@v7
+        with:
+          repository: shadehq-dev/shade-workspace
+          token: ${{ secrets.SHADE_WORKSPACE_TOKEN }}
+
+      # The workspace's discord and project modules are private repositories that this token must not read: initialise
+      # every other submodule, and remove the two empty folders so pnpm's lockfile check sees those projects as absent.
+      - name: The workspace's public submodules
+        run: |
+          git submodule update --init --depth 1 -- $(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | awk '{print $2}' | grep -v -e '^modules/discord$' -e '^modules/project$')
+          rmdir modules/discord modules/project
+
+      - name: The kit at the commit under test
+        working-directory: frontend
+        run: |
+          git fetch --depth 1 origin ${{ github.sha }}
+          git checkout --quiet ${{ github.sha }}
 
       - uses: pnpm/action-setup@v6
 
@@ -44,19 +65,21 @@ jobs:
           cache: pnpm
           registry-url: https://registry.npmjs.org/
 
+      # The workspace's lockfile locks every repository in it (decision 0005).
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm typecheck
+      - name: Typecheck
+        run: pnpm --filter './frontend/packages/*' --filter './frontend/e2e' typecheck
 
-      - run: pnpm test
+      - run: pnpm --dir frontend test
 
       - name: Dry run
         if: github.event_name != 'push'
-        run: pnpm release:packages
+        run: pnpm --dir frontend release:packages
 
       - name: Publish
         if: github.event_name == 'push'
-        run: pnpm release:packages --publish
+        run: pnpm --dir frontend release:packages --publish
         env:
           NPM_CONFIG_PROVENANCE: 'true'
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
