@@ -34,7 +34,7 @@ process.env.SITE_LANGUAGE = 'nl'
 process.env.E2E_STAND_INS = JSON.stringify(PLUGINS[starter]!.includes('payments') ? { 'payments.mollie': 'mollie' } : {})
 
 const config = siteE2eConfig(new URL(`../starters/${starter}`, import.meta.url), {
-  plugins: PLUGINS[starter]!.map(plugin)
+  modules: PLUGINS[starter]!.map(plugin)
 })
 
 export default {
