@@ -1,9 +1,9 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { commandsOf, E2E_SPECS, FRAMEWORKS, lineOf, matrix, minimumReleaseAge, nextMajorVersion, olderMajorVersions, type RegistryDocument } from '../../scripts/framework-matrix.mjs'
+import { commandsDir, commandsOf, E2E_SPECS, FRAMEWORKS, lineOf, matrix, minimumReleaseAge, nextMajorVersion, olderMajorVersions, type RegistryDocument } from '../../scripts/framework-matrix.mjs'
 
 /*
  * The framework matrix (decision 0012 point 7; `pnpm test:frameworks`): which version a line installs and what it runs.
@@ -87,5 +87,19 @@ describe('a line of the matrix', () => {
       { framework: 'nuxt', line: 'current' },
       { framework: 'sveltekit', line: 'current' }
     ])
+  })
+})
+
+describe('where a line runs', () => {
+  const kit = resolve('/w', 'frontend')
+  const reading = (workspace: string | null) => (file: string) => (file === resolve('/w', 'pnpm-workspace.yaml') ? workspace : null)
+
+  it('runs from the SHADE workspace when it lists this checkout, where an install inside frontend/ is refused', () => {
+    expect(commandsDir(kit, reading('packages:\n  - shade\n  - frontend\n'))).toBe(resolve('/w'))
+  })
+
+  it('runs from this checkout when it stands alone', () => {
+    expect(commandsDir(kit, reading(null))).toBe(kit)
+    expect(commandsDir(kit, reading('packages:\n  - other\n'))).toBe(kit)
   })
 })

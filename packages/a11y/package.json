@@ -10,7 +10,7 @@
     "url": "git+https://github.com/shadehq-dev/shade-frontend.git",
     "directory": "packages/a11y"
   },
-  "version": "0.1.0-next.1",
+  "version": "0.1.0-next.2",
   "private": true,
   "type": "module",
   "description": "The website editor's accessibility checker (decision 0015): checks a node tree with its components and styles, inside components and through every branch, and returns errors that block publishing and warnings that don't. Framework-free.",
