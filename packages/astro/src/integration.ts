@@ -17,7 +17,7 @@ export interface ShadeOptions {
   /** A Content-Security-Policy in every built page. Off with `false`. */
   contentSecurity?: Partial<ContentSecurityOptions> | false
   /**
-   * Plugin folders in development mode (`SHADE_DEV_PLUGINS`, decision 0011) whose site parts `astro dev` uses too,
+   * Plugin folders in development mode (`SHADE_DEV_MODULES`, decision 0011) whose site parts `astro dev` uses too,
    * next to those of the packages installed on SHADE.
    */
   devPlugins?: readonly string[]
