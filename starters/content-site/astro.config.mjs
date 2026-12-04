@@ -14,5 +14,5 @@ export default defineConfig({
   env: { schema: { SHADE_REBUILD_TOKEN: envField.string({ context: 'server', access: 'secret', default: '' }) } },
   // SHADE's environment (SHADE_API_URL, SHADE_API_TOKEN). No website plugin: its site parts, the media copy and the
   // Pagefind index (for prerendered pages) are off; search asks SHADE's search instead.
-  integrations: [shade({ plugins: false, media: false, search: false })]
+  integrations: [shade({ modules: false, media: false, search: false })]
 })

@@ -8,6 +8,9 @@ SHADE versions it works with. The adapters (`next`, `nuxt`, `sveltekit`) keep ch
 Not released yet.
 
 - Works with SHADE `^0.1.0`.
+- Module names, directly (4 December 2026): `shade({ plugins })` is `shade({ modules })`, `devPlugins` is `devModules`,
+  `pluginSites` is `moduleSites`, the virtual module `virtual:shade/plugin-sites` is `virtual:shade/module-sites`, and
+  the site parts are read from the workspace's `modules/` folder.
 - Widgets' parts take classes, and styles read a widget's ARIA (27 November 2026): `ComponentInterface.parts` names the
   inner elements of a widget a site may style (`shade:tabs` `list`, `tab`, `panel`, and so on), an instance's `parts`
   gives them classes (checked by `validateTree`, a designer's change), and `@shadestack/render` writes them after the

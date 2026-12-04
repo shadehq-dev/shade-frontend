@@ -64,7 +64,7 @@ describe('the staticHost option', () => {
   })
 
   it('adds the static host\'s step last', () => {
-    expect(shade({ plugins: false, staticHost: 'netlify' }).map(integration => integration.name).at(-1)).toBe('shade-static-host')
+    expect(shade({ modules: false, staticHost: 'netlify' }).map(integration => integration.name).at(-1)).toBe('shade-static-host')
   })
 })
 

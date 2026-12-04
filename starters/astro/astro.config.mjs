@@ -12,5 +12,5 @@ export default defineConfig({
   adapter: node({ mode: 'standalone' }),
   // SHADE's environment (SHADE_API_URL, SHADE_API_TOKEN, read with `astro:env/server`). The plugins' site parts, the
   // media copy and the search index are for prerendered pages, so they are off here.
-  integrations: [shade({ plugins: false, media: false, search: false })]
+  integrations: [shade({ modules: false, media: false, search: false })]
 })

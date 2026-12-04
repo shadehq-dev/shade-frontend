@@ -42,8 +42,8 @@ jobs:
       # every other submodule, and remove the two empty folders so pnpm's lockfile check sees those projects as absent.
       - name: The workspace's public submodules
         run: |
-          git submodule update --init --depth 1 -- $(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | awk '{print $2}' | grep -v -e '^plugins/discord$' -e '^plugins/project$')
-          rmdir plugins/discord plugins/project
+          git submodule update --init --depth 1 -- $(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | awk '{print $2}' | grep -v -e '^modules/discord$' -e '^modules/project$')
+          rmdir modules/discord modules/project
 
       - name: The kit at the commit under test
         working-directory: frontend
