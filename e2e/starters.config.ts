@@ -19,7 +19,7 @@ import { siteE2eConfig } from '@shadestack/e2e/module-config'
  * instance's default language, so the payment page sends the customer back to `/order`, unprefixed.
  */
 const here = fileURLToPath(new URL('.', import.meta.url))
-const plugin = (name: string) => new URL(`../../plugins/${name}`, import.meta.url)
+const plugin = (name: string) => new URL(`../../modules/${name}`, import.meta.url)
 
 const PLUGINS: Record<string, string[]> = {
   'shop': ['payments', 'website', 'commerce'],
