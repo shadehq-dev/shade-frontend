@@ -2,12 +2,13 @@ name: Release
 
 # Decision 0005 point 1: pushing a tag `v<version>` runs the full suites, then publishes the kit's packages to npm under
 # @shadestack from this run, with npm provenance. Nothing is published by hand. By hand the workflow is a dry run. No
-# image: the kit is packages only. The adapters, with version lines of their own, are published with `--adapter`.
+# image: the kit is packages only. The adapters, with version lines of their own, are published alone with `--adapter`:
+# a tag `<adapter>-v<version>` (`nuxt-v0.1.0-next.0`) publishes only that adapter, at the version its package.json has.
 #
 # Repository secret (never stored in the repository): NPM_TOKEN, an npm automation token that may publish @shadestack.
 on:
   push:
-    tags: ['v*.*.*']
+    tags: ['v*.*.*', 'next-v*.*.*', 'nuxt-v*.*.*', 'sveltekit-v*.*.*']
   workflow_dispatch:
 
 concurrency:
@@ -77,9 +78,19 @@ jobs:
         if: github.event_name != 'push'
         run: pnpm --dir frontend release:packages
 
+      # A kit tag publishes the kit; an adapter's tag only that adapter, once the tag's version is its package.json's.
       - name: Publish
         if: github.event_name == 'push'
-        run: pnpm --dir frontend release:packages --publish
+        run: |
+          case "$TAG" in
+            v*) pnpm --dir frontend release:packages --publish ;;
+            *)
+              adapter="${TAG%%-v*}"
+              version="$(node -p "require('./frontend/packages/$adapter/package.json').version")"
+              if [ "$TAG" != "$adapter-v$version" ]; then echo "The tag $TAG is not $adapter-v$version"; exit 1; fi
+              pnpm --dir frontend release:packages --publish --adapter "$adapter" ;;
+          esac
         env:
+          TAG: ${{ github.ref_name }}
           NPM_CONFIG_PROVENANCE: 'true'
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

@@ -10,7 +10,7 @@
     "url": "git+https://github.com/shadehq-dev/shade-frontend.git",
     "directory": "packages/sveltekit"
   },
-  "version": "0.1.0",
+  "version": "0.1.0-next.0",
   "versioning": "own",
   "private": true,
   "type": "module",

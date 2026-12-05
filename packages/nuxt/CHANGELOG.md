@@ -4,6 +4,10 @@ The Nuxt adapter has a version line of its own (decision 0012 point 7): a releas
 (its peer range on `@shadestack/client`, `@shadestack/render` and `@shadestack/interactions`) and which Nuxt
 versions. `pnpm release:packages` refuses to publish a version without a section here.
 
+## 0.1.0-next.0 (5 December 2026)
+
+The first pre-release, on the kit's `next` line. It has everything listed under 0.1.0 below.
+
 ## 0.1.0
 
 Not released yet.
