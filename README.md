@@ -27,9 +27,11 @@ SHADE's versioned API (`/api/v1/*`), and `@shadestack/client` depends on `@shade
 
 ## Developing
 
-Until `@shadestack/core` is on npm, the kit installs and runs inside the SHADE workspace only, where it is the
-`frontend/` folder beside `shade/`: install from the workspace's root (`pnpm install` here is refused,
-`scripts/install-guard.mjs`). Node 26 or later and pnpm (the version in `package.json`'s `packageManager`).
+The kit is on npm as a pre-release under the `next` tag (`npm install @shadestack/client@next`); the framework
+adapters aren't published yet, and 0.1.0 isn't out. Working on the kit itself happens inside the SHADE workspace,
+which holds its lockfile and where it is the `frontend/` folder beside `shade/`: install from the workspace's root
+(`pnpm install` here is refused, `scripts/install-guard.mjs`). Node 26 or later and pnpm (the version in
+`package.json`'s `packageManager`).
 
 ```sh
 pnpm typecheck
