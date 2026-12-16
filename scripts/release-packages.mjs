@@ -5,12 +5,17 @@
 //                                                              runner only)
 //   pnpm release:packages --publish --adapter <next|nuxt|sveltekit> [--adapter …] → the same, then publishes only those
 //                                                              framework adapters, at their own versions
+//   pnpm release:packages --bump …                          → first moves every kit package to the kit's version in
+//                                                              one commit (the release train, decision 0012 point 7)
 //
 // SHADE's repository has the same script for core, the plugin SDK and svg; this is its copy for the kit, without SHADE's
 // contract checks. Two version lines (decision 0012 point 7, decision 0016 point 12): the kit's packages carry the kit's
 // version (this repository's package.json) and are published together; the framework adapters (a package.json with
 // `versioning: 'own'`: `@shadestack/next`, `nuxt`, `sveltekit`) have versions of their own and are published alone,
-// so a framework's new major can ship as an adapter release without a kit release. An adapter takes the kit's packages
+// so a framework's new major can ship as an adapter release without a kit release. The kit's packages are one
+// release train: `--bump` moves them all to the kit's version in one commit when they have drifted, and
+// `pnpm release:gates` fails while they differ or a changelog section is missing. Everything publishes under the
+// `next` tag until a stable 0.1.0 exists (a `v0.1.0` tag); `latest` only from then (`distTag`). An adapter takes the kit's packages
 // as peers, with one range of kit versions (`^0.1.0`), which must hold the kit's version in the repository (the one its
 // tests ran against), and its CHANGELOG.md has a section for its version. Every run packs and checks every package, so
 // a kit release whose version an adapter's range leaves out stops until that adapter has a release that takes it. The
@@ -52,7 +57,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { pnpmCommand } from './pnpm.mjs'
-import { isVersionRange, satisfiesVersion } from './version-range.ts'
+import { compareVersions, isVersionRange, satisfiesVersion } from './version-range.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 
@@ -477,11 +482,27 @@ function packageJsonOf(manifest, registry, provide, found) {
   }
 }
 
-/** What is wrong with the package itself: its licence, being public, and its version. */
+/**
+ * What is wrong with a package's name or description (decision 0016, old 0074): neither says "plugin". The
+ * `@shadestack` scope is settled and no package is a plugin, so a new package whose name or description carries
+ * the word is refused here.
+ */
+export function namingProblems(manifest) {
+  const problems = []
+  for (const field of ['name', 'description']) {
+    if (/\bplugins?\b/i.test(manifest[field] ?? '')) {
+      problems.push(`${manifest.name ?? '(no name)'}: its ${field} says "plugin"; SHADE's packages are modules, and no package name or description says plugin (decision 0016, old 0074)`)
+    }
+  }
+  return problems
+}
+
+/** What is wrong with the package itself: its licence, being public, its name, and its version. */
 function manifestProblems({ folder, manifest }, workspace, version, repo) {
   const problems = []
   if (!manifest.license) problems.push(`${manifest.name}: its package.json has no license`)
-  if (manifest.publishConfig?.access !== 'public') problems.push(`${manifest.name}: its publishConfig says access ${JSON.stringify(manifest.publishConfig?.access)}, not "public": frontends and plugins install it from npm`)
+  if (manifest.publishConfig?.access !== 'public') problems.push(`${manifest.name}: its publishConfig says access ${JSON.stringify(manifest.publishConfig?.access)}, not "public": sites and modules install it from npm`)
+  problems.push(...namingProblems(manifest))
   problems.push(...releaseVersionProblems({ folder, manifest }, workspace, version, repo))
   return problems
 }
@@ -834,18 +855,67 @@ export function nodeLoadProblems(results, work, workspace, repo = root) {
   }
 }
 
-/** The npm dist-tag a version publishes under: a prerelease (`0.1.0-next.0`) goes to `next`, never `latest`; a stable version to `latest`. */
-export const distTag = version => (String(version).includes('-') ? 'next' : 'latest')
+/**
+ * The npm dist-tag a version publishes under: everything before a stable 0.1.0 — every prerelease and every
+ * 0.0.x — goes to `next`, never `latest`; from a stable 0.1.0 on, `latest`.
+ */
+export const distTag = version => (String(version).includes('-') || compareVersions(String(version), '0.1.0') < 0 ? 'next' : 'latest')
+
+/**
+ * What is wrong with publishing `version` under its dist-tag: a version that would go to `latest` before a
+ * `v0.1.0` tag exists (`tags`, the repository's). Everything stays on `next` until 0.1.0.
+ */
+export function distTagProblems(version, tags) {
+  if (distTag(version) !== 'latest') return []
+  return tags.includes('v0.1.0') ? [] : [`${version} would publish under the latest tag, but there is no v0.1.0 tag yet: everything stays on next until 0.1.0`]
+}
+
+/** The repository's tags (`git tag --list`), for the dist-tag gate. */
+export function gitTags(repo = root) {
+  const result = spawnSync('git', ['tag', '--list'], { cwd: repo, encoding: 'utf8' })
+  return result.status === 0 ? result.stdout.split('\n').filter(Boolean) : []
+}
+
+/**
+ * The release train (decision 0012 point 7): every published package on the kit's version line moves to `version`
+ * in one commit, so the kit's packages never drift apart on npm. The framework adapters keep their own lines.
+ * Writes the version into each package's package.json and commits those files together; returns what it moved.
+ */
+export function bumpTrain({ repo = root, version, releasing, log = console.info }) {
+  const moved = []
+  const files = []
+  for (const each of releasing) {
+    if (ownVersionLine(each.manifest) || each.manifest.version === version) continue
+    const file = join(repo, each.folder, 'package.json')
+    const manifest = readJson(file)
+    manifest.version = version
+    writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`)
+    files.push(file)
+    moved.push(`${each.manifest.name} ${each.manifest.version} → ${version}`)
+  }
+  if (moved.length) {
+    const add = spawnSync('git', ['add', ...files.map(file => relative(repo, file))], { cwd: repo, encoding: 'utf8' })
+    if (add.status !== 0) throw new Error(`git add failed:\n${add.stdout}\n${add.stderr}`)
+    const commit = spawnSync('git', ['commit', '-m', `chore(release): move the kit's packages to ${version} in one commit`, '-m', 'Generated by Mistral Vibe.\nCo-Authored-By: Mistral Vibe <vibe@mistral.ai>'], { cwd: repo, encoding: 'utf8' })
+    if (commit.status !== 0) throw new Error(`git commit failed:\n${commit.stdout}\n${commit.stderr}`)
+    for (const line of moved) log(`Bumped ${line}`)
+    log(`One commit moved every kit package to ${version}`)
+  }
+  return moved
+}
 
 /**
  * Stages, packs and checks every package to publish; unless it is a dry run, publishes the kit's packages, or with
- * `adapters` (`next` or `@shadestack/next`) only those adapters. Returns what it did.
+ * `adapters` (`next` or `@shadestack/next`) only those adapters. With `bump`, first moves every package on the
+ * kit's version line to the kit's version in one commit (the release train, decision 0012 point 7). Returns what
+ * it did.
  */
-export function releasePackages({ dryRun = true, registry = NPM_REGISTRY, repo = root, adapters = [], log = console.info } = {}) {
+export function releasePackages({ dryRun = true, registry = NPM_REGISTRY, repo = root, adapters = [], log = console.info, bump = false } = {}) {
   if (!/^https:\/\//.test(registry)) throw new Error(`The registry must be an https:// address, not ${registry}`)
   const version = kitVersion(repo)
   const workspace = workspacePackages(repo)
   const releasing = workspace.filter(each => each.manifest.publishConfig)
+  if (bump) bumpTrain({ repo, version, releasing, log })
   const publishing = publishSelection(releasing.map(each => each.manifest), adapters)
   const work = mkdtempSync(join(tmpdir(), 'shade-release-'))
   const results = []
@@ -946,10 +1016,10 @@ export function publishSelection(manifests, adapters = []) {
  * does not know, on `--registry` or `--adapter` without a value, and on `--publish` with `--dry-run`.
  */
 export function releaseOptions(args) {
-  const known = new Set(['--dry-run', '--publish', '--registry', '--adapter'])
+  const known = new Set(['--dry-run', '--publish', '--registry', '--adapter', '--bump'])
   const adapters = []
   for (let i = 0; i < args.length; i++) {
-    if (!known.has(args[i])) throw new Error(`Unknown argument ${args[i]}: use [--dry-run] or --publish [--registry <https URL>] [--adapter <name>]`)
+    if (!known.has(args[i])) throw new Error(`Unknown argument ${args[i]}: use [--dry-run] or --publish [--registry <https URL>] [--adapter <name>] [--bump]`)
     if (args[i] === '--registry') i++
     else if (args[i] === '--adapter') {
       if (!args[i + 1] || args[i + 1].startsWith('--')) throw new Error('--adapter needs an adapter\'s name: next, nuxt or sveltekit')
@@ -960,7 +1030,7 @@ export function releaseOptions(args) {
   if (publish && args.includes('--dry-run')) throw new Error('Give --publish or --dry-run, not both')
   const at = args.indexOf('--registry')
   if (at >= 0 && !args[at + 1]) throw new Error('--registry needs an https:// address')
-  return { dryRun: !publish, registry: at >= 0 ? args[at + 1] : NPM_REGISTRY, adapters }
+  return { dryRun: !publish, registry: at >= 0 ? args[at + 1] : NPM_REGISTRY, adapters, bump: args.includes('--bump') }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -9,8 +9,9 @@
 //
 // SHADE's repository has the same command, with more gates (the SDK contract, the docs' pages, the advisory list, the
 // image). The runner, the report and the licence rules here are copies of SHADE's, held to them by a parity test
-// (`test/scripts/copies.test.ts`); the gates are the kit's own: the changelog, the licences of what the kit ships
-// (the packages with a `publishConfig`), and gitleaks over the whole history.
+// (`test/scripts/copies.test.ts`); the gates are the kit's own: the release train (every kit package on the kit's
+// version, one commit) and the dist-tag (`next` until a v0.1.0 tag exists), the changelog, the licences of what
+// the kit ships (the packages with a `publishConfig`), and gitleaks over the whole history.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -18,6 +19,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { pnpm } from './pnpm.mjs'
+import { distTagProblems, gitTags, ownVersionLine, workspacePackages } from './release-packages.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const readJson = file => JSON.parse(readFileSync(file, 'utf8'))
@@ -34,6 +36,26 @@ export const ALLOWED_LICENCES = new Set(['0BSD', 'Apache-2.0', 'BlueOak-1.0.0', 
   'MIT', 'MIT-0', 'MPL-2.0', 'Python-2.0', 'Unlicense', 'Zlib'])
 
 const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/**
+ * What stops the release train: a published package on the kit's version line whose version is not the kit's —
+ * the kit's packages move together, one version in one commit (decision 0012 point 7; the framework adapters
+ * keep their own lines) — or whose CHANGELOG.md, when it has one, has no section for its version.
+ */
+export function trainProblems(workspace, version, repo = root) {
+  const problems = []
+  for (const each of workspace.filter(each => each.manifest.publishConfig)) {
+    const expected = ownVersionLine(each.manifest) ? each.manifest.version : version
+    if (!ownVersionLine(each.manifest) && each.manifest.version !== version) {
+      problems.push(`${each.manifest.name} is ${each.manifest.version}; the train is ${version}, and every kit package moves with it (decision 0012 point 7)`)
+    }
+    const changelog = join(repo, each.folder, 'CHANGELOG.md')
+    if (existsSync(changelog) && !new RegExp(`^## ${escape(expected)}(?![\\w.-])`, 'm').test(readFileSync(changelog, 'utf8'))) {
+      problems.push(`${each.manifest.name}: its CHANGELOG.md has no section "## ${expected}"`)
+    }
+  }
+  return problems
+}
 
 /** The packages the kit publishes: those with a `publishConfig`, by name. */
 export function publishedPackages(repo = root) {
@@ -106,6 +128,14 @@ const node = (script, args, cwd) => exited(spawnSync(process.execPath, [script, 
 
 /** The gates, in the order they run. `needs` says what a gate uses beyond Node and the install: `docker`. */
 export const GATES = [
+  {
+    name: 'train', checks: 'every kit package carries the kit\'s version — one release train — and its changelog has its section', needs: [],
+    run: ctx => verdict(trainProblems(workspacePackages(ctx.repo), ctx.version, ctx.repo))
+  },
+  {
+    name: 'dist-tag', checks: 'the dist-tag: everything stays on next until a v0.1.0 tag exists; latest only from a stable 0.1.0', needs: [],
+    run: ctx => verdict(distTagProblems(ctx.version, gitTags(ctx.repo)))
+  },
   {
     name: 'changelog', checks: 'CHANGELOG.md has the kit\'s section, dated', needs: [],
     run: ctx => verdict(changelogProblems(ctx.version, readFileSync(join(ctx.repo, 'CHANGELOG.md'), 'utf8')))

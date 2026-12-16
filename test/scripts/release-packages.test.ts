@@ -1,10 +1,10 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { afterAll, describe, expect, it } from 'vitest'
-import { builtExports, builtPath, closureOf, distTag, exportedAs, exportTarget, importedModules, kitVersion, LICENCE, licenceProblems, NPM_REGISTRY, packedProblems, publishSelection, releaseOptions, releasePackages, stagePlan, stagePlans, stagedProblems, tarballLicence, tarballPaths, tarballProblems, workspacePackages } from '../../scripts/release-packages.mjs'
+import { builtExports, builtPath, closureOf, distTag, distTagProblems, exportedAs, exportTarget, importedModules, kitVersion, LICENCE, licenceProblems, namingProblems, NPM_REGISTRY, packedProblems, publishSelection, releaseOptions, releasePackages, stagePlan, stagePlans, stagedProblems, tarballLicence, tarballPaths, tarballProblems, workspacePackages } from '../../scripts/release-packages.mjs'
 
 /*
  * The release of the frontend kit (decisions 0012, 0016 point 12; `pnpm release:packages`). Publishing needs npm's
@@ -190,7 +190,7 @@ describe('staging a package to publish', () => {
     write('packages/client/src/index.ts', 'export { tree } from \'@x/tree\'\nexport * from \'@x/unpublished\'\n')
     const workspace = workspacePackages(repo)
     expect(stagePlan(workspace.find(each => each.manifest.name === '@x/client')!, workspace, '0.4.0', undefined, repo).problems).toEqual([
-      '@x/client: its publishConfig says access undefined, not "public": frontends and plugins install it from npm',
+      '@x/client: its publishConfig says access undefined, not "public": sites and modules install it from npm',
       '@x/client is 0.3.9; the kit is 0.4.0, and its packages move with it',
       '@x/client depends on @x/unpublished, which is not published (no publishConfig)'
     ])
@@ -228,12 +228,13 @@ describe('staging a package to publish', () => {
     expect(kitVersion(repo)).toBe('0.4.0')
   })
 
-  it('is a dry run unless told to publish', () => {
-    expect(releaseOptions([])).toEqual({ dryRun: true, registry: NPM_REGISTRY, adapters: [] })
-    expect(releaseOptions(['--dry-run'])).toEqual({ dryRun: true, registry: NPM_REGISTRY, adapters: [] })
-    expect(releaseOptions(['--registry', 'https://other.example.org/'])).toEqual({ dryRun: true, registry: 'https://other.example.org/', adapters: [] })
-    expect(releaseOptions(['--publish'])).toEqual({ dryRun: false, registry: NPM_REGISTRY, adapters: [] })
-    expect(releaseOptions(['--publish', '--adapter', 'next', '--adapter', '@shadestack/nuxt'])).toEqual({ dryRun: false, registry: NPM_REGISTRY, adapters: ['next', '@shadestack/nuxt'] })
+  it('is a dry run unless told to publish, and bumps only when told to', () => {
+    expect(releaseOptions([])).toEqual({ dryRun: true, registry: NPM_REGISTRY, adapters: [], bump: false })
+    expect(releaseOptions(['--dry-run'])).toEqual({ dryRun: true, registry: NPM_REGISTRY, adapters: [], bump: false })
+    expect(releaseOptions(['--registry', 'https://other.example.org/'])).toEqual({ dryRun: true, registry: 'https://other.example.org/', adapters: [], bump: false })
+    expect(releaseOptions(['--publish'])).toEqual({ dryRun: false, registry: NPM_REGISTRY, adapters: [], bump: false })
+    expect(releaseOptions(['--publish', '--adapter', 'next', '--adapter', '@shadestack/nuxt'])).toEqual({ dryRun: false, registry: NPM_REGISTRY, adapters: ['next', '@shadestack/nuxt'], bump: false })
+    expect(releaseOptions(['--bump'])).toEqual({ dryRun: true, registry: NPM_REGISTRY, adapters: [], bump: true })
     expect(() => releaseOptions(['--publish', '--registry'])).toThrow('--registry needs an https:// address')
     expect(() => releaseOptions(['--publish', '--adapter'])).toThrow('--adapter needs an adapter\'s name')
     expect(() => releaseOptions(['--adapter', '--publish'])).toThrow('--adapter needs an adapter\'s name')
@@ -298,11 +299,33 @@ describe('a framework adapter\'s own version line (decision 0012 point 7)', () =
 })
 
 describe('the npm dist-tag', () => {
-  it('publishes stable versions as latest and prereleases as next', () => {
+  it('publishes stable versions from 0.1.0 as latest, and everything before 0.1.0 as next', () => {
     expect(distTag('0.1.0')).toBe('latest')
     expect(distTag('1.2.3')).toBe('latest')
+    expect(distTag('0.0.9')).toBe('next')
     expect(distTag('0.1.0-next.0')).toBe('next')
     expect(distTag('0.1.0-rc.1')).toBe('next')
+  })
+
+  it('refuses latest before a v0.1.0 tag exists', () => {
+    expect(distTagProblems('0.1.0', ['v0.1.0'])).toEqual([])
+    expect(distTagProblems('0.1.0', ['v0.0.9'])).toEqual(['0.1.0 would publish under the latest tag, but there is no v0.1.0 tag yet: everything stays on next until 0.1.0'])
+    expect(distTagProblems('0.1.0-next.2', [])).toEqual([])
+  })
+})
+
+describe('the naming verdict (decision 0016, old 0074)', () => {
+  it('refuses a package whose name or description says "plugin"', () => {
+    expect(namingProblems({ name: '@x/shade-plugin', description: 'A plugin for x' })).toEqual([
+      '@x/shade-plugin: its name says "plugin"; SHADE\'s packages are modules, and no package name or description says plugin (decision 0016, old 0074)',
+      '@x/shade-plugin: its description says "plugin"; SHADE\'s packages are modules, and no package name or description says plugin (decision 0016, old 0074)'
+    ])
+    expect(namingProblems({ name: '@x/tree', description: 'The tree of a page' })).toEqual([])
+  })
+
+  it('holds for every package the kit publishes', () => {
+    const real = resolve(import.meta.dirname, '../..')
+    for (const each of workspacePackages(real).filter(each => each.manifest.publishConfig)) expect(namingProblems(each.manifest)).toEqual([])
   })
 })
 
