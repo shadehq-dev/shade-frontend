@@ -69,8 +69,18 @@ export function tarballLicence(packed: Map<string, string>): { field: string | n
 /** What is wrong with a packed package's files: a licence other than SHADE's, LICENSE or NOTICE missing, TypeScript source. */
 export function tarballProblems(name: string, packed: Map<string, string>): string[]
 /** Stages, packs and checks every package to publish; publishes them unless it is a dry run. */
-export function releasePackages(options?: { dryRun?: boolean, registry?: string, repo?: string, adapters?: readonly string[], log?: (message: string) => void }): { name: string, version: string, licence: { field: string | null, file: 'Apache-2.0' | null, notice: boolean }, files: number, paths: string[], copied: string[], through: string[], tarball: string, dependencies: Record<string, string> }[]
-export function releaseOptions(args: readonly string[]): { dryRun: boolean, registry: string, adapters: string[] }
+export function releasePackages(options?: { dryRun?: boolean, registry?: string, repo?: string, adapters?: readonly string[], log?: (message: string) => void, bump?: boolean }): { name: string, version: string, licence: { field: string | null, file: 'Apache-2.0' | null, notice: boolean }, files: number, paths: string[], copied: string[], through: string[], tarball: string, dependencies: Record<string, string> }[]
+export function releaseOptions(args: readonly string[]): { dryRun: boolean, registry: string, adapters: string[], bump: boolean }
+/** What is wrong with a package's name or description: neither says "plugin" (decision 0016, old 0074). */
+export function namingProblems(manifest: Record<string, unknown>): string[]
+/** The npm dist-tag a version publishes under: next until a stable 0.1.0, latest from then. */
+export const distTag: (version: string) => 'next' | 'latest'
+/** What is wrong with publishing a version under its dist-tag: latest before a v0.1.0 tag exists. */
+export function distTagProblems(version: string, tags: string[]): string[]
+/** The repository's tags (`git tag --list`). */
+export function gitTags(repo?: string): string[]
+/** Moves every published kit package to the kit's version in one commit; returns what it moved. */
+export function bumpTrain(options: { repo?: string, version: string, releasing: { folder: string, manifest: Record<string, unknown> }[], log?: (message: string) => void }): string[]
 /** Whether a package has a version line of its own (a framework adapter: `versioning: 'own'`), not the kit's. */
 export function ownVersionLine(manifest: Record<string, unknown>): boolean
 /** What is wrong with an adapter's version, its peers on the kit's packages and its changelog. */

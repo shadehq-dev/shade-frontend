@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest'
-import { changelogProblems, chooseGates, GATES, judgeLicences, licenceAllowed, publishedPackages, report, runGates } from '../../scripts/release-gates.mjs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { afterAll, describe, expect, it } from 'vitest'
+import { changelogProblems, chooseGates, GATES, judgeLicences, licenceAllowed, publishedPackages, report, runGates, trainProblems } from '../../scripts/release-gates.mjs'
 
 /*
  * The kit's release gates (`pnpm release:gates`): the gates written for the kit, each passing and failing, and the
@@ -53,6 +56,39 @@ describe('running the gates', () => {
   it('skips what --skip names, refuses a name no gate has, and has the changelog, licences and secrets gates', () => {
     expect(chooseGates(undefined, 'two', [gate('one', 'passed'), gate('two', 'passed')]).map(item => item.run)).toEqual([true, false])
     expect(() => chooseGates('nope')).toThrow(/No gate nope/)
-    expect(GATES.map(item => item.name)).toEqual(['changelog', 'licences', 'secrets'])
+    expect(GATES.map(item => item.name)).toEqual(['train', 'dist-tag', 'changelog', 'licences', 'secrets'])
+  })
+})
+
+describe('the release-train gate (decision 0012 point 7)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'kit-train-test-'))
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+  const put = (path: string, text: string) => {
+    mkdirSync(dirname(join(dir, path)), { recursive: true })
+    writeFileSync(join(dir, path), text)
+  }
+
+  it('passes when every kit package carries the kit version, adapters their own, each changelog with its section', () => {
+    put('packages/client/package.json', JSON.stringify({ name: '@x/client', version: '0.4.0', publishConfig: {} }))
+    put('packages/next/package.json', JSON.stringify({ name: '@x/next', version: '0.1.0-next.0', versioning: 'own', publishConfig: {} }))
+    put('packages/next/CHANGELOG.md', '## 0.1.0-next.0\n')
+    const workspace = [
+      { folder: 'packages/client', manifest: { name: '@x/client', version: '0.4.0', publishConfig: {} } },
+      { folder: 'packages/next', manifest: { name: '@x/next', version: '0.1.0-next.0', versioning: 'own', publishConfig: {} } }
+    ]
+    expect(trainProblems(workspace, '0.4.0', dir)).toEqual([])
+  })
+
+  it('fails a kit package at another version, and an adapter changelog without its version', () => {
+    put('packages/client/package.json', JSON.stringify({ name: '@x/client', version: '0.3.9', publishConfig: {} }))
+    put('packages/next/CHANGELOG.md', '## 0.1.0-next.1\n')
+    const workspace = [
+      { folder: 'packages/client', manifest: { name: '@x/client', version: '0.3.9', publishConfig: {} } },
+      { folder: 'packages/next', manifest: { name: '@x/next', version: '0.1.0-next.0', versioning: 'own', publishConfig: {} } }
+    ]
+    expect(trainProblems(workspace, '0.4.0', dir)).toEqual([
+      '@x/client is 0.3.9; the train is 0.4.0, and every kit package moves with it (decision 0012 point 7)',
+      '@x/next: its CHANGELOG.md has no section "## 0.1.0-next.0"'
+    ])
   })
 })

@@ -19,6 +19,8 @@ export interface Gate { name: string, checks: string, needs: string[], run: (ctx
 /** The gates, in the order they run. */
 export const GATES: Gate[]
 /** The gates to run from --only and --skip. */
+/** What stops the release train: a published kit package off the kit's version, or its changelog without the section. */
+export function trainProblems(workspace: { folder: string, manifest: Record<string, unknown> }[], version: string, repo?: string): string[]
 export function chooseGates(only?: string, skip?: string, gates?: Gate[]): { gate: Gate, run: boolean }[]
 /** Runs the chosen gates, every one also after a failure. */
 export function runGates(chosen: { gate: Gate, run: boolean }[], ctx: GateContext, log?: (line: string) => void): ({ name: string, checks: string, status: GateResult['status'] | 'skipped', lines: string[] })[]
