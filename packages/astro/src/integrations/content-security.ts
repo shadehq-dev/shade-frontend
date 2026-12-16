@@ -17,6 +17,8 @@ import { fileURLToPath } from 'node:url'
  *   (`isServerIslandScript`);
  * - `style` attributes only as an image's focal point (`Image` in `@shadestack/astro/site`), by the hashes of their
  *   values with `'unsafe-hashes'`, only on a page that has some; the renderer and the embed sanitiser write none.
+ *   A page whose own components write other `style` attributes (SHADE's redesign positions its chips with them) also
+ *   gets `style-src-attr 'unsafe-inline'`, as the static site's host header gives it.
  * The scripts Astro bundles from components are written as files, never inline (`contentSecurity` sets that up), so
  * `'self'` covers them. A frontend's own inline script or style goes in the head, or in a file.
  * Framing is limited by Caddy's X-Frame-Options (a meta policy cannot set frame-ancestors). The /preview page is
@@ -110,28 +112,42 @@ const NOT_TAGS = /<!--[\s\S]*?-->|(<(script|style|textarea|title|xmp|iframe|noem
 const START_TAG = /<[a-z][^\s/>]*((?:"[^"]*"|'[^']*'|[^'">])*)>/gi
 /** One attribute: its name, and its value in double quotes, single quotes or none. */
 const ATTRIBUTE = /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g
-/** The one `style` attribute the page writes itself: an image's focal point (`Image` in `@shadestack/astro/site`). */
+/** The one `style` attribute the renderer writes itself: an image's focal point (`Image` in `@shadestack/astro/site`). */
 const FOCAL_POINT = /^object-position: -?\d{1,4}% -?\d{1,4}%$/
 
 /**
- * `'sha256-…'` sources for the page's `style` attributes that are an image's focal point (`FOCAL_POINT`): each the
- * hash of the value as the browser reads it (in either quotes or none, character references decoded), which is what
- * it checks against `'unsafe-hashes'`. Only a tag's first `style` counts, as in the browser; comments and the text of
- * scripts and styles hold no attributes.
+ * Every `style` attribute's value in the page, as the browser reads it (in either quotes or none, character
+ * references decoded). Only a tag's first `style` counts, as in the browser; comments and the text of scripts and
+ * styles hold no attributes (such an element's own start tag stays: a `<textarea style>` applies).
  */
-export function styleAttributeHashes(html: string): string[] {
-  const hashes = new Set<string>()
-  // Such an element's own start tag stays (a `<textarea style>` applies); its text goes.
+function styleAttributeValues(html: string): string[] {
+  const values: string[] = []
   const tags = html.replace(NOT_TAGS, (_match, start?: string) => start ?? '')
   for (const [, attributes = ''] of tags.matchAll(START_TAG)) {
     for (const [, name = '', double, single, bare] of attributes.matchAll(ATTRIBUTE)) {
       if (name.toLowerCase() !== 'style') continue
-      const value = decodeEntities(double ?? single ?? bare ?? '')
-      if (FOCAL_POINT.test(value)) hashes.add(sha256(value))
+      values.push(decodeEntities(double ?? single ?? bare ?? ''))
       break
     }
   }
-  return [...hashes]
+  return values
+}
+
+/**
+ * `'sha256-…'` sources for the page's `style` attributes that are an image's focal point (`FOCAL_POINT`): each the
+ * hash of the value, which is what `'unsafe-hashes'` checks.
+ */
+export function styleAttributeHashes(html: string): string[] {
+  return [...new Set(styleAttributeValues(html).filter(value => FOCAL_POINT.test(value)).map(sha256))]
+}
+
+/**
+ * Whether the page's own markup writes `style` attributes beyond an image's focal point — a component of the site's
+ * own positioning itself, say (SHADE's redesign's hero rings). Such a page gets `style-src-attr 'unsafe-inline'`,
+ * as the static site's host header gives it.
+ */
+export function hasOwnStyleAttributes(html: string): boolean {
+  return styleAttributeValues(html).some(value => !FOCAL_POINT.test(value))
 }
 
 /*
@@ -195,7 +211,11 @@ export function sitePolicy(html: string, options: ContentSecurityOptions): strin
   })
   const sources = pageContentSources(html)
   const island = options.islandUrl ? new URL(options.islandUrl).origin : null
-  return policyText(withSources(directives, island ? { ...sources, connect: [...(sources.connect ?? []), island] } : sources))
+  const withHosts = withSources(directives, island ? { ...sources, connect: [...(sources.connect ?? []), island] } : sources)
+  // The site's own components writing `style` attributes (the redesign's positioned chips, say): allow them, as the
+  // static site's host header does.
+  if (hasOwnStyleAttributes(html)) withHosts.push(['style-src-attr', '\'unsafe-inline\''])
+  return policyText(withHosts)
 }
 
 /**
