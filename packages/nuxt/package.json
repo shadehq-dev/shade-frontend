@@ -27,23 +27,23 @@
     "access": "public"
   },
   "peerDependencies": {
+    "@nuxt/kit": "^4.0.0",
     "@shadestack/client": "^0.1.0-next.0",
     "@shadestack/interactions": "^0.1.0-next.0",
     "@shadestack/render": "^0.1.0-next.0",
-    "@nuxt/kit": "^4.0.0",
     "nuxt": "^4.0.0",
     "vue": "^3.5.0"
   },
   "devDependencies": {
-    "@nuxt/kit": "^4.6.4",
+    "@nuxt/kit": "^4.7.1",
     "@shadestack/client": "workspace:*",
     "@shadestack/interactions": "workspace:*",
     "@shadestack/render": "workspace:*",
     "@shadestack/tree": "workspace:*",
     "@typescript/native": "npm:typescript@^7.0.2",
-    "@vue/server-renderer": "^3.5.45",
-    "nuxt": "^4.6.4",
+    "@vue/server-renderer": "^3.5.47",
+    "nuxt": "^4.7.1",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vue": "^3.5.45"
+    "vue": "^3.5.47"
   }
 }

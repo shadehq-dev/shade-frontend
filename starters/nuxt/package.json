@@ -17,11 +17,11 @@
     "@shadestack/nuxt": "workspace:*",
     "@shadestack/render": "workspace:*",
     "@shadestack/tree": "workspace:*",
-    "nuxt": "^4.6.4",
-    "vue": "^3.5.45"
+    "nuxt": "^4.7.1",
+    "vue": "^3.5.47"
   },
   "devDependencies": {
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vue-tsc": "^3.3.14"
+    "vue-tsc": "^3.4.1"
   }
 }
