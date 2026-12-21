@@ -88,6 +88,7 @@ describe('validateInteractions (decision 0015)', () => {
     expect(validateInteractions(sheet([switching]), options)).toMatchObject({ ok: false, issues: [{ code: 'structure', path: 'trees.page-1.0.animation.keyframes.0.opacity' }] })
     const proxy = new Proxy(fadeIn(), { get: (target, key) => key === 'id' ? 'x' + Math.random().toString(36).slice(2, 6) : Reflect.get(target, key) })
     const proxied = validateInteractions(sheet([proxy]), options)
+    expect(proxied.ok).toBe(true)
     if (proxied.ok) expect(proxied.interactions.trees['page-1']![0]).not.toBe(proxy)
   })
 
